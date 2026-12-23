@@ -23,7 +23,6 @@ import { effectiveMode, AUTOSTART_OFF } from './mode.mjs';
 import { startAgent } from './agent.mjs';
 import { flowBrief, flowPass } from './director-flow.mjs';
 import { limitsBrief } from './model-limits.mjs';
-import { readLastFidelity } from './fidelity.mjs';
 import { constraintsBlock } from './learning-edge.mjs';
 import { pitfallPartsForRole } from './pitfalls.mjs';
 import { untrustedBlock } from './untrusted.mjs';
@@ -88,11 +87,9 @@ export function writeDirectorBrief(reasons = []) {
   if (constraints) L.push(constraints, '');
   const own = untrustedBlock(pitfallPartsForRole('director'));
   if (own) L.push('## Pitfalls for the Director', own.trimEnd(), '');
-  // 2.30h: the Director owns the flow (idle builders, expired claims), knows each model's limits, and sees the fidelity score.
+  // 2.30h: the Director owns the flow (idle builders, expired claims), knows each model's limits.
   L.push('## The flow (you keep the builders working)', ...flowBrief(), '');
   L.push('## Models in use and their limits', ...limitsBrief(), '');
-  const fid = readLastFidelity();
-  if (fid?.configured) L.push('## Design fidelity', `- ${fid.passed}/${fid.scored} mechanics of ${fid.reference} present${fid.missing.length ? `; missing: ${fid.missing.join(', ')}` : ''}${fid.unscored.length ? `; no probe yet: ${fid.unscored.join(', ')}` : ''}. Missing ones go back to the builders as tasks (tagged [fidelity:<id>]).`, '');
   L.push('## 2. Answer', '`npm run director -- review` starts a dated file in `studio/bible/reviews/`. Fill in:', '```', `Phase: ${b?.phase?.open || 1}`, 'Verdict: on course | drifting | off course | phase-ready', 'Checked: pillar:<name>, layer:<id>, …', '', '## Findings', '## Stop', '## Next', '- suggested tasks, each with --phase and --serves', '```');
   L.push('', 'You may edit the Bible through `npm run bible`. You may not change a signed pillar or bring back a crossed-out layer; ask the person. Talk to the Producer with `node harness/event.mjs --type agent.ask --agent <you> --to producer --msg "…"` until it has what it needs, then finish your task.');
   fs.mkdirSync(path.dirname(BRIEF), { recursive: true });

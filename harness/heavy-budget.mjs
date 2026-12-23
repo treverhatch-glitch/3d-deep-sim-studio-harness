@@ -24,7 +24,6 @@ import { trainStageGb } from './stage-reserve.mjs';
 export const JOB_KINDS = {
   verify: { ramGb: null, cpuThreads: null, vramGb: 0, gpuOnly: false, what: 'game verify: 1 GB + 0.45 GB per test worker' },
   unity: { ramGb: 8, cpuThreads: 4, vramGb: 2, gpuOnly: false, what: 'Unity editor run' },
-  'browser-playtest': { ramGb: 5, cpuThreads: 2, vramGb: 1, gpuOnly: false, what: 'browser playtest' },
   'gpu-playtest': { ramGb: 2, cpuThreads: 1, vramGb: 1, gpuOnly: true, what: 'GPU playtest' },
   'blender-preview': { ramGb: 2, cpuThreads: 1, vramGb: 1, gpuOnly: true, what: 'Blender preview render' },
   'asset-roundtrip': { ramGb: 1, cpuThreads: 1, vramGb: 0, gpuOnly: false, what: 'asset export/re-import round trip' },
@@ -32,7 +31,6 @@ export const JOB_KINDS = {
   // With no GPU in the scan these are CPU jobs like the rest (a slot); with one, gpuAreaClaim moves them.
   'unity-bake': { ramGb: 8, cpuThreads: 4, vramGb: 4, gpuOnly: false, what: 'Unity lightmap bake' },
   'unity-visual': { ramGb: 8, cpuThreads: 4, vramGb: 2, gpuOnly: false, what: 'Unity graphics test run' },
-  'build-clip': { ramGb: 3, cpuThreads: 2, vramGb: 0, gpuOnly: false, what: 'playable build and clip after a landing' },
   // An art bake (lightmap, texture, mesh or atlas bake run by an art pass), whatever tool runs it. A fixed claim like
   // Unity's (rig kind "art"); `minutes` is what the Line Producer expects. Data: studio/machine-budget.json "jobs".
   'art-bake': { ramGb: 6, cpuThreads: 4, vramGb: 0, gpuOnly: false, minutes: 20, what: 'art bake' },
@@ -43,46 +41,30 @@ export const JOB_KINDS = {
 /** The exclusive claim both the after-land tour and the post-land build take: at most one holder across both kinds. */
 export const GPU_CLAIM = 'machine:gpu';
 /** Per-kind concurrency caps (more slots never mean two Unity editors at once unless the owner sets it); others: none. */
-export const MAX_CONCURRENT = { unity: 1, 'browser-playtest': 1, blender: 1, [GPU_CLAIM]: 1 };
+export const MAX_CONCURRENT = { unity: 1, 'gpu-playtest': 1, blender: 1, [GPU_CLAIM]: 1 };
 /**
  * Kinds that share one per-kind cap: every Unity editor run counts as "unity", the harness's own Blender jobs as
  * "blender" (an interactive Blender someone opened is never counted, closed or touched), the landing clip as
- * "browser-playtest", the post-land build and the after-land tour as GPU_CLAIM ("machine:gpu").
+ * "gpu-playtest", the post-land build and the after-land tour as GPU_CLAIM ("machine:gpu").
  */
-export const CAP_GROUPS = { 'unity-bake': 'unity', 'unity-visual': 'unity', 'blender-preview': 'blender', 'asset-roundtrip': 'blender', 'build-clip': 'browser-playtest', 'post-land-build': GPU_CLAIM, 'after-land-tour': GPU_CLAIM };
+export const CAP_GROUPS = { 'unity-bake': 'unity', 'unity-visual': 'unity', 'blender-preview': 'blender', 'asset-roundtrip': 'blender', 'post-land-build': GPU_CLAIM, 'after-land-tour': GPU_CLAIM };
 export const capGroup = (kind) => CAP_GROUPS[kind] || kind;
 /** The kind shares a cap with others (it is in a group, or names one). */
 export const isGrouped = (kind) => Boolean(CAP_GROUPS[kind]) || Object.values(CAP_GROUPS).includes(kind);
 /**
  * Jobs that are mostly GPU work. When the scan shows a GPU (and STUDIO_GPU_AREA isn't off), these claim VRAM plus a small
- * RAM and CPU share instead of a machine:heavy slot. `browser` kinds only when the browser runs with GPU flags
- * (STUDIO_BROWSER_GPU on, or auto with a GPU); with them off Chromium renders on the CPU (SwiftShader) and the job
- * keeps its slot. studio/machine-budget.json "gpuJobs": { "<kind>": { ramGb, cpuThreads, vramGb } } overrides.
+ * RAM and CPU share instead of a machine:heavy slot. studio/machine-budget.json "gpuJobs": { "<kind>": { ramGb, cpuThreads, vramGb } } overrides.
  */
 export const GPU_AREA_KINDS = {
-  'browser-playtest': { ramGb: 5, cpuThreads: 1, vramGb: 1, browser: true },
-  'gpu-playtest': { ramGb: 2, cpuThreads: 1, vramGb: 1, browser: true },
+  'gpu-playtest': { ramGb: 2, cpuThreads: 1, vramGb: 1 },
   'blender-preview': { ramGb: 2, cpuThreads: 1, vramGb: 1 },
   'asset-roundtrip': { ramGb: 1, cpuThreads: 1, vramGb: 0.5 },
   'unity-bake': { ramGb: 8, cpuThreads: 2, vramGb: 4 },
   'unity-visual': { ramGb: 8, cpuThreads: 2, vramGb: 2 },
-  'build-clip': { ramGb: 3, cpuThreads: 1, vramGb: 0.5, browser: true },
 };
 /**
- * STUDIO_BROWSER_GPU=on|off|auto (default off): { on, mode, why }. auto = on when the machine scan shows a GPU. The
- * flags themselves (qa/chromium.mjs browserGpuFlags) are UNVERIFIED on the owner's PC: opt-in.
- */
-export function browserGpuMode(env = process.env, profile = null) {
-  const raw = String(env.STUDIO_BROWSER_GPU || '').trim().toLowerCase();
-  const mode = /^(on|1|true|yes)$/.test(raw) ? 'on' : raw === 'auto' ? 'auto' : 'off';
-  if (mode === 'on') return { on: true, mode, why: 'STUDIO_BROWSER_GPU=on' };
-  if (mode === 'off') return { on: false, mode, why: raw ? `STUDIO_BROWSER_GPU=${raw}` : 'STUDIO_BROWSER_GPU is off by default' };
-  const g = mainGpu(profile);
-  return g ? { on: true, mode, why: `STUDIO_BROWSER_GPU=auto and the machine scan shows ${g.name || 'a GPU'}` } : { on: false, mode, why: `STUDIO_BROWSER_GPU=auto and the machine scan shows no GPU${profile ? '' : ' (no scan)'}` };
-}
-/**
  * The GPU-area claim for `kind`, or { claim: null, why } when the job keeps its plain claim (no GPU or no scan,
- * STUDIO_GPU_AREA=off, a browser job with GPU flags off, or a kind that isn't mostly GPU).
+ * STUDIO_GPU_AREA=off, or a kind that isn't mostly GPU).
  */
 export function gpuAreaClaim(kind, { root = process.cwd(), env = process.env, profile = null } = {}) {
   if (!GPU_AREA_KINDS[kind]) return { claim: null, why: '' };
@@ -91,12 +73,7 @@ export function gpuAreaClaim(kind, { root = process.cwd(), env = process.env, pr
   if (off(env.STUDIO_GPU_AREA)) return { claim: null, why: 'STUDIO_GPU_AREA=off' };
   const own = budgetConfig(root).gpuJobs;
   const base = { ...GPU_AREA_KINDS[kind], ...(own && typeof own === 'object' && own[kind] && typeof own[kind] === 'object' ? own[kind] : {}) };
-  let why = `mostly GPU work and the scan shows ${g.name || 'a GPU'}`;
-  if (base.browser) {
-    const b = browserGpuMode(env, profile);
-    if (!b.on) return { claim: null, why: `the browser renders on the CPU (${b.why})` };
-    why = `the browser runs with GPU flags (${b.why})`;
-  }
+  const why = `mostly GPU work and the scan shows ${g.name || 'a GPU'}`;
   return { claim: { ramGb: Number(base.ramGb) || 0, cpuThreads: Number(base.cpuThreads) || 0, gpu: Number(base.vramGb) > 0 ? { vramGb: Number(base.vramGb) } : null, gpuOnly: true, area: 'gpu' }, why };
 }
 /**
@@ -352,7 +329,7 @@ export function rigKind(rec) {
   if (c.kind === 'verify') return rec?.landing ? 'train' : 'verify';
   if (isUnityKind(c.kind)) return 'unity';
   if (capGroup(c.kind) === 'blender' || c.kind === 'art-bake') return 'art';
-  if (capGroup(c.kind) === 'browser-playtest' || c.kind === 'gpu-playtest') return 'playtest';
+  if (capGroup(c.kind) === 'gpu-playtest') return 'playtest';
   return 'other';
 }
 /** The jobs a budget state counts, from holder records: [{ kind, workers, threads, gpuOnly, label, pid, at }]. */

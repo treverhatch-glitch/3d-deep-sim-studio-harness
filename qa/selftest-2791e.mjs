@@ -83,19 +83,16 @@ export async function selftest2791E({ dir, report, tmpRoot, root }) {
     return [ok, r.j ? JSON.stringify(j) : `${claim.stdout} ${r.out}`];
   });
 
-  await guard('setting a removed switch to its old value changes nothing: a game studio still replaces the stage-1 playtest, a hand-back naming an owner-only step still parks the task (fails on 2.79.0: STAGE1_PLAYTEST=on kept stage 1, OWNER_ONLY_PARK=off parked nothing)', async () => {
+  await guard('setting a removed switch to its old value changes nothing: a hand-back naming an owner-only step still parks the task (fails on 2.79.0: STAGE1_PLAYTEST=on kept stage 1, OWNER_ONLY_PARK=off parked nothing)', async () => {
     const S = studio('game');
-    put(S, 'game/demo/build.mjs', "console.log('build');\n");
-    put(S, 'studio/game.json', `${JSON.stringify({ game: 'demo', tester: { build: 'node game/demo/build.mjs', dist: 'game/demo/dist' } }, null, 2)}\n`);
+    put(S, 'studio/game.json', `${JSON.stringify({ game: 'demo' }, null, 2)}\n`);
     const r = probe(S, `
-      const c = await imp('harness/tester-config.mjs');
       const oo = await imp('harness/owner-only.mjs');
       const holds = await imp('harness/task-hold.mjs');
-      const replaced = c.stage1Replaced(S, { ['STUDIO_' + 'STAGE1_PLAYTEST']: 'on' }).replaced;
       const parked = oo.parkIfOwnerOnly('T-901', 'Blocked: only the owner approves weakening a test.', { who: 'builder-x', env: { ['STUDIO_' + 'OWNER_ONLY_PARK']: 'off' } });
-      console.log(JSON.stringify({ replaced, parked: Boolean(parked?.parked), hold: Boolean(holds.readHolds()['T-901']?.parked) }));`);
+      console.log(JSON.stringify({ parked: Boolean(parked?.parked), hold: Boolean(holds.readHolds()['T-901']?.parked) }));`);
     const j = r.j || {};
-    return [j.replaced === true && j.parked === true && j.hold === true, r.j ? JSON.stringify(j) : r.out];
+    return [j.parked === true && j.hold === true, r.j ? JSON.stringify(j) : r.out];
   });
 
   for (const S of made) { try { fs.rmSync(S, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch {} }

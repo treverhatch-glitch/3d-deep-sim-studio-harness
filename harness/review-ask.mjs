@@ -20,7 +20,7 @@ import { modelFamily } from './families.mjs';
 import { scrub } from './secrets.mjs';
 import { vertexConfigured } from './vertex.mjs';
 import { git, relPosix, isoDay } from './helpers.mjs';
-import { readGameJson } from './tester-config.mjs';
+import { readGameFile } from './game.mjs';
 import { reviewMaxParts } from './config-schemas/review.mjs';
 import { coverageLine, harnessFacts, joinAnswers, namesIn, planParts, worstVerdict } from './review-parts.mjs';
 
@@ -56,7 +56,7 @@ export function commitDiff(hash, { root = REPO_ROOT, files = ['.'] } = {}) {
 }
 /** A diff as review requests: its secrets removed, under `cap` bytes each, held against the files of the task's commits. */
 export const planDiff = (diff, commits, cap) => planParts(diff, {
-  cap, maxParts: reviewMaxParts(readGameJson()), files: commits.flatMap((c) => c.files || []), clean: (t) => scrub(t).text,
+  cap, maxParts: reviewMaxParts(readGameFile()), files: commits.flatMap((c) => c.files || []), clean: (t) => scrub(t).text,
 });
 /** The commits' own patches of the files `diff` lacks (landed before, or changed and changed back). */
 function restOf(diff, commits, root) {

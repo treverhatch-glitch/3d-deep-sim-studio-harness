@@ -23,7 +23,7 @@ export async function selftestC6Standards({ dir, report }) {
     v.problems.length ? v.problems.join('\n') : '');
 
   // 2. The ids ascend, and the only ones missing are those of the standards that were retired: a number is never used again.
-  const RETIRED = ['AS-08', 'AS-27', 'AS-37', 'AS-65'];
+  const RETIRED = ['AS-08', 'AS-23', 'AS-27', 'AS-37', 'AS-65'];
   const nums = reg.standards.map((e) => Number(e.id.slice(3)));
   const all = Array.from({ length: nums.at(-1) }, (_, i) => i + 1);
   const gone = all.filter((n) => !nums.includes(n)).map((n) => `AS-${String(n).padStart(2, '0')}`);
@@ -91,10 +91,10 @@ export async function selftestC6Standards({ dir, report }) {
   const a1 = auditRegistry({ reg: synth, eventTypes: ['a.b.x', 'a.q'] });
   const a1ok = JSON.stringify(a1) === JSON.stringify({ fired: ['AS-01', 'AS-04'], silent: ['AS-03'], gaps: ['AS-02'] });
   const realAudit = auditRegistry({ reg, eventTypes: ['agent.start'] });
-  // The first registry's four gaps are still gaps, and the audit's list is exactly the registry's P0_gap entries.
+  // The first registry's three open gaps are still gaps, and the audit's list is exactly the registry's P0_gap entries.
   const gapIds = reg.standards.filter((e) => e.status === 'P0_gap').map((e) => e.id);
   const realGaps = JSON.stringify(realAudit.gaps) === JSON.stringify(gapIds)
-    && JSON.stringify(gapIds.slice(0, 4)) === JSON.stringify(['AS-23', 'AS-24', 'AS-25', 'AS-26']);
+    && JSON.stringify(gapIds.slice(0, 3)) === JSON.stringify(['AS-24', 'AS-25', 'AS-26']);
   const realFired = realAudit.fired.includes('AS-01') && realAudit.fired.includes('AS-38') && !realAudit.fired.includes('AS-02');
   report('C6 standards: auditRegistry sorts fired, silent and gaps as specified, and the real gaps are AS-23..AS-26',
     a1ok && realGaps && realFired, `${JSON.stringify(a1)} ${JSON.stringify(realAudit)}`);

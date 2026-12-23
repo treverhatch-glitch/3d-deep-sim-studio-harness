@@ -191,7 +191,7 @@ if (isMain(import.meta.url)) {
   const json = process.argv.includes('--json');
   const items = await testCheckItems({ root: ROOT, write: true });
   if (json) console.log(JSON.stringify({ items }));
-  else if (!items.length) console.log('[onboard check] no studio game with test checks (or it is a cartridge): nothing to check');
+  else if (!items.length) console.log('[onboard check] no studio game with test checks: nothing to check');
   else {
     const { itemLines } = await import('./upgrade-preflight.mjs');
     for (const l of itemLines('check', items)) console.log(l.replace(/^\[upgrade check\]/, '[onboard check]'));

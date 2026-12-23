@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * harness/game-gates.mjs: runs the studio game's own checks, so the gates follow the game, not the bundled cartridge.
- * When a game is set (`task game <name>`, studio/game.json "game", STUDIO_GAME) and is not a cartridge:
+ * harness/game-gates.mjs: runs the studio game's own checks.
+ * When a game is set (`task game <name>`, studio/game.json "game", STUDIO_GAME):
  *   <game>/studio.gates.json   { "gates": [{ "id": "playtest", "command": "node tools/x.mjs", "required": true }] }
  *   else, by convention:       <sim>/qa.mjs (exit 1 fails), <sim>/playtest.mjs, <sim>/golden.mjs
  *   node harness/game-gates.mjs [--paths a,b] [--changed a,b] [--json]   exit 1 when a required check fails
- * No game set (or a cartridge): nothing extra runs. Manifest keys: "paths", "track", "shared", "slowTests", "tier",
- * "ratchet", "canary", "perfTests". Settings: STUDIO_GATE_CHANGED, STUDIO_GATE_FOCUS, STUDIO_TEST_TIMEOUT_SCALE,
+ * No game set: nothing runs. Manifest keys: "paths", "track", "shared", "slowTests", "tier",
+ * "canary", "perfTests". Settings: STUDIO_GATE_CHANGED, STUDIO_GATE_FOCUS, STUDIO_TEST_TIMEOUT_SCALE,
  * STUDIO_PERF_TESTS, STUDIO_PERF_WAIT_MIN (10), STUDIO_TEST_EXCLUDE, STUDIO_TEST_TIMING=off. Details at runGameGates.
  */
 import fs from 'node:fs';
@@ -17,8 +17,6 @@ import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { emitSampled } from './telemetry.mjs';
 import { selectGates, scopeOf, withGateSlot, matchAny, ALWAYS_SHARED } from './merge-lane.mjs';
-import { normMode } from './det-math.mjs';
-import { testRngMode } from './test-rng.mjs';
 import { scaledTimeout, recordGateTime, recordGatePass, heldClaim, heavyHolders, laneChecksRunning } from './heavy.mjs';
 import { machineProfile, testWorkers, oomSignature, logicalCores } from './heavy-budget.mjs';
 import { scaleTestTimeouts, timeoutLine as testTimeoutLine } from './test-timeouts.mjs';
@@ -36,12 +34,11 @@ const exists = (rel) => fs.existsSync(path.join(REPO_ROOT, rel));
 /** Files an editor writes on import (Unity's .tmp, others' .import and .uid); they never block a task or a merge. */
 export const isEngineChurn = (f) => /\.import$/.test(f) || /\.(uid|tmp)$/.test(f) || /(^|\/)\.import\//.test(f);
 
-/** The studio's game when it is not a cartridge: { name, root, sim } or null. */
+/** The studio's own game: { name, root, sim } or null. */
 export async function studioGame() {
-  const { activeGame } = await import('./cartridge.mjs');
+  const { activeGame } = await import('./game.mjs');
   const g = activeGame();
   if (!g.name || !['STUDIO_GAME', 'studio/game.json game'].includes(g.from)) return null;
-  if (exists(`cartridges/${g.name}/index.mjs`)) return null; // a cartridge: the cartridge gates already check it
   const root = [`game/${g.name}`, `web/${g.name}`].find(exists);
   if (!root) return { name: g.name, root: null, sim: null };
   return { name: g.name, root, sim: exists(`${root}/sim`) ? `${root}/sim` : null };
@@ -54,18 +51,6 @@ export function declaredGates(game) {
   if (fs.existsSync(man)) {
     const j = JSON.parse(fs.readFileSync(man, 'utf8'));
     const list = (j.gates || []).filter((x) => x && x.id && x.command).map((x) => ({ id: `game:${x.id}`, command: x.command, required: x.required !== false, ...(Array.isArray(x.paths) && x.paths.length ? { paths: x.paths.map(String) } : {}), ...(x.track ? { track: String(x.track) } : {}), ...(typeof x.related === 'string' && x.related.includes('{files}') ? { related: x.related } : {}), ...(typeof x.focus === 'string' && x.focus.includes('{files}') ? { focus: x.focus } : {}), ...(x.tier === 'slow' ? { tier: 'slow' } : {}), ...(x.slowTests === true ? { slowTests: true } : {}), ...(x.ratchet === true ? { ratchet: true } : {}), ...(typeof x.canary === 'string' && x.canary.trim() ? { canary: x.canary.trim() } : {}) }));
-    // A manifest with "detMath" (warn or required) gets the deterministic-math check on its sim paths; the cartridge
-    // purity gate is skipped for such a game, so this is where it runs. Required fails.
-    if (j.detMath !== undefined && !list.some((x) => /check-sim-purity/.test(x.command))) {
-      const { mode } = normMode(j.detMath && typeof j.detMath === 'object' ? j.detMath.mode : j.detMath);
-      if (mode !== 'off') list.push({ id: 'game:det-math', command: 'node scripts/check-sim-purity.mjs --det-math-only', required: mode === 'required' });
-    }
-    // "testRandomness" adds the test-randomness check (harness/test-rng.mjs): a seeded game on the shared Math.random,
-    // or an unseeded game, in a test file. Advisory (WARN) unless "mode": "required" or STUDIO_TEST_RNG=required.
-    if (j.testRandomness && typeof j.testRandomness === 'object' && !list.some((x) => x.id === 'game:test-rng')) {
-      const mode = testRngMode(j.testRandomness);
-      if (mode !== 'off') list.push({ id: 'game:test-rng', command: 'node harness/test-rng.mjs', required: mode === 'required' });
-    }
     // "stateProbe" adds the state probe (harness/state-probe.mjs): the sim's digests at the declared ticks, compared
     // with main's; a change with no Golden-Reason is red with the first differing tick.
     if (j.stateProbe && typeof j.stateProbe === 'object' && !list.some((x) => x.id === 'game:state-probe')) {
@@ -80,6 +65,12 @@ export function declaredGates(game) {
     }
   }
   return out;
+}
+
+/** Manifest keys whose checks are gone since 5.0: said on every run, so a check a studio counts on never stops in silence. */
+export function retiredKeys(game) {
+  const j = game?.root ? readJson(path.join(REPO_ROOT, game.root, 'studio.gates.json')) : null;
+  return ['detMath', 'testRandomness', 'divergence'].filter((k) => j?.[k] !== undefined);
 }
 
 /**
@@ -321,31 +312,6 @@ export async function timeoutOnlyRerun({ g, r, runOnce, log = () => {}, root = R
   return { green, red, allGreen: !red.length };
 }
 
-/** The manifest's "divergence" ({ command, gate?, state?, goldens? }) or null. */
-export function divergenceConfOf(game) {
-  if (!game?.root) return null;
-  try {
-    const d = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, game.root, 'studio.gates.json'), 'utf8')).divergence;
-    return d && typeof d === 'object' && !Array.isArray(d) && typeof d.command === 'string' && d.command.trim() ? d : null;
-  } catch { return null; }
-}
-
-/** Run the game's divergence contract for a failed check it applies to, printing its two lines. Never throws. */
-async function divergenceForCheck(game, g, log) {
-  try {
-    const conf = divergenceConfOf(game);
-    if (!conf) return null;
-    const applies = conf.gate ? [String(conf.gate), `game:${conf.gate}`].includes(g.id) : /golden/i.test(g.id);
-    const dv = await import('./divergence.mjs');
-    if (!applies || !dv.divergenceOn()) return null;
-    const res = await dv.gameDivergence({ root: REPO_ROOT, game, conf, gate: g.id });
-    for (const l of dv.divergenceLines('[game-gates]', { ...res, gate: g.id })) log(l);
-    // The signed report a re-record of the declared goldens carries (harness/golden-report.mjs).
-    if (Array.isArray(conf.goldens) && conf.goldens.length) (await import('./golden-report.mjs')).writeGoldenReport(REPO_ROOT, conf.goldens.map(String), res, { by: 'harness/game-gates.mjs', gate: g.id });
-    return res;
-  } catch (e) { log(`[game-gates] first divergence: not found (${String(e.message || e).slice(0, 160)})`); return null; }
-}
-
 /** Run the game's checks and the engine gate for these paths. */
 export async function runGameGates({ paths = [], changed = null, incoming = null, quiet = false } = {}) {
   const plan = await planGameGates({ paths, changed, incoming });
@@ -366,6 +332,8 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
   }
   if (game) {
     if (plan.why) log(`[game-gates] ${plan.why}`);
+    const gone = retiredKeys(game);
+    if (gone.length) console.error(`[game-gates] WARN ${game.root}/studio.gates.json asks for ${gone.join(', ')}: those checks left in 5.0 with the web game. Declare a check of your own for them, or take the keys out.`);
     if (!all.length) rows.push({ id: 'game:none', ok: false, required: true, why: `the game ${game.name} declares no checks: add ${game.root || `web/${game.name}`}/studio.gates.json or ${game.sim || '<game>/sim'}/qa.mjs` });
     // Related tests only. A gate may declare `related` (a command with {files}, such as "cd game/x && npx vitest
     // related --run --passWithNoTests {files}"): when the change is known and is only code files under the game, that
@@ -572,19 +540,6 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
           r = again;
         } else r = again;
       }
-      // A "ratchet": true check whose game has a baseline for it fails only on hits the baseline doesn't list
-      // (harness/ratchet.mjs judgeCheck); only those are printed. No baseline section: its own exit code, as before.
-      let ratchet = null;
-      if (g.ratchet && !related && !focused) {
-        try {
-          const rat = await import('./ratchet.mjs');
-          ratchet = rat.judgeCheck(g, r, { root: REPO_ROOT, gameRoot: game.root, base: await rat.laneBase() });
-        } catch (err) { log(`[game-gates] WARN ${g.id}: the ratchet couldn't judge it (${err.message}); its exit code stands`); }
-        if (ratchet) { for (const l of ratchet.lines) log(l); r = { ...r, status: ratchet.status }; }
-      }
-      // A red golden-type check of a game whose manifest declares "divergence": where it first went wrong
-      // (harness/divergence.mjs gameDivergence: the game's per-tick digests on this tree and the reference commit).
-      if (r.status !== 0) await divergenceForCheck(game, g, log);
       const tail = `${r.stdout || ''}${r.stderr || ''}`.trim().split('\n').filter((l) => /FAIL|Error|error/.test(l)).slice(0, 3).join(' | ');
       // Exit 0 with "nothing was run" is a silent green (harness/silent-green.mjs; fail by default).
       // A related run with no related tests is fine: the whole suite runs after landing.
@@ -596,7 +551,6 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
       if (r.status !== 0 && redAlone) failFiles = [...redAlone];
       rows.push({ id: g.id, ok: r.status === 0 && sg.ok, required: g.required, ...(failFiles.length ? { failingFiles: failFiles } : {}), ...(focused ? { focus: focused.fellBack ? { files: focused.files, fellBack: focused.fellBack } : { files: focused.files, how: focused.how } } : {}), ...(timing.ms !== baseTimeout ? { timeoutMs: timing.ms, timeoutBaseMs: baseTimeout, timeoutWhy: [timing.why, timing.floor?.why].filter(Boolean).join('; ') } : {}), ...(slow ? { testTimeoutScale: testScale } : {}), ...(testTO ? { testTimeout: testTO } : {}), ...(twRow ? { testWorkers: twRow } : {}), ...(failures?.length ? { failures } : {}), why: r.status === 0 ? sg.why : `exit ${r.status}${tail ? `: ${tail.slice(0, 300)}` : ''}`, ...(related ? { related: existing.length } : {}), ...(flaky ? { flaky } : {}), ...(oomRetry ? { oomRetry } : {}), ...(timeoutFlake ? { timeoutFlake } : {}), ...simNotRun(r) });
       { const qs = qVerdict.get(g.id); if (qs) rows[rows.length - 1].quarantine = { files: qs.files, state: qs.state, skipped: qs.state === 'honoured' ? qs.files : 0, ...(qs.state === 'not-honoured' ? { stillRun: qs.still.length || qs.files } : {}) }; }
-      if (ratchet) { const row = rows[rows.length - 1]; delete row.failures; delete row.failingFiles; if (ratchet.why) row.why = ratchet.why; row.ratchet = { fresh: ratchet.judged?.fresh.length ?? null, standing: ratchet.judged?.standing ?? null }; }
     }
     const perfFocus = focusMap ? focusMap['game:perf'] || null : null;
     if (plan.perf && relatedOnly) skipped.push({ id: 'game:perf', why: 'related-first: the perf tests run in the full verify' });
@@ -675,7 +629,7 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
   if (game?.root && rows.length && !process.env.STUDIO_GATE_FOCUS) { try { const { fixedPortWarnings } = await import('./test-ports.mjs'); for (const l of fixedPortWarnings(REPO_ROOT, [game.root])) log(l); } catch {} }
   // Test files outside the perf tests that assert on wall-clock time (harness/test-timing.mjs). Advisory only.
   if (game?.root && rows.length && !process.env.STUDIO_GATE_FOCUS) { try { const { timingWarnings } = await import('./test-timing.mjs'); for (const l of timingWarnings(REPO_ROOT, [game.root], { perfGlobs: perfTestsOf(), gameRoot: game.root })) log(l); } catch {} }
-  if (!rows.length && !skipped.length) log(`[game-gates] no studio game set${game ? '' : ' (or it is a cartridge)'}; the cartridge gates cover it`);
+  if (!rows.length && !skipped.length) log('[game-gates] no studio game set, or it declares no checks');
   const failed = rows.filter((r) => !r.ok && r.required);
   return { ok: failed.length === 0, game: game?.name || null, rows, failed, skipped, scope };
 }

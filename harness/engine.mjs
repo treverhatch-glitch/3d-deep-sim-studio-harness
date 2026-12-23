@@ -5,9 +5,8 @@
  *   npm run engine -- targets [--json] | config-diff <task|file>   every engine target; a proposal's effect on test selection
  *   npm run engine -- merge <ID> [--continue|--abort] merge the engine's target into the task's engine worktree
  *   npm run engine -- tune <engine> [<key> <value>] --by <you> --why "…"   lane settings
- *   npm run engine -- propose unity --by <producer> [--why "…"]   a "Needs you" question
- *   npm run engine -- start unity --by <person>      |  capture [--frames 120]  (frames to engine/<game>/captures/)
- *   npm run engine -- port --from <sha> [--by <name>] pin the web rules to a commit (engine/<game>/port-src/)
+ *   npm run engine -- link unity <folder> [--build windows|web]   a Unity project you already have, in a repo of its own
+ *   npm run engine -- capture [--frames 120]         frames to engine/<game>/captures/
  *   lane-check --task <ID> (lane-checks.mjs); runs, kill-hung --run <id> | --shard <name> --by <name> (hang.mjs); switches, playtest, test-cost (switches.mjs, playtest.mjs, rules-times.mjs); speed (unity-train.mjs)
  * Program: STUDIO_UNITY, else unity on PATH.
  */
@@ -17,14 +16,13 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isMain } from './is-main.mjs';
 import { REPO_ROOT, actor, emitEvent } from './event.mjs';
-import { activeCartridge, activeGame, isTemplateCartridge } from './cartridge.mjs';
+import { activeGame, isTemplateGame } from './game.mjs';
 import { flagOf, relPosix, doorV2 } from './helpers.mjs';
 import { writeJson } from './fsafe.mjs';
 import { ENGINES } from './engine-table.mjs';
 export { ENGINES };
 
-/** The studio's game (an adopted game, or else the cartridge): the engine track belongs to it. */
-const activeGameName = () => { try { return activeGame().name || activeCartridge().name; } catch { return activeCartridge().name; } };
+const activeGameName = () => activeGame().name;
 
 export const trackFile = (game) => path.join(REPO_ROOT, 'engine', game, 'engine.json');
 export function readTrack(game = activeGameName()) {
@@ -34,109 +32,42 @@ export function readTrack(game = activeGameName()) {
 /** The engine program for a track: its STUDIO_<ENGINE> path, else the name on the PATH. */
 export const engineBin = (engine) => process.env[ENGINES[engine]?.env || ''] || ENGINES[engine]?.bin || engine;
 /**
- * A track command ready to run: {bin}, {seeds}, {frames} filled in. The track file keeps {bin}, so the
+ * A track command ready to run: {bin}, {frames} filled in. The track file keeps {bin}, so the
  * same engine.json works on every machine.
  */
-export function engineCommand(track, which, { seeds = [], frames = 120 } = {}) {
-  const raw = which === 'parity' ? track.parity?.command : track[which];
+export function engineCommand(track, which, { frames = 120 } = {}) {
+  const raw = track[which];
   if (!raw) return null;
-  let cmd = raw.replaceAll('{bin}', /\s/.test(engineBin(track.engine)) ? `"${engineBin(track.engine)}"` : engineBin(track.engine)).replaceAll('{seeds}', seeds.join(',')).replaceAll('{frames}', String(frames));
+  let cmd = raw.replaceAll('{bin}', /\s/.test(engineBin(track.engine)) ? `"${engineBin(track.engine)}"` : engineBin(track.engine)).replaceAll('{frames}', String(frames));
   // Frames need a display; a Linux server without one gets a virtual one when xvfb-run is installed.
   if (which === 'capture' && process.platform === 'linux' && !process.env.DISPLAY && spawnSync('which', ['xvfb-run'], { windowsHide: true }).status === 0) cmd = `xvfb-run -a -s "-screen 0 1280x720x24" ${cmd}`;
   return cmd;
 }
 
 /**
- * The engine track's own history (studio/engine/LOG.md): every gate, parity and capture run, with who
- * ran it and on which commit, so how the port was made can be followed run by run.
+ * The engine track's own history (studio/engine/LOG.md): every gate and capture run, with who ran it and on
+ * which commit.
  */
 export function logEngine(line, agent = actor()) {
   const f = path.join(REPO_ROOT, 'studio', 'engine', 'LOG.md');
   fs.mkdirSync(path.dirname(f), { recursive: true });
-  if (!fs.existsSync(f)) fs.writeFileSync(f, '# Engine track log (`studio/engine/LOG.md`)\n\n> Every gate, parity and capture run, newest last: when, who, on which commit, and the result.\n\n');
+  if (!fs.existsSync(f)) fs.writeFileSync(f, '# Engine track log (`studio/engine/LOG.md`)\n\n> Every gate and capture run, newest last: when, who, on which commit, and the result.\n\n');
   const sha = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8' }).stdout.trim();
   fs.appendFileSync(f, `- ${new Date().toISOString().slice(0, 16).replace('T', ' ')} · ${agent}${sha ? ` · ${sha}` : ''} · ${line}\n`);
 }
 
-/** Is Phase 1 proven (opened Phase 2, or every exit item ticked and a person said it's fun)? */
-export async function phaseOneProven() {
-  try {
-    const b = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'studio', 'bible', 'bible.json'), 'utf8'));
-    if ((b.phase?.open || 0) >= 2) return { ok: true };
-    const since = (b.phase?.history || []).find((h) => h.phase === 1)?.at || null;
-    const { phaseExitGaps } = await import('./verdict.mjs');
-    const gaps = phaseExitGaps(1, since);
-    return gaps.length ? { ok: false, why: gaps.join('; ') } : { ok: true };
-  } catch {
-    return { ok: false, why: 'there is no signed Game Bible yet' };
-  }
-}
-
-export async function proposeEngine(engine, { by = actor(), why = '' } = {}) {
-  const e = ENGINES[engine];
-  if (!e?.template) return { ok: false, message: e ? `${e.label} is not supported here: there is no template and no check for it.` : 'Pick unity: npm run engine shows why.' };
-  const game = activeCartridge().name;
-  if (!game || isTemplateCartridge(game)) return { ok: false, message: 'There is no game yet to port (npm run new-game).' };
-  if (readTrack(game)) return { ok: false, message: `${game} already has an engine track (${readTrack(game).engine}).` };
-  const p = await phaseOneProven();
-  if (!p.ok) return { ok: false, message: `Not yet: Phase 1 isn't proven (${p.why}). Keep it in web until a person plays it and says it's fun.` };
-  const { ask } = await import('./ask.mjs');
-  const q = ask({ question: `Port ${game} to ${e.label}? Expected usage: ${e.cost}. ${e.why} Watch: ${e.watch}`, options: ['yes', 'no'], why: why || `${by} proposes an engine track now that Phase 1 is proven.`, by, action: { type: 'engine', engine, game } });
-  if (!q.ok) return q;
-  emitEvent({ type: 'engine.proposed', agent: by, to: 'human', msg: `${by} proposes porting ${game} to ${e.label} (${e.cost})` });
-  return { ok: true, ask: q.ask };
-}
-
 /**
- * How far the web rules have moved past what the port follows: the port follows a pinned commit (npm run engine --
- * port --from <sha>), and every web commit since that touches the rules (`portSource`, default cartridges/<game>) is
- * work for the port. Returns
- * { pinned, base, commits: ['sha subject'], files } or { pinned: false }.
+ * A game in a repo of its own, beside the studio. Records engine/<game>/engine.json with its folder (relative to the
+ * studio), its gate and build target. Nothing is copied into that repo.
  */
-export function portDrift(t = readTrack()) {
-  if (!t?.portFrom?.sha) return { pinned: false, commits: [], files: [] };
-  const src = portSources(t);
-  const g = (...a) => spawnSync('git', a, { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).stdout || '';
-  const commits = g('log', '--reverse', '--format=%h %s', `${t.portFrom.sha}..HEAD`, '--', ...src).split('\n').filter(Boolean);
-  const files = g('diff', '--name-only', t.portFrom.sha, 'HEAD', '--', ...src).split('\n').filter(Boolean);
-  return { pinned: true, base: t.portFrom.sha, sources: src, commits, files };
-}
-
-/** The web paths the port follows: engine.json portSource, else cartridges/<game>. */
-export const portSources = (t) => (Array.isArray(t?.portSource) && t.portSource.length ? t.portSource : [`cartridges/${t?.game || activeCartridge().name}`]);
-
-/** One port task per web commit not yet ported (duplicates are skipped by the queue). */
-export async function queueDrift({ by = actor() } = {}) {
-  const t = readTrack();
-  // A native-engine studio has no port: a feature is built once, in the engine.
-  { const ne = (await import('./native.mjs')).nativeEngine(); if (ne) return { ok: false, message: `This studio is native ${ne}: features are built once, in the engine, so there are no port tasks to queue from web commits (node harness/native.mjs says why it is native).` }; }
-  const d = portDrift(t);
-  if (!d.pinned) return { ok: false, message: 'The port is not pinned yet: npm run engine -- port --from <sha> (the web commit the port matches now).' };
-  const { addTask } = await import('./task.mjs');
-  const meta = { track: t.track, lane: t.folder, infra: true };
-  const ids = [];
-  for (const c of d.commits) {
-    const [sha, ...subj] = c.split(' ');
-    const r = addTask({ title: `Port web change ${sha} (${subj.join(' ').slice(0, 80)}) into ${t.folder}: match it, add a parity field if it adds a number, npm run parity, then npm run engine -- port --from ${sha}`, role: 'engine-porter', priority: 'P2', agent: by, meta });
-    if (r?.id && !r.duplicate) ids.push(r.id);
-  }
-  return { ok: true, drift: d, tasks: ids };
-}
-
-/**
- * An engine port that lives in its own repo, beside the studio. Records engine/<game>/engine.json with the port's
- * folder (relative to the studio), its gate, parity commands and build target. Nothing is copied into the port's repo.
- * --build windows makes the Windows build the default and turns the browser export off. --web "<command>" is the web
- * side of parity for a game that isn't a cartridge: a command that prints one JSON line per seed.
- */
-export async function linkEngine(engine, repo, { by = actor(), build = null, web = null, source = null } = {}) {
+export async function linkEngine(engine, repo, { by = actor(), build = null } = {}) {
   const e = ENGINES[engine];
   if (!e) return { ok: false, message: 'Pick unity.' };
-  if (!repo) return { ok: false, message: 'Name the port\'s folder: npm run engine -- link unity <path to its repo>' };
+  if (!repo) return { ok: false, message: 'Name the game\'s folder: npm run engine -- link unity <path to its repo>' };
   const game = activeGameName();
-  if (!game || isTemplateCartridge(game)) return { ok: false, message: 'There is no game yet to port (npm run new-game, or adopt one with npm run onboard -- --adopt).' };
+  if (!game || isTemplateGame(game)) return { ok: false, message: 'There is no game yet (npm run new-game, or adopt one with npm run onboard -- --adopt).' };
   const abs = path.resolve(REPO_ROOT, repo);
-  if (!fs.existsSync(abs)) return { ok: false, message: `${repo} doesn't exist: clone the port's repo there first.` };
+  if (!fs.existsSync(abs)) return { ok: false, message: `${repo} doesn't exist: clone the game's repo there first.` };
   if (engine === 'unity' && !fs.existsSync(path.join(abs, 'ProjectSettings', 'ProjectVersion.txt'))) return { ok: false, message: `${repo} is not a Unity project (no ProjectSettings/ProjectVersion.txt).` };
   const folder = relPosix(REPO_ROOT, abs);
   const fill = (x) => (x ? x.replaceAll('{folder}', folder).replaceAll('{game}', game) : x);
@@ -147,11 +78,9 @@ export async function linkEngine(engine, repo, { by = actor(), build = null, web
     engine, label: e.label, game, folder, track: `engine:${engine}`,
     repo: { remote: g('remote', 'get-url', 'origin') || null, sha: g('rev-parse', 'HEAD') || null, linkedAt: new Date().toISOString() },
     gate: fill(e.gate),
-    parity: { command: fill(e.parity), compare: prev.parity?.compare || ['outcome', 'tick'], ...(web || prev.parity?.web ? { web: web || prev.parity.web } : {}) },
     capture: fill(e.capture),
     webExport: build === 'web' ? fill('{folder}/Build/WebGL') : build === 'windows' ? null : fill(e.webExport),
     ...(build || e.buildTarget ? { buildTarget: build || e.buildTarget } : {}),
-    ...(source ? { portSource: source.split(',').map((x) => x.trim()).filter(Boolean) } : {}),
     started: prev.started || new Date().toISOString(),
     by: prev.by || by,
   };
@@ -159,63 +88,19 @@ export async function linkEngine(engine, repo, { by = actor(), build = null, web
   writeJson(trackFile(game), track);
   const { setDivision, listDivisions } = await import('./divisions.mjs');
   if (!listDivisions().find((d) => d.id === 'engine')?.active) setDivision('engine', true, by);
-  logEngine(`linked: ${e.label} port in ${folder} (its own repo${track.repo.remote ? `, ${track.repo.remote}` : ''}); build ${track.buildTarget || 'default'}${track.webExport ? '' : ', no browser export'}`, by);
+  logEngine(`linked: ${e.label} project in ${folder} (its own repo${track.repo.remote ? `, ${track.repo.remote}` : ''}); build ${track.buildTarget || 'default'}${track.webExport ? '' : ', no browser export'}`, by);
   emitEvent({ type: 'engine.linked', agent: by, to: 'producer', track: track.track, msg: `Engine track: ${game} to ${e.label} in ${folder} (its own repo)` });
   return { ok: true, track };
 }
 
-/** The engine.json of a new track. compare: what parity checks against the web game; null for a game with no web version. */
-export function trackOf(engine, game, { gameId = null, by = actor(), compare = null } = {}) {
+/** The engine.json of a new game. */
+export function trackOf(engine, game, { gameId = null, by = actor() } = {}) {
   const e = ENGINES[engine];
   const folder = `engine/${game}`;
   const fill = (s) => (s ? s.replaceAll('{folder}', folder).replaceAll('{game}', game) : s);
   return { engine, label: e.label, game, gameId, folder, track: `engine:${engine}`, gate: fill(e.gate),
-    ...(compare ? { parity: { command: fill(e.parity), compare } } : {}), capture: fill(e.capture), webExport: fill(e.webExport),
+    capture: fill(e.capture), webExport: fill(e.webExport),
     ...(e.buildTarget ? { buildTarget: e.buildTarget } : {}), started: new Date().toISOString(), by };
-}
-
-/** A yes: the folder, the track file, the department, the first tasks and the parity board. */
-export async function startEngine(engine, { by = actor() } = {}) {
-  const e = ENGINES[engine];
-  const game = activeCartridge().name;
-  if (!e || !game || isTemplateCartridge(game)) return { ok: false, message: 'No engine or no game.' };
-  if (readTrack(game)) return { ok: true, already: true, track: readTrack(game) };
-  const folder = `engine/${game}`;
-  let gameId = null;
-  try {
-    gameId = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'cartridges', game, 'cartridge.json'), 'utf8')).id || null;
-  } catch { /* no ID yet */ }
-  // The template game also compares its credits, which proves the RNG port is exact.
-  const compare = game === 'example-sim' ? ['outcome', 'tick', 'resources.credits'] : ['outcome', 'tick'];
-  const track = trackOf(engine, game, { gameId, by, compare });
-  fs.mkdirSync(path.join(REPO_ROOT, folder), { recursive: true });
-  // Start from the worked template: project, sim port, gate, parity, capture, a scene built in code.
-  if (e.template && fs.existsSync(path.join(REPO_ROOT, e.template))) {
-    // Judged on the path inside the template: the machine's own temp folder (Windows: ...\\AppData\\Local\\Temp\\) is not Unity's Temp.
-    const tplRoot = path.join(REPO_ROOT, e.template);
-    fs.cpSync(tplRoot, path.join(REPO_ROOT, folder), { recursive: true, filter: (src) => !/(^|[\\/])(captures|export|Library|Temp|Logs|UserSettings|bin|obj|TestResults)([\\/]|$)/.test(path.relative(tplRoot, src)) });
-    fs.rmSync(path.join(REPO_ROOT, folder, 'README.md'), { force: true });
-  }
-  const step = e.scaffold ? [path.join(REPO_ROOT, e.scaffold), '--name', game, '--update-game-json'] : null;
-  const sc = step ? spawnSync(process.execPath, step, { windowsHide: true, encoding: 'utf8', timeout: 5 * 60000 }) : { status: 0 };
-  if (sc.status !== 0) return { ok: false, message: `The ${e.label} scaffold failed: ${sc.stderr || sc.error?.message || sc.status}` };
-  writeJson(trackFile(game), track);
-  fs.writeFileSync(path.join(REPO_ROOT, folder, 'README.md'), `# ${game}: the ${e.label} version\n\nThe engine track. Its own folder, team and gate; linked to the web version only by \`npm run parity\`.\n\n- Gate: \`npm run engine:gate\` runs \`${track.gate}\`. It must import the project, run the tests, and play a headless smoke run that fails on any script error.\n- Parity: \`npm run parity\` runs \`${track.parity.command}\` and compares ${track.parity.compare.join(' and ')} with the web cartridge for the same seeds. The command prints one JSON line per seed: {"seed":1,"outcome":"won","tick":300}.\n${track.capture ? `- Frames: \`npm run engine -- capture\` writes engine/${game}/captures/frame*.png (a display is needed; xvfb-run on a Linux server).\n` : ''}${e.template && engine === 'unity' ? `- Started from ${e.template}/, a worked port of the template game: replace Assets/Sim/Sim.cs with ${game}'s rules (cartridges/${game}/index.mjs), keep uint maths for 32-bit values and JsRound for Math.round, and port qa.mjs's start-to-win policy into RunScenario. \`npm run engine:sim\` runs the sim's purity check and tests with .NET (no editor); \`npm run engine:gate\` runs the editor's Edit Mode and Play Mode tests.\n` : e.template ? `- Started from ${e.template}/, a worked port of the template game: replace sim/sim.gd with ${game}'s rules (cartridges/${game}/index.mjs), keep the u32/i32/imul helpers for 32-bit maths, and port qa.mjs's start-to-win policy into run_scenario.\n` : ''}${track.webExport ? `- Web export for the Arcade's engine tab: \`${track.webExport}/index.html\`.\n` : '- Native builds only: the Arcade lists them; there is no web export.\n'}- Scenes built in code where the engine allows it, so every change is a readable diff.\n`);
-  const parity = path.join(REPO_ROOT, 'studio', 'engine', 'PARITY.md');
-  fs.mkdirSync(path.dirname(parity), { recursive: true });
-  if (!fs.existsSync(parity)) fs.writeFileSync(parity, `# Feature parity: web and ${e.label}\n\n> One row per mechanic. A mechanic is proven in web first, then ported. Mark each: web only, ported, engine only.\n\n| Mechanic | Web | ${e.label} | Notes |\n| --- | --- | --- | --- |\n| Start to win (the vertical slice) | yes | not yet | parity: npm run parity |\n`);
-  const { setDivision, listDivisions } = await import('./divisions.mjs');
-  if (!listDivisions().find((d) => d.id === 'engine')?.active) setDivision('engine', true, by);
-  const { addTask } = await import('./task.mjs');
-  const meta = { track: track.track, lane: folder, infra: true };
-  const tasks = [
-    `Set up the ${e.label} project in ${folder} and its headless gate (import, tests, a smoke run that fails on any script error); npm run engine:gate must pass`,
-    `Port the sim rules 1:1 from cartridges/${game} into ${folder}/${engine === 'unity' ? 'Assets/Sim/ (pure C#: npm run engine:sim must pass)' : 'sim/'} and make npm run parity pass for seeds 1-5`,
-    ...(track.webExport ? [`Web export of the ${e.label} build to ${track.webExport} for the Arcade's engine tab`] : []),
-  ].map((title) => addTask({ title, role: 'engine-porter', priority: 'P2', agent: by, meta }).id).filter(Boolean);
-  logEngine(`track started: ${e.label} in ${folder}; ${tasks.join(', ')} queued`, by);
-  emitEvent({ type: 'engine.started', agent: by, to: 'producer', track: track.track, msg: `Engine track: ${game} to ${e.label} in ${folder}; ${tasks.join(', ')} queued for Engine Bay` });
-  return { ok: true, track, tasks };
 }
 
 if (isMain(import.meta.url)) {
@@ -247,14 +132,9 @@ if (isMain(import.meta.url)) {
   if (argv[0] === 'check') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'engine-check.mjs'), ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
   // 3.10 (m): the lane checks (engines.<x>.laneChecks, preLand) on a task's committed work, by hand (harness/lane-checks.mjs).
   if (argv[0] === 'lane-check') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'lane-checks.mjs'), ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
-  if (argv[0] === 'propose') {
-    const r = await proposeEngine(argv[1], { by: flag('by') || actor(), why: flag('why') || '' });
-    console[r.ok ? 'log' : 'error'](r.ok ? `Asked the game dev (${r.ask.id}); the track starts when they say yes.` : r.message);
-    process.exit(r.ok ? 0 : 1);
-  }
   if (argv[0] === 'link') {
-    const r = await linkEngine(argv[1], argv[2], { by: flag('by') || actor(), build: flag('build'), web: flag('web'), source: flag('source') });
-    console[r.ok ? 'log' : 'error'](r.ok ? `Linked: ${r.track.label} port in ${r.track.folder} (its own repo). Gate: ${r.track.gate}. Parity: ${r.track.parity.command}${r.track.parity.web ? ` against ${r.track.parity.web}` : ''}. Build: ${r.track.buildTarget || 'default'}${r.track.webExport ? '' : ', no browser export'}.` : r.message);
+    const r = await linkEngine(argv[1], argv[2], { by: flag('by') || actor(), build: flag('build') });
+    console[r.ok ? 'log' : 'error'](r.ok ? `Linked: ${r.track.label} project in ${r.track.folder} (its own repo). Gate: ${r.track.gate}. Build: ${r.track.buildTarget || 'default'}${r.track.webExport ? '' : ', no browser export'}.` : r.message);
     process.exit(r.ok ? 0 : 1);
   }
   // The engine's rules check (harness/engine-rules.mjs) and native-engine mode (harness/native.mjs).
@@ -277,68 +157,6 @@ if (isMain(import.meta.url)) {
   }
   if (argv[0] === 'test-cost') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', 'rules-times.mjs'), ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
   if (argv[0] === 'switches' || argv[0] === 'playtest' || argv[0] === 'ai-playtest') { const r = spawnSync(process.execPath, [path.join(REPO_ROOT, 'harness', `${argv[0]}.mjs`), ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }); process.exit(r.status ?? 1); }
-  if (argv[0] === 'start') {
-    const r = await startEngine(argv[1], { by: flag('by') || actor() });
-    console[r.ok ? 'log' : 'error'](r.ok ? (r.already ? 'The engine track already exists.' : `Started: ${r.track.folder} (${r.track.label}); ${r.tasks.join(', ')} queued.`) : r.message);
-    process.exit(r.ok ? 0 : 1);
-  }
-  if (argv[0] === 'port') {
-    const t = readTrack();
-    if (!t) {
-      console.error('No engine track.');
-      process.exit(1);
-    }
-    const from = flag('from');
-    if (!from) {
-      console.log(t.portFrom ? `The port follows the web rules at ${t.portFrom.sha} (pinned by ${t.portFrom.by}, ${t.portFrom.at.slice(0, 10)}): ${t.folder}/port-src/` : 'Not pinned: the port follows the live web rules. Pin with npm run engine -- port --from <sha>.');
-      process.exit(0);
-    }
-    const sha = spawnSync('git', ['rev-parse', '--verify', '--quiet', `${from}^{commit}`], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8' }).stdout.trim();
-    if (!sha) {
-      console.error(`${from} isn't a commit in this repo.`);
-      process.exit(1);
-    }
-    const game = t.game || activeCartridge().name;
-    // --source a,b sets the web paths the port follows (an adopted game's rules, e.g. game/<name>/src/game).
-    if (flag('source')) t.portSource = flag('source').split(',').map((x) => x.trim()).filter(Boolean);
-    const srcs = portSources(t);
-    const src = srcs[0];
-    const ls = spawnSync('git', ['ls-tree', '-r', '--name-only', sha, '--', ...srcs], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-    const files = String(ls.stdout).split('\n').filter(Boolean);
-    if (!files.length) {
-      console.error(`${srcs.join(', ')} doesn't exist at ${sha.slice(0, 7)}.`);
-      process.exit(1);
-    }
-    const out = path.join(REPO_ROOT, t.folder, 'port-src');
-    fs.rmSync(out, { recursive: true, force: true }); // the harness's own previous pin copy
-    for (const f of files) {
-      const b = spawnSync('git', ['show', `${sha}:${f}`], { windowsHide: true, cwd: REPO_ROOT, maxBuffer: 64 * 1024 * 1024 });
-      const dest = path.join(out, srcs.length > 1 ? f : path.relative(src, f));
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.writeFileSync(dest, b.stdout);
-    }
-    const by = flag('by') || actor();
-    t.portFrom = { sha, by, at: new Date().toISOString(), files: files.length };
-    writeJson(trackFile(game), t);
-    logEngine(`port pinned to ${sha.slice(0, 7)} (${files.length} files)`, by);
-    emitEvent({ type: 'engine.port_pinned', agent: by, track: t.track, msg: `${t.label} port pinned to the web rules at ${sha.slice(0, 7)} (${files.length} files in ${t.folder}/port-src/)`, meta: { sha } });
-    console.log(`Pinned: the port follows ${srcs.join(', ')} at ${sha.slice(0, 7)}; ${files.length} file(s) in ${t.folder}/port-src/.`);
-    process.exit(0);
-  }
-  if (argv[0] === 'drift') {
-    const t = readTrack();
-    if (!t) { console.error('No engine track.'); process.exit(1); }
-    if (argv.includes('--queue')) {
-      const r = await queueDrift({ by: flag('by') || actor() });
-      if (!r.ok) { console.error(r.message); process.exit(1); }
-      console.log(r.drift.commits.length ? `${r.drift.commits.length} web change(s) to port since ${r.drift.base.slice(0, 7)}; ${r.tasks.length ? `queued ${r.tasks.join(', ')}` : 'already queued'}.` : `The port is up to date with the web rules (${r.drift.base.slice(0, 7)}).`);
-      process.exit(0);
-    }
-    const d = portDrift(t);
-    if (!d.pinned) { console.log('The port is not pinned yet: npm run engine -- port --from <sha> (the web commit the port matches now).'); process.exit(0); }
-    console.log(d.commits.length ? `${d.commits.length} web change(s) to ${d.sources.join(', ')} since the port's pin ${d.base.slice(0, 7)} (${d.files.length} file(s)):\n${d.commits.map((c) => `  ${c}`).join('\n')}\nQueue them for the porters: npm run engine -- drift --queue` : `The port is up to date with the web rules (${d.base.slice(0, 7)}).`);
-    process.exit(0);
-  }
   const shots = path.join(REPO_ROOT, 'harness/pipelines/visual-qa/auto-shots.mjs'); // before and after pictures of a task's lane
   const toShots = () => spawnSync(process.execPath, [shots, ...argv.slice(1)], { stdio: 'inherit', windowsHide: true }).status ?? 1;
   if (argv[0] === 'capture' && argv.includes('--lane')) process.exit(toShots());
@@ -361,6 +179,6 @@ if (isMain(import.meta.url)) {
     process.exit(0);
   }
   const t = readTrack();
-  console.log(t ? `Engine track: ${t.label} in ${t.folder} since ${t.started.slice(0, 10)} (gate: ${t.gate})` : 'No engine track. The web version stays the design lab until Phase 1 is proven fun; then:');
+  console.log(t ? `Engine track: ${t.label} in ${t.folder} since ${t.started.slice(0, 10)} (gate: ${t.gate})` : 'No engine track. npm run new-game <name> makes one:');
   for (const [id, e] of Object.entries(ENGINES)) console.log(`\n${id} (${e.state}): ${e.label}, usage ${e.cost}\n  ${e.why}\n  Watch: ${e.watch}`);
 }

@@ -46,27 +46,6 @@ export function noiseBar(noise, limits = visualLimits()) {
 
 export { proofDir };
 
-/**
- * Which renderer drew a capture side: <side>.renderer.json (written through qa/chromium.mjs rendererReport,
- * STUDIO_RENDERER_FILE), else captureWithCommand's record of the GPU setting. Two "before" captures on different
- * renderers: the noise baseline is dropped. Before and after on different renderers: a problem asking for a new before
- * (`capture after` pins STUDIO_BROWSER_GPU). The tolerance is never loosened.
- */
-export const RENDERER_SUFFIX = '.renderer.json';
-const rendererFile = (sideDir) => `${path.resolve(sideDir)}${RENDERER_SUFFIX}`;
-export function rendererOf(sideDir) {
-  const r = readJson(rendererFile(sideDir));
-  if (!r || typeof r !== 'object') return null;
-  const key = r.renderer ? String(r.renderer) : r.gpu ? `browser GPU flags ${r.gpu}` : null;
-  return key ? { key, gpu: r.gpu || null, renderer: r.renderer || null } : null;
-}
-/** Two sides drew on different renderers: compared by renderer name when both have one, else by GPU setting. */
-const rendererSplit = (a, b) => {
-  if (!a || !b) return false;
-  if (a.renderer && b.renderer) return a.renderer !== b.renderer;
-  return Boolean(a.gpu && b.gpu && a.gpu !== b.gpu);
-};
-
 const lum = (r, g, b) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 
 /** Luminance on a fixed grid (so different sizes compare), plus opacity. */
@@ -116,9 +95,6 @@ export function checkVisualProof(task, { dir = proofDir(task), limits = visualLi
   const after = pngs(path.join(dir, 'after'));
   const problems = [];
   const cameras = [];
-  const rB = rendererOf(path.join(dir, 'before'));
-  const rN = rendererOf(path.join(dir, NOISE_SIDE));
-  const rA = rendererOf(path.join(dir, 'after'));
   if (!after.length) problems.push(`no after captures in ${path.relative(REPO_ROOT, path.join(dir, 'after')) || dir}`);
   if (!before.length) problems.push(`no before captures in ${path.relative(REPO_ROOT, path.join(dir, 'before')) || dir}`);
   for (const f of after) {
@@ -135,17 +111,13 @@ export function checkVisualProof(task, { dir = proofDir(task), limits = visualLi
         row.diff = imageDiff(B, A);
         // The camera's own noise (two captures of the same code), when a second before capture exists.
         const nf = path.join(dir, NOISE_SIDE, f);
-        // A second before drawn by another renderer measures the renderer, not the scene: re-baselined.
-        const noiseSplit = fs.existsSync(nf) && rendererSplit(rB, rN);
-        const bar = noiseBar(fs.existsSync(nf) && !noiseSplit ? imageDiff(B, load(nf)) : null, limits);
-        if (noiseSplit) row.rebaselined = `the two before captures ran on different renderers (${rB.key} / ${rN.key}): noise baseline dropped, judged against the minimum; capture before again to measure it`;
+        const bar = noiseBar(fs.existsSync(nf) ? imageDiff(B, load(nf)) : null, limits);
         row.noise = bar.noise;
         row.need = bar.need;
         const pct = (x) => `${(x * 100).toFixed(2)}%`;
-        const barWords = bar.noise === null ? `${pct(bar.need)}; no noise measured: ${noiseSplit ? 'renderer changed between the before captures' : `no ${NOISE_SIDE} capture`}` : `${pct(bar.need)}: ${bar.need > limits.diffMin ? `${limits.noiseK} x its noise ${pct(bar.noise)}` : `the minimum; its noise is ${pct(bar.noise)}`}`;
+        const barWords = bar.noise === null ? `${pct(bar.need)}; no noise measured: no ${NOISE_SIDE} capture` : `${pct(bar.need)}: ${bar.need > limits.diffMin ? `${limits.noiseK} x its noise ${pct(bar.noise)}` : `the minimum; its noise is ${pct(bar.noise)}`}`;
         row.bar = barWords;
-        if (rendererSplit(rB, rA)) { row.rendererChanged = true; problems.push(`${cam}: before was drawn by ${rB.key} and after by ${rA.key}: a renderer change shifts pixels, so this pair can't be compared (it would pass or fail on the renderer, not the change); capture before again on ${rA.key} (the commit before the change, npm run visual -- capture <task> before) and after again`); }
-        else if (bar.tooNoisy) { row.tooNoisy = true; problems.push(`${cam}: the scene is too noisy to judge: two captures of the same code differ by ${pct(bar.noise)}, so a change would have to reach ${pct(bar.need)}, over the cap ${pct(limits.noiseCap)} (STUDIO_VISUAL_NOISE_CAP); make the capture steady (fixed seed, time and animation) and capture before again`); }
+        if (bar.tooNoisy) { row.tooNoisy = true; problems.push(`${cam}: the scene is too noisy to judge: two captures of the same code differ by ${pct(bar.noise)}, so a change would have to reach ${pct(bar.need)}, over the cap ${pct(limits.noiseCap)} (STUDIO_VISUAL_NOISE_CAP); make the capture steady (fixed seed, time and animation) and capture before again`); }
         else if (row.diff < bar.need) problems.push(`${cam}: before and after are near-identical (change ${pct(row.diff)} < ${barWords})`);
       }
     } catch (e) {
@@ -155,7 +127,7 @@ export function checkVisualProof(task, { dir = proofDir(task), limits = visualLi
   }
   const noise = cameras.filter((c) => c.noise !== undefined).map((c) => `${c.camera}: change ${c.diff === undefined ? 'n/a' : `${(c.diff * 100).toFixed(2)}%`}, needs ${c.bar}`);
   const notes = cameras.filter((c) => c.rebaselined).map((c) => `${c.camera}: ${c.rebaselined}`);
-  return { ok: problems.length === 0, cameras, problems, why: problems.join('; '), noise, notes, renderers: { before: rB?.key || null, beforeNoise: rN?.key || null, after: rA?.key || null } };
+  return { ok: problems.length === 0, cameras, problems, why: problems.join('; '), noise, notes };
 }
 
 /**
@@ -175,35 +147,14 @@ export function captureBeforeTwice(capture, dir) {
 
 const quoteArg = (v) => (process.platform === 'win32' ? `"${String(v).replace(/"/g, '""')}"` : `'${String(v).replace(/'/g, `'\\''`)}'`);
 
-/**
- * The capture's environment: STUDIO_RENDERER_FILE (<out>.renderer.json, which qa/chromium.mjs
- * rendererReport fills), and for an after capture the browser GPU setting its before was taken with. done() writes the
- * GPU setting alone when the capture recorded no renderer.
- */
-function rendererEnv(outDir, phase, env = process.env) {
-  const file = rendererFile(outDir);
-  try { fs.rmSync(file, { force: true }); } catch {}
-  const e = { ...env, STUDIO_RENDERER_FILE: file };
-  let note = '';
-  const mode = (v) => { const x = String(v || '').trim().toLowerCase(); return /^(on|1|true|yes)$/.test(x) ? 'on' : x === 'auto' ? 'auto' : 'off'; };
-  if (phase === 'after') {
-    const b = rendererOf(path.join(path.dirname(path.resolve(outDir)), 'before'));
-    if (b?.gpu && b.gpu !== mode(env.STUDIO_BROWSER_GPU)) { e.STUDIO_BROWSER_GPU = b.gpu; note = `after is captured with STUDIO_BROWSER_GPU=${b.gpu}, the setting its before was taken with (now ${mode(env.STUDIO_BROWSER_GPU)}), so the pair compares on one renderer`; }
-  }
-  const done = () => { if (!fs.existsSync(file)) { try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, `${JSON.stringify({ renderer: null, gpu: mode(e.STUDIO_BROWSER_GPU), at: new Date().toISOString() })}\n`); } catch {} } };
-  return { env: e, note, done };
-}
-
 /** Run the game's own capture command into outDir. Returns { ok, files, why, log }. */
 export function captureWithCommand(template, outDir, { cams = [], task = '', phase = '', timeoutMs = 300000 } = {}) {
   fs.mkdirSync(outDir, { recursive: true });
   for (const f of pngs(outDir)) fs.rmSync(path.join(outDir, f));
   const vals = { out: path.resolve(outDir), cams: cams.join(','), task, phase };
   const cmd = template.replace(/\{(out|cams|task|phase)\}/g, (_, k) => (vals[k] === '' ? '""' : quoteArg(vals[k])));
-  const rv = rendererEnv(outDir, phase);
-  const r = spawnSync(cmd, { cwd: REPO_ROOT, shell: true, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, env: rv.env });
-  rv.done();
-  const log = `${rv.note ? `[visual] ${rv.note}\n` : ''}${r.stdout || ''}${r.stderr || ''}`;
+  const r = spawnSync(cmd, { cwd: REPO_ROOT, shell: true, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024 });
+  const log = `${r.stdout || ''}${r.stderr || ''}`;
   const files = pngs(outDir);
   if (r.error) return { ok: false, files, why: `capture command failed: ${r.error.code || r.error.message}`, log };
   if (r.status !== 0) return { ok: false, files, why: `capture command exited ${r.status}`, log };

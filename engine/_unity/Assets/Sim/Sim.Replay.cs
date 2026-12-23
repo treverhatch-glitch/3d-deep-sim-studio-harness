@@ -1,5 +1,5 @@
 // Helpers beside the tick: a state hash, a run of many ticks, the same seed run twice, and a save to start from. They
-// call Sim.Step (Sim.cs) and read its state; Step, SimState and ParityLine use nothing in this file.
+// call Sim.Step (Sim.cs) and read its state; Step and SimState use nothing in this file.
 using System;
 using System.Collections.Generic;
 using System.Globalization;

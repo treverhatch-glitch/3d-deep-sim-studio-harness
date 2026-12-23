@@ -19,12 +19,11 @@ One line each. The panel is [SETTINGS.md](SETTINGS.md); every name with its file
 | `STUDIO_FLOW_IDLE_MIN` | 10 | Minutes builders may idle with work ready before it is reported. |
 | `STUDIO_GAME_GATE_RETRY` | off | `on` runs a failed game check once more before it counts. |
 | `STUDIO_GUARD_PATHS` | on | `off` lets agents read generated folders (`node_modules`, `Library` and the like). |
+| `STUDIO_HEARTBEAT_EVENT_MIN` | 10 | Minutes between the heartbeat events a running agent writes. |
 | `STUDIO_LONG_CACHE` | on | `off` stops the Producer and Director asking for the 1-hour prompt cache. |
 | `STUDIO_ON_BEHALF` | unset | Set by the train: events of its helpers are marked as its own. |
-| `STUDIO_PLAY_PORT` | 4610 | The port `npm run play` serves on. |
 | `STUDIO_PREPARE_CHAIN` | local first | Which models write a prepared brief, in order. |
 | `STUDIO_PRODUCER_NAME` | unset | The name the Producer's events carry. |
-| `STUDIO_REACHABILITY` | warn | `fail`: new code nothing in the game uses cannot close a task. |
 | `STUDIO_REPORT_FORMAT` | by host | The webhook's message shape: `discord`, `slack` or `json`. |
 | `STUDIO_REPORT_HOUR` | unset | The local hour the daily digest is posted at; unset: never. |
 | `STUDIO_REPORT_NEXT_MIN` | 120 | At most this often the "what's next" list is posted; `off`: never. |
@@ -42,3 +41,4 @@ One line each. The panel is [SETTINGS.md](SETTINGS.md); every name with its file
 | `STUDIO_VERTEX_MODEL` | google/gemini-3-flash-preview | The Vertex model for reviews and picture checks. |
 | `STUDIO_VERTEX_MAX_PROMPT_TOKENS` | 150000 | Prompt tokens past which the Vertex proxy refuses a call; 0 is no limit. |
 | `STUDIO_VERTEX_PROXY_PORT` | 8787 | The local port of the Vertex proxy. |
+| `STUDIO_VISUAL_GATE` | by game | `off`: no task needs before and after pictures; `on`: render tasks need them even with no capture command. |

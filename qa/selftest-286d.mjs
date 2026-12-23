@@ -28,7 +28,7 @@ export async function selftest286D({ dir, report, tmpRoot, root }) {
   const base = {
     ...clean, ...ident, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: '', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VERIFY_DETACH: 'off', STUDIO_HOOKS_CHECK: 'off',
     STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_DRIFT: 'off', STUDIO_WORKTREES: 'off', STUDIO_LANELESS: 'shared', STUDIO_UPGRADE_WATCH_MIN: 'off',
-    STUDIO_VISUAL_GATE: 'off', STUDIO_REACHABILITY: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_LINE_PRODUCER: 'off', STUDIO_TELEMETRY: '', STUDIO_CREW_WATCH: 'off',
+    STUDIO_VISUAL_GATE: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_LINE_PRODUCER: 'off', STUDIO_TELEMETRY: '', STUDIO_CREW_WATCH: 'off',
     STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-286d-${process.pid}.pem`), CI: '', GITHUB_ACTIONS: '', NODE_OPTIONS: '', npm_lifecycle_event: '',
   };
   let n = 0;

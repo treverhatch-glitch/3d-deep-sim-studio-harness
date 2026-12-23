@@ -1,18 +1,14 @@
 # Skill: playtest (and fun check)
 
-**When.** Running the game to find out what happens: stage 1 trajectories, stage 2 browser checks,
-or a fun pass.
+**When.** Running the game to find out what happens: the rules on fixed seeds, the build as a player, or a fun pass.
 
 **Steps.**
-1. Pick the seed and length up front: `node qa/playtest.mjs --stage 1 --seed 1337 --ticks 300`.
-2. Read the report in `qa/reports/`. A failure has a seed and a failing tick; that is a bug for
-   someone else (`node harness/task.mjs add "<what broke>" --type bug`).
-3. For a fun pass: `npm run fun` (writes `studio/fun/latest.md`). Read the "Through the personas"
-   lines and say, for each problem, which persona in `studio/personas/` it hurts.
+1. The rules: `node harness/sim-gates.mjs playtest engine/<game>` (then `soak`). A failure names its seed and tick.
+2. The build: skill `playthrough` (`npm run playthrough`). A finding is a bug for someone else
+   (`node harness/task.mjs add "<what broke>" --type bug`).
+3. For a fun pass, write what you saw in `studio/fun/latest.md`: for each problem, which persona in `studio/personas/` it hurts.
 
-**Done means.** A playtest report in `qa/reports/`, written after the task started, on the current
-build: seed, ticks run, final hash, and the failing tick if it failed. For a fun task: a fun report
-newer than the last game change.
+**Done means.** A playthrough of the current build since the task started. For a fun task: a fun report newer than the last game change.
 
 **Never.** Fix code during a playtest (the build you report on must be the build you played). Report a failure
 without its seed and tick (nobody can replay it).

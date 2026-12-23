@@ -15,7 +15,7 @@ import { actor, emitEvent as emitEventRaw, REPO_ROOT, STUDIO_STATE_DIR, readRece
 const emitEvent = process.env.STUDIO_DONE_PROBE === '1' ? (e) => (e?.type === 'task.not_done' ? null : emitEventRaw(e)) : emitEventRaw;
 import { claim, release, status as lockStatus, listLocks, SHARED_OWNERS } from './lock.mjs';
 import { ensureResearchTemplate, researchRel } from './research.mjs';
-import { checkDone, doneMeans, taskType, joinWaveIfGameplay, taskBase, lastFullRecord, taskChanges, startedAt, typeOf, titleType, skipGameChecks, rulesTestEvidence, doneGateOn, runDoneCondition } from './done-check.mjs';
+import { checkDone, doneMeans, taskType, taskBase, lastFullRecord, taskChanges, startedAt, typeOf, titleType, skipGameChecks, rulesTestEvidence, doneGateOn, runDoneCondition } from './done-check.mjs';
 import { judgeClaims, recordClaimVerdict, claimLines, noteMissingPaths, noteMissingLine, recordNoteUnverified } from './said-vs-did.mjs';
 import { validateAnchorIds, readAnchors } from './anchors.mjs';
 import { splitEolOnly, eolNote, splitPhantom, phantomNote } from './eol-only.mjs';
@@ -64,7 +64,6 @@ import { reviewsAtDone } from './asset-review.mjs'; import { gatesAtDone, report
 import { checkStamped, stampWrite, watchCommand } from './workaround.mjs';
 import { gateEnv } from './gate-env.mjs';
 import { safetyChecks } from './base-judge.mjs';
-import { shrinkAtDone } from './ratchet.mjs';
 import { capRefusal } from './round-cap.mjs';
 import { eligibility, recordAttempt, clearAttempts, sameBlocker, startRefusalWords } from './attempts.mjs';
 import { pinRefusal, pinnedTask } from './task-pin.mjs';
@@ -760,10 +759,6 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
     console.warn(`[done] WARN ${w}`);
     emitEvent({ type: 'task.warn', agent: agent || target.role, task: target.id, status: 'warn', msg: `${target.id}: WARN ${w}`.slice(0, 400) });
   }
-  for (const n of check.notes || []) {
-    console.warn(`[done] note: ${n} (STUDIO_REACHABILITY=fail makes this a failing check)`);
-    emitEvent({ type: 'task.unwired', agent: agent || target.role, task: target.id, status: 'warn', msg: `${target.id}: ${n}`.slice(0, 400) });
-  }
   // Task done --check runs every cheap precondition and stops before the game gates (a missing full verify is reported).
   const VERIFY_LABEL = 'Full verify green after the last change';
   const blocking = check.checks?.length ? check.checks.filter((c) => !c.ok && !(checkOnly && c.label === VERIFY_LABEL) && !(trainCheck && c.label === VERIFY_LABEL)) : check.ok ? [] : [{ why: check.missing[0] }];
@@ -866,8 +861,6 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
     }
   }
 
-  // Fixed purity hits leave the baseline (harness/ratchet.mjs), committed in this copy before it lands.
-  if (trainCheck) shrinkAtDone({ root: REPO_ROOT, task: target.id, agent });
   if (trainCheck) {
     const g = (...a) => { const r = spawnSync('git', a, { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : ''; };
     return { trainReady: true, id: target.id, type: check.type, head: g('rev-parse', 'HEAD'), tree: g('rev-parse', 'HEAD^{tree}'), branch: g('symbolic-ref', '--short', 'HEAD') };
@@ -950,7 +943,6 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
     }
   }
 
-  if (!force) shrinkAtDone({ root: REPO_ROOT, task: target.id, agent });
 
   // An engine-porter task runs its engine's quickCheck (studio/game.json engines.<x>.quickCheck, npm run engine --
   // check) in its lane copy and is refused on red. Not configured: nothing.
@@ -1244,7 +1236,7 @@ export function closeOutsideTask(taskId, note, agent) {
   if (target) afterClose(target, agent, { msg: `Completed ${taskId}: ${note}`, meta: { outside: true } });
 }
 
-/** What every close does after the board move: the task.done event, records, rescues, the wave, a split parent. */
+/** What every close does after the board move: the task.done event, records, rescues, a split parent. */
 function afterClose(target, agent, { msg, meta, record = null }) {
   reportClosed(target, agent, { type: taskType(target), record }); clearAttempts(target.id); // a finished task holds nothing back
   if (['slice', 'final', 'split', 'doneFailing'].some((k) => readHolds()[target.id]?.[k])) setHold(target.id, { slice: null, final: null, split: null, doneFailing: null });
@@ -1254,7 +1246,6 @@ function afterClose(target, agent, { msg, meta, record = null }) {
   stagedLanded(target.id); // 3.20 (a): the staged outside files it integrated are in game
   if (taskType(target) === 'rescue') { try { applyRescue(target, { by: agent || 'rescue' }); } catch { /* the rescue's own record stays */ } }
   else { try { closeRescuesFor(target.id, { by: agent || target.role || 'harness', why: 'has landed', board: { parseNextQueue, dropTask } }); } catch { /* 2.60.1 (B-39): the watchdog's pass sweeps it */ } }
-  joinWaveIfGameplay(target, agent || target.role);
   closeSplitParent(target.id, agent);
 }
 
@@ -2624,7 +2615,7 @@ if (isMain(import.meta.url)) {
     process.exit(r.ok ? 0 : 1);
   }
   if (cmd === 'game') {
-    const { activeGame, setActiveGame } = await import('./cartridge.mjs');
+    const { activeGame, setActiveGame } = await import('./game.mjs');
     const name = process.argv[3] && !process.argv[3].startsWith('--') ? process.argv[3] : null;
     if (name) {
       if (!/^[a-z0-9][a-z0-9._-]*$/i.test(name)) {

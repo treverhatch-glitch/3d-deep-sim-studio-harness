@@ -16,10 +16,10 @@ const SECRETISH = /KEY|TOKEN|SECRET|PASSWORD|WEBHOOK|MODEL|_DIR$|_CMD$|PATH|BUDG
 const OFF_WORD = /^(off|0|false|no|shadow|loose)$/;
 // Switches with levels, each [the usual level, the one stricter level the code accepts]. Only these may carry a preset value when they
 // are not plain panel rows; for all of them a higher level is stricter, so moving down one of these needs --yes.
-// Predicates: agent-env.mjs agentClean, queue-compile.mjs proveMode, helpers.mjs modeOf (reachability.mjs),
+// Predicates: agent-env.mjs agentClean, queue-compile.mjs proveMode,
 // anchors.mjs anchorCheckRows, test-weakening.mjs goldenReasonProblem.
 const LEVELS = {
-  STUDIO_AGENT_CLEAN: ['on', 'strict'], STUDIO_PROVE_TEST: ['report', 'block'], STUDIO_REACHABILITY: ['warn', 'fail'],
+  STUDIO_AGENT_CLEAN: ['on', 'strict'], STUDIO_PROVE_TEST: ['report', 'block'],
   STUDIO_ANCHORS: ['warn', 'fail'], STUDIO_GOLDEN_REASON: ['auto', 'strict'],
 };
 const levelOf = (name, v) => {

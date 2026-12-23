@@ -23,7 +23,7 @@ export async function selftest310P({ dir, report, tmpRoot }) {
   const ev = path.join(S, '.studio', 'events-310p.jsonl');
   const base = {
     ...clean, ...ident, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VERIFY_DETACH: 'off', STUDIO_HOOKS_CHECK: 'off',
-    STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_QUOTA_PROBE: 'off', STUDIO_MODEL_ROUTING: 'off', STUDIO_LANELESS: 'shared', STUDIO_LANE_INFER: 'off', STUDIO_REACHABILITY: 'off', STUDIO_TRAIN_AUTO: 'off',
+    STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_QUOTA_PROBE: 'off', STUDIO_MODEL_ROUTING: 'off', STUDIO_LANELESS: 'shared', STUDIO_LANE_INFER: 'off', STUDIO_TRAIN_AUTO: 'off',
     STUDIO_PRODUCER_NAME: 'prod-1', STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-310p-${process.pid}.pem`), AGENT_EVENTS_FILE: ev, npm_lifecycle_event: '', NODE_OPTIONS: '',
   };
   const env = (x = {}) => ({ ...process.env, ...base, ...x });

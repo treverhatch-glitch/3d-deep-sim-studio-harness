@@ -97,19 +97,5 @@ console.log(JSON.stringify({ missing: want.filter((r) => !owner.includes(r)), na
       JSON.stringify({ took, busy: out(busy).slice(-300), busyStatus: busy.status, none: out(none).slice(-300), noneStatus: none.status })]);
   }
 
-  // ---- M7 ----
-  {
-    const { S, env } = studio('m7');
-    const r = probe(S, `const pt = await import(${u(S, 'qa/playtest.mjs')});
-const empty = await pt.runStage1ProgrammaticQA({ seed: 1, ticks: -5, cartridge: 'example-sim' });
-const real = await pt.runStage1ProgrammaticQA({ seed: 1, ticks: 20, cartridge: 'example-sim' });
-console.log(JSON.stringify({ empty: { passed: empty.passed, ticksRun: empty.ticksRun, ids: empty.findings.map((f) => f.id), summary: empty.findings[0]?.summary }, real: { passed: real.passed, ticksRun: real.ticksRun, ids: real.findings.map((f) => f.id) } }));
-`, env);
-    const j = r.j;
-    await guard('2.77.3 (M7): a playtest stage 1 that stepped nothing (no ticks to run) fails with QA-STAGE1-RAN-NOTHING "ran 0 steps" instead of passing; a normal run still passes (fails on 2.77.2: a 0-tick run reported passed)', () => [
-      j && j.empty.passed === false && j.empty.ticksRun === 0 && j.empty.ids.includes('QA-STAGE1-RAN-NOTHING') && /ran 0 steps/.test(j.empty.summary || '') && j.real.passed === true && j.real.ticksRun > 0,
-      JSON.stringify({ j, out: out(r).slice(-600) })]);
-  }
-
   for (const S of made) { try { fs.rmSync(S, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {} }
 }

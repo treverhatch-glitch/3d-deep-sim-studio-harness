@@ -16,8 +16,8 @@ import { DEFAULT_PROTECTED } from './approve.mjs';
 import { strList as strs } from './helpers.mjs';
 
 export const TIERS = ['A', 'B', 'C'];
-/** Studio files that silence a check (the fuzz ignore list, the test quarantine list harness/flakes.mjs, the asset review thresholds harness/asset-review.mjs); a lane changing one is tier C (released by a game dev or an outside agent with permission). */
-export const SILENCERS = ['studio/fuzz.ignore.json', 'studio/quarantine.json', 'studio/asset-review.json'];
+/** Studio files that silence a check (the test quarantine list harness/flakes.mjs, the asset review thresholds harness/asset-review.mjs); a lane changing one is tier C (released by a game dev or an outside agent with permission). */
+export const SILENCERS = ['studio/quarantine.json', 'studio/asset-review.json'];
 const SILENCER_NAMES = SILENCERS.join(', ');
 /**
  * The shipped protected list (studio/protected.json as the harness ships it, and approve.mjs's defaults): always tier C,
@@ -35,7 +35,7 @@ export const higher = (a, b) => (rank(b) > rank(a) ? b : a);
 /**
  * The default rules. A rule matches a changed file by:
  *   paths  globs (merge-lane.mjs globRe: ** any depth, * one segment); from  a manifest key whose globs add to `paths`
- *   status 'A' added, 'M' changed, 'D' deleted (rename: R); kind 'test', 'golden', 'protected', 'ratchet-grow',
+ *   status 'A' added, 'M' changed, 'D' deleted (rename: R); kind 'test', 'golden', 'protected',
  *   'proposal-protected'; or lane-wide by `trailer` (`withTrailer`: one the lane must carry). All given must hold.
  */
 export const DEFAULT_TIER_RULES = [
@@ -57,14 +57,11 @@ export const DEFAULT_TIER_RULES = [
   // re-recorded as the expected result passes every check). A person, a delegation or autonomous review releases it.
   // Not locked: the owner can lower it in the game's manifest (a protected file), e.g. for UI snapshots.
   { id: 'golden-rerecord', tier: 'C', kind: 'golden', status: 'M', withTrailer: 'Golden-Reason', why: 'it re-records goldens or snapshots with its own Golden-Reason: the train doesn\'t take a lane\'s word for its new recorded answers, so a person (or a delegation, or autonomous review) releases it' },
-  // A purity ratchet baseline (purity-baseline.json, harness/ratchet.mjs) that grew: it would accept new hits
-  // as standing ones. Shrinking it is tier A/B as usual; growing it is a person's (or a delegation's) decision.
-  { id: 'ratchet-grow', tier: 'C', locked: true, kind: 'ratchet-grow', why: 'it grows a purity ratchet baseline (purity-baseline.json lists hits main\'s doesn\'t): a baseline never grows from a lane; a person releases it, or records the hits on main with npm run purity -- baseline --write --by <person>' },
   { id: 'golden', tier: 'B', kind: 'golden', why: 'it moves a golden or snapshot (behaviour)' },
   { id: 'config-proposal', tier: 'B', paths: ['studio-proposals/**'], why: 'a studio config proposal (studio-proposals/): it changes main\'s studio/ config when it lands' },
   { id: 'pins', tier: 'B', trailer: 'Pin-Moves', why: 'it declares pin moves (Pin-Moves: trailer)' },
   { id: 'pin-files', tier: 'B', from: 'pinFiles', why: 'it changes pinned expectations (manifest pins.files)' },
-  { id: 'sim', tier: 'B', paths: ['game/*/sim/**', 'web/*/sim/**', 'cartridges/**'], from: 'simPaths', why: 'the game\'s sim (behaviour)' },
+  { id: 'sim', tier: 'B', paths: ['game/*/sim/**', 'web/*/sim/**'], from: 'simPaths', why: 'the game\'s sim (behaviour)' },
   { id: 'shared', tier: 'B', paths: ['package.json', 'package-lock.json', '**/shared/**', '**/utils/**', '**/util/**', '**/lib/**'], from: 'shared', why: 'a shared utility or package file' },
   { id: 'registry', tier: 'B', paths: ['**/index.ts', '**/index.js', '**/index.mjs'], from: ['unionFiles', 'registry'], why: 'the registry or import barrel' },
   { id: 'test-changed', tier: 'B', kind: 'test', status: 'M', why: 'it changes an existing test' },
@@ -133,7 +130,6 @@ export function classifyLane({ files = [], trailers = {}, settings = {}, protect
     if (r.status && !String(f.status || '').startsWith(r.status)) return false;
     if (r.kind === 'test' && !isTestPath(f.path)) return false;
     if (r.kind === 'golden' && !isGoldenPath(f.path)) return false;
-    if (r.kind === 'ratchet-grow' && !f.ratchetGrew) return false; // set by harness/ratchet.mjs markGrowth
     if (r.kind === 'protected' && !(matchAny(f.path, prot) && !(String(f.status).startsWith('A') && matchAny(f.path, addOnly)))) return false;
     if (r.kind === 'proposal-silencer') {
       if (String(f.status).startsWith('D') || !Object.prototype.hasOwnProperty.call(proposals || {}, f.path)) return false;

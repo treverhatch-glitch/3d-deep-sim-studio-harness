@@ -68,10 +68,10 @@ console.log(JSON.stringify({ lin, winOk, winSlow, calls }));`, {});
   });
 
   // ================= c2: measured needs, one rule =================
-  await guard('3.41 (c2): STUDIO_RIG_LIVE: a harness kind with 3+ recorded peaks is sized by them above its table figure (unity 10/11/12 -> 12 GB, not 8) and below it (browser-playtest 2/2.5/3 -> 3 GB, not 5); with 2 records under it it keeps the table (art-bake 4/4 -> 6); a studio kind set at 10 GB with peaks 4/5/6 -> 6 GB; an engine land with 1 passed run under its table keeps the table (16, not 7.5), with 3 runs it is the measured 8.5', async () => {
+  await guard('3.41 (c2): STUDIO_RIG_LIVE: a harness kind with 3+ recorded peaks is sized by them above its table figure (unity 10/11/12 -> 12 GB, not 8) and below it (after-land tour 2/2.5/3 -> 3 GB, not 5); with 2 records under it it keeps the table (art-bake 4/4 -> 6); a studio kind set at 10 GB with peaks 4/5/6 -> 6 GB; an engine land with 1 passed run under its table keeps the table (16, not 7.5), with 3 runs it is the measured 8.5', async () => {
     reset(); studio({ engines: { demob: { land: 'node x.mjs', minFreeGb: 16 } }, machine: { kinds: { bake2: { ramGb: 10 } } } });
-    write('.studio/heavy-peaks.json', JSON.stringify({ unity: [10, 11, 12].map((gb) => ({ gb })), 'browser-playtest': [2, 2.5, 3].map((gb) => ({ gb })), 'art-bake': [4, 4].map((gb) => ({ gb })), bake2: [4, 5, 6].map((gb) => ({ gb })) }));
-    const jobs = [{ label: 'u', kind: 'unity', release: true }, { label: 'b', kind: 'browser-playtest', release: true }, { label: 'a', kind: 'art-bake', release: true }];
+    write('.studio/heavy-peaks.json', JSON.stringify({ unity: [10, 11, 12].map((gb) => ({ gb })), 'after-land-tour': [2, 2.5, 3].map((gb) => ({ gb })), 'art-bake': [4, 4].map((gb) => ({ gb })), bake2: [4, 5, 6].map((gb) => ({ gb })) }));
+    const jobs = [{ label: 'u', kind: 'unity', release: true }, { label: 'b', kind: 'after-land-tour', release: true }, { label: 'a', kind: 'art-bake', release: true }];
     const pre = `import { kindNeed } from ${u('harness/heavy-kinds.mjs')}; import { engineFloor } from ${u('harness/engine-tracks.mjs')};
 const root = process.cwd(); const ramF = path.join(root, '.studio', 'engine-ram.json');
 const store = (peaks) => fs.writeFileSync(ramF, JSON.stringify({ demob: { kinds: { 'land with-rules': peaks.map((gb, i) => ({ id: 'r' + i, at: Date.now() - 1000 * (9 - i), gb, cpu: 40, minutes: 30, when: 'end', code: 0, scope: 'whole' })) }, seen: ['r0', 'r1', 'r2'], pairs: {} } }));

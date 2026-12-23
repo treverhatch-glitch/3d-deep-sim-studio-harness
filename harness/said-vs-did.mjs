@@ -19,8 +19,7 @@ import { gitText, wholeMs } from './helpers.mjs';
 
 export const CLAIM_ALLOWLIST = [
   /^npm run verify(\s|$)/,
-  /^npm run (golden|check:purity|playtest(:stage1)?)(\s|$)/,
-  /^node qa\/(selftest(-[\w.]+)?|check-golden|check-regressions|vertical-slice|playtest)\.mjs(\s|$)/,
+  /^node qa\/selftest(-[\w.]+)?\.mjs(\s|$)/,
   /^node harness\/done-check\.mjs(\s|$)/,
   /^node harness\/anchors\.mjs\s+(list|show|validate|check)(\s|$)/,
   /^node scripts\/(check-docs|check-sim-purity|check-function-size)\.mjs(\s|$)/,
@@ -36,7 +35,7 @@ const UNSAFE = /[|;&`$<>]|\n/;
  * "in X"). Conservative: one token with no spaces, no URL, no glob, no placeholder; it has a "/" and an extension, or
  * starts with a known top folder. The check is cheap (does the file exist), and it never refuses: see noteMissingPaths.
  */
-const TOP_FOLDERS = /^(harness|qa|studio|docs|game|cartridges|web|scripts|tools|engine|skills|src)\//;
+const TOP_FOLDERS = /^(harness|qa|studio|docs|game|web|scripts|tools|engine|skills|src)\//;
 export function notedRepoPaths(note) {
   const text = String(note || '').replace(/\r\n?/g, '\n');
   const out = new Set();
@@ -88,7 +87,7 @@ const lastLine = (out) => String(out || '').split(/\r?\n/).map((l) => l.trim()).
 /** Re-run one allowed claim; the last non-empty line of stdout+stderr must contain the claimed line (whitespace-folded). */
 export function rerunClaim(claim, { cwd = REPO_ROOT, env = process.env, timeoutS = Number(env.STUDIO_CLAIM_TIMEOUT_S || 900) } = {}) {
   if (claim.error) return { ...claim, ok: false, verdict: 'malformed' };
-  if (!claim.allowed) return { ...claim, ok: false, verdict: 'unverifiable', why: 'not a read-only studio check the harness re-runs (npm run verify, node qa/selftest.mjs --only …, npm run golden, node qa/check-regressions.mjs, done-check, anchors validate)' };
+  if (!claim.allowed) return { ...claim, ok: false, verdict: 'unverifiable', why: 'not a read-only studio check the harness re-runs (npm run verify, node qa/selftest.mjs --only …, done-check, anchors validate)' };
   const [bin, ...args] = claim.cmd.split(/\s+/);
   const r = spawnSync(bin, args, { windowsHide: true, cwd, encoding: 'utf8', env, timeout: wholeMs(timeoutS * 1000), shell: process.platform === 'win32' });
   const fold = (s) => String(s).replace(/\s+/g, ' ').trim();

@@ -1,7 +1,7 @@
-// The sim, ported 1:1 from the web cartridge (this template ports cartridges/example-sim/index.mjs).
-// Same seed and same actions give the same outcome on the same tick: `npm run parity` checks it.
+// The sim: the game's rules, whole and alone.
+// Same seed and same actions give the same outcome on the same tick: the recorded games (golden.json) check it.
 //
-// Rules for a port (the sim purity check enforces the first three):
+// Its rules (the sim purity check enforces the first three):
 //   - This assembly has no engine references (Sim.asmdef: noEngineReferences). No UnityEngine, no Time,
 //     no UnityEngine.Random, no DateTime.Now, no unseeded System.Random: the only randomness is the
 //     seeded Mulberry32 below, and the only clock is the tick.
@@ -14,7 +14,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Text;
 
 namespace Studio.Sim
 {
@@ -101,7 +100,7 @@ namespace Studio.Sim
     {
         static readonly HashSet<string> UnitKinds = new HashSet<string> { "vehicle", "sensor" };
 
-        /// <summary>Mulberry32, bit for bit the web cartridge's nextMulberry32.</summary>
+        /// <summary>Mulberry32: 32 bits of state, the same numbers on every machine.</summary>
         public static RngStep NextMulberry32(uint rngState)
         {
             uint next = unchecked(rngState + 0x6D2B79F5u);
@@ -212,7 +211,7 @@ namespace Studio.Sim
 
         public static string Outcome(SimState s) => s.Won ? "won" : s.Lost ? "lost" : "";
 
-        /// <summary>The web cartridge's start-to-win policy (cartridges/example-sim/qa.mjs expandPolicy).</summary>
+        /// <summary>The policy that plays from start to win.</summary>
         public static SimAction[] ExpandPolicy(SimState s, int tick)
         {
             int cost = NextUnitCost(s);
@@ -230,7 +229,7 @@ namespace Studio.Sim
             public SimState State;
         }
 
-        /// <summary>The start-to-win scenario, as harness/cartridge.mjs runScenario plays it.</summary>
+        /// <summary>The start-to-win game, played by the policy.</summary>
         public static ScenarioResult RunScenario(uint seed, int maxTicks = 600)
         {
             var state = CreateInitialState(seed);
@@ -244,19 +243,6 @@ namespace Studio.Sim
                 if (Outcome(state) != "") break;
             }
             return new ScenarioResult { Outcome = Outcome(state), Tick = ticks, State = state };
-        }
-
-        /// <summary>One parity line, the format qa/parity.mjs reads: {"seed":1,"outcome":"won","tick":300,"resources.credits":25013}.</summary>
-        public static string ParityLine(uint seed)
-        {
-            var r = RunScenario(seed);
-            var sb = new StringBuilder();
-            sb.Append("{\"seed\":").Append(seed.ToString(CultureInfo.InvariantCulture))
-              .Append(",\"outcome\":\"").Append(r.Outcome).Append('"')
-              .Append(",\"tick\":").Append(r.Tick.ToString(CultureInfo.InvariantCulture))
-              .Append(",\"resources.credits\":").Append(r.State.Credits.ToString(CultureInfo.InvariantCulture))
-              .Append('}');
-            return sb.ToString();
         }
     }
 }

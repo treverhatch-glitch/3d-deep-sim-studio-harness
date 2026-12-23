@@ -4,7 +4,6 @@
  *   1  a milestone is "met" only with evidence (a file, a commit or an event id); a person may say why there is none
  *   2  a Golden-Reason is 20+ characters and names a task on the board (STUDIO_GOLDEN_REASON=strict|loose)
  *   3  a change to the game's sim comes with a test or a No-Test-Reason trailer, recorded on task.done
- *   4  the browser check plays the studio's game; a game it cannot drive is skipped with a reason, never replaced by the sample
  *   5  a hand-back note's file claims are looked for: a missing path is said in the facts and as an event, never refused
  *
  * Scaffolding (a studio copy with its own git and events file, a probe that runs a snippet in it) follows qa/selftest-284t.mjs.
@@ -27,7 +26,7 @@ export async function selftest285G({ dir, root, report, tmpRoot }) {
   if (process.platform === 'win32') for (const k of Object.keys(process.env)) if (/^(SystemRoot|windir|SystemDrive|ComSpec|PATHEXT|PATH|TEMP|TMP|USERPROFILE|APPDATA|LOCALAPPDATA|ProgramData|ALLUSERSPROFILE|PUBLIC|ProgramFiles|ProgramFiles\(x86\)|ProgramW6432|CommonProgramFiles|CommonProgramW6432|PSModulePath|PROCESSOR_ARCHITECTURE|NUMBER_OF_PROCESSORS|OS|COMPUTERNAME|HOMEDRIVE|HOMEPATH|USERNAME)$/i.test(k)) clean[k] = process.env[k];
   const base = {
     ...clean, ...ident, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VERIFY_DETACH: 'off', STUDIO_HOOKS_CHECK: 'off',
-    STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_REACHABILITY: 'off',
+    STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off', STUDIO_VISUAL_GATE: 'off', 
     STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-285g-${process.pid}.pem`), CI: '', GITHUB_ACTIONS: '', NODE_OPTIONS: '', npm_lifecycle_event: '',
   };
 
@@ -172,43 +171,6 @@ console.log(JSON.stringify({ row: r.checks.find((c) => c.label === label) || nul
       const sc = await import(pathToFileURL(path.join(dir, 'harness', 'score.mjs')).href);
       const line = sc.rulesTestText(sc.rulesTestFlow([{ type: 'task.done', task: 'T-1', meta: { noTest: true } }, { type: 'task.done', task: 'T-2', meta: { noTestReason: 'the numbers are the same as before' } }, { type: 'task.done', task: 'T-3' }]))[0] || '';
       return [p.row === null && p.warn?.length === 1 && /No-Test-Reason/.test(p.warn[0]) && /STUDIO_RULES_TEST=require/.test(p.warn[0]) && p.noTest === true && /1 with no reason given, 1 with a stated reason/.test(line) && sc.rulesTestFlow([{ type: 'task.done' }]) === null, JSON.stringify({ p, line })];
-    });
-  }
-
-  // ================= 4. the browser check plays the studio's game =================
-  {
-    const setGame = (j) => write(S, 'studio/game.json', `${JSON.stringify(j)}\n`);
-    const target = () => probe(`import { resolvePlayTarget } from ${u('qa/browser-play.mjs')}; console.log(JSON.stringify(resolvePlayTarget({})));`);
-    write(S, 'game/adopted-x/index.html', '<html></html>\n');
-    write(S, 'game/adopted-x/studio.gates.json', `${JSON.stringify({ gates: [{ id: 'smoke-play', command: 'node tools/play.mjs' }] })}\n`);
-    fs.cpSync(path.join(S, 'cartridges', 'example-sim'), path.join(S, 'cartridges', 'real-one'), { recursive: true });
-    await guard('2.85 (g) 4: with a cartridge as the active game the browser check plays that cartridge (not the first one in the folder)', () => {
-      setGame({ game: 'real-one' }); const a = target();
-      setGame({ cartridge: 'real-one' }); const b = target();
-      return [a.cartridge === 'real-one' && b.cartridge === 'real-one', JSON.stringify([a, b])];
-    });
-    await guard('2.85 (g) 4: with an adopted game that has no cartridge manifest it is skipped as "not applicable: <why>", names the game\'s own play check, and the sample is not played (fails before: it played example-sim)', () => {
-      setGame({ game: 'adopted-x' });
-      const t = target();
-      const p = probe(`import { playInBrowser } from ${u('qa/browser-play.mjs')}; const r = await playInBrowser({}); console.log(JSON.stringify({ cartridge: r.cartridge, skipped: r.skipped, passed: r.passed }));`);
-      const cli = run(['qa/browser-play.mjs', '--no-shots']);
-      return [t.skip && !t.cartridge && /adopted-x/.test(t.skip) && /game:smoke-play/.test(t.skip) && p.cartridge === null && /^not applicable: /.test(p.skipped) && p.passed === true
-        && cli.status === 0 && /not applicable: /.test(out(cli)) && !/example-sim/.test(out(cli)), JSON.stringify({ t, p, cli: out(cli).slice(-500) })];
-    });
-    await guard('2.85 (g) 4: the sample plays only when it is the active game: set by name, or nothing else is set (the first cartridge); a cartridge named on the command line or in STUDIO_CARTRIDGE is still played as asked', () => {
-      setGame({ game: 'example-sim' }); const a = target();
-      fs.rmSync(path.join(S, 'cartridges', 'real-one'), { recursive: true, force: true }); setGame({}); const b = target();
-      setGame({ game: 'adopted-x' });
-      const c = probe(`import { resolvePlayTarget } from ${u('qa/browser-play.mjs')}; console.log(JSON.stringify(resolvePlayTarget({ cartridge: 'example-sim' })));`);
-      const d = probe(`import { resolvePlayTarget } from ${u('qa/browser-play.mjs')}; console.log(JSON.stringify(resolvePlayTarget({})));`, { STUDIO_CARTRIDGE: 'example-sim' });
-      return [a.cartridge === 'example-sim' && b.cartridge === 'example-sim' && c.cartridge === 'example-sim' && d.cartridge === 'example-sim', JSON.stringify([a, b, c, d])];
-    });
-    await guard('2.85 (g) 4: the launcher\'s browser check after a task emits qa.browser_play status "skipped" with the reason for an adopted game (never "ok"), and does not report a pass for the sample', () => {
-      setGame({ game: 'adopted-x' });
-      const p = probe(`import { browserCheckAfter } from ${u('harness/agent.mjs')}; const e = browserCheckAfter('T-950', process.cwd(), process.env); console.log(JSON.stringify(e));`);
-      const ev = events().filter((e) => e.type === 'qa.browser_play' && e.task === 'T-950');
-      setGame({});
-      return [p.status === 'skipped' && /not applicable/.test(p.msg || '') && ev.length === 1 && ev[0].status === 'skipped' && !/passed/.test(ev[0].msg), JSON.stringify({ p, ev })];
     });
   }
 

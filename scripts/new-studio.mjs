@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 /**
  * scripts/new-studio.mjs — start another game next to this one, inside the harness.
- * npm run new-studio -- --name "Moss Garden" [--dir ../moss-garden] [--port 3848] [--from origin|local] [--no-install]
- *   (--port: the studio's slot, its play port is 4610 + slot - 3847; the next free one by default)
- * It clones the harness next to this folder (from GitHub, or this clone with --from local); copies this studio's .env
- * with its own play port (npm run play); installs, runs setup, makes it safe (preflight --fix) and starts a fresh
+ * npm run new-studio -- --name "Moss Garden" [--dir ../moss-garden] [--from origin|local] [--no-install]
+ * It clones the harness next to this folder (from GitHub, or this clone with --from local); copies this studio's .env;
+ * installs, runs setup, makes it safe (preflight --fix) and starts a fresh
  * studio with the name; writes START-HERE.md with the exact next commands. Nothing in this studio changes.
  */
 import fs from 'node:fs';
@@ -24,7 +23,7 @@ if (flag('save-setup')) {
 }
 const name = flag('name');
 if (!name) {
-  console.error('Name the new game: npm run new-studio -- --name "<game name>" [--dir <folder>] [--port 3848] [--setup <folder>|this]');
+  console.error('Name the new game: npm run new-studio -- --name "<game name>" [--dir <folder>] [--setup <folder>|this]');
   process.exit(1);
 }
 const setupFrom = flag('setup');
@@ -60,32 +59,13 @@ if (cloned.status !== 0) {
   process.exit(1);
 }
 
-// 2. Settings: this studio's .env with its own play port and the game's own results folder note.
+// 2. Settings: this studio's .env and the game's own results folder note.
 const envFile = path.join(ROOT, '.env');
-// Each studio next to this one has a slot (3847, 3848, …) and its play port is 4610 + (slot - 3847), so a third and
-// fourth game don't clash. 2.80: the slot was the War Room's port (HUB_PORT); a studio made before 2.80 still has that
-// line, a later one only its STUDIO_PLAY_PORT, so both are read and every studio keeps the port it had.
-const portOf = (folder) => {
-  try {
-    const text = fs.readFileSync(path.join(folder, '.env'), 'utf8');
-    const hub = Number((text.match(/^HUB_PORT=(\d+)/m) || [])[1]) || null;
-    const play = Number((text.match(/^STUDIO_PLAY_PORT=(\d+)/m) || [])[1]) || null;
-    return hub || (play ? play - 4610 + 3847 : null);
-  } catch {
-    return null;
-  }
-};
-const used = new Set([portOf(ROOT) || 3847, ...fs.readdirSync(path.dirname(ROOT)).map((d) => portOf(path.join(path.dirname(ROOT), d))).filter(Boolean)]);
-let port = Number(flag('port') || 0);
-if (!port) for (port = Math.max(...used, 3847) + 1; used.has(port); port += 1);
 let env = fs.existsSync(envFile) ? fs.readFileSync(envFile, 'utf8') : fs.existsSync(path.join(dir, '.env.example')) ? fs.readFileSync(path.join(dir, '.env.example'), 'utf8') : '';
 env = `${env.replace(/^HUB_PORT=.*(\r?\n|$)/m, '').replace(/\s*$/, '\n')}`;
-// Its own port for npm run play, so both games can be played at once.
-const playPort = 4610 + (port - 3847);
-env = /^STUDIO_PLAY_PORT=.*$/m.test(env) ? env.replace(/^STUDIO_PLAY_PORT=.*$/m, `STUDIO_PLAY_PORT=${playPort}`) : `${env}STUDIO_PLAY_PORT=${playPort}\n`;
 env += `# ${name}: a separate studio. Point STUDIO_RESULTS_DIR and STUDIO_BACKUP_DIR at this game's own folders.\n`;
 fs.writeFileSync(path.join(dir, '.env'), env);
-step(`.env copied${fs.existsSync(envFile) ? ' from this studio' : ' from .env.example'}; play port ${playPort}`);
+step(`.env copied${fs.existsSync(envFile) ? ' from this studio' : ' from .env.example'}`);
 
 // 3. Install, set up, make safe, fresh studio.
 if (!argv.includes('--no-install')) {
@@ -108,7 +88,7 @@ if (setupFrom) {
   const r = applySetup(src, dir);
   step(`Setup ${setupFrom === 'this' ? `from ${path.basename(ROOT)}` : path.basename(path.resolve(src))}: ${r.ok ? `${r.copied.length} part(s) copied` : r.message}`);
   if (r.skipped?.length) console.log(`[new-studio] Skipped (not part of a setup): ${r.skipped.slice(0, 10).join(', ')}${r.skipped.length > 10 ? ', …' : ''}`);
-  if (r.dropped?.length) console.log(`[new-studio] Not copied from settings.env (keys and ports never travel): ${r.dropped.join(', ')}`);
+  if (r.dropped?.length) console.log(`[new-studio] Not copied from settings.env (keys never travel): ${r.dropped.join(', ')}`);
   if (r.intake) {
     const ir = sh(process.execPath, ['harness/intake.mjs', '--answers', 'studio/intake-answers.json'], dir, true);
     intakeDone = ir.status === 0;
@@ -128,7 +108,7 @@ This folder is its own studio (its own Game Bible, board and agents), made with
 3. The Producer: \`npm run kickoff -- --role producer --agent producer-1 --model <model>\`, and follow it. It opens departments and hires (\`npm run agent -- hire …\`).
 4. Unattended: \`npm run studio:start -- --until 23:00\`. Each studio runs its own supervisor; \`--install\` registers this folder separately.
 
-Both studios run at once: this one's Arcade build server (\`npm run play\`) is on ${playPort}; \`npm run studio:status\` shows it.
+Both studios can run at once; \`npm run studio:status\` shows this one.
 `;
 fs.writeFileSync(path.join(dir, 'START-HERE.md'), start);
 console.log(`\n[new-studio] Ready: ${dir}\n\n${start}`);

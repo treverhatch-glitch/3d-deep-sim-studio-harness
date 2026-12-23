@@ -70,7 +70,7 @@ let IDS = [];
 
 function newGame() {
   const notNeeded = (f) => !/([\\/]qa[\\/](selftest|verify-)[^\\/]*|[\\/](node_modules|bin|obj))$/.test(f);
-  for (const d of ['harness', 'scripts', '.claude', 'studio', 'cartridges', 'engine', 'qa', 'docs', 'package.json', 'AGENTS.md', 'AGENTS.lite.md', '.gitignore']) {
+  for (const d of ['harness', 'scripts', '.claude', 'studio', 'engine', 'qa', 'docs', 'package.json', 'AGENTS.md', 'AGENTS.lite.md', '.gitignore']) {
     fs.cpSync(path.join(HERE, d), path.join(S, d), { recursive: true, filter: notNeeded });
   }
   fs.rmSync(path.join(S, 'studio', 'game.json'), { force: true });
@@ -80,7 +80,7 @@ function newGame() {
   if (made.code !== 0) return false;
   const game = JSON.parse(fs.readFileSync(path.join(S, 'studio', 'game.json'), 'utf8'));
   ok('it is C# only: no cartridge, no JavaScript sim, one track', !game.cartridge && game.game === 'moth-run' && game.native === 'unity'
-    && !fs.existsSync(path.join(S, 'cartridges', 'moth-run')) && JSON.parse(fs.readFileSync(path.join(G, 'engine.json'), 'utf8')).engine === 'unity', game);
+    && !fs.existsSync(path.join(S, 'moth-run')) && JSON.parse(fs.readFileSync(path.join(G, 'engine.json'), 'utf8')).engine === 'unity', game);
   ok('its project is a clean repository of its own that the studio ignores', git('status', '--porcelain') === '' && git('branch', '--show-current') === 'main'
     && fs.readFileSync(path.join(S, '.gitignore'), 'utf8').includes('/engine/moth-run/'));
   const id = /productGUID: (\w+)[\s\S]*productName: (.*)/.exec(fs.readFileSync(path.join(G, 'ProjectSettings', 'ProjectSettings.asset'), 'utf8'));
@@ -294,7 +294,7 @@ function unlanded() {
 
 /** The same faults through the command an agent types: npm run task -- done. */
 function tasks(file, was, unmoving) {
-  const quiet = { STUDIO_DONE_GAME_GATES: 'skip', STUDIO_VISUAL_GATE: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_DONE_UNCOMMITTED: 'allow', STUDIO_REACHABILITY: 'off',
+  const quiet = { STUDIO_DONE_GAME_GATES: 'skip', STUDIO_VISUAL_GATE: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_DONE_UNCOMMITTED: 'allow', 
     STUDIO_HOOKS_CHECK: 'off', STUDIO_WEAKENED_TESTS: 'off', STUDIO_REFILL_WAKE: 'off', STUDIO_WATCHDOG: 'off', STUDIO_TASK_BUDGET: 'off', FAKE_EDITOR: JSON.stringify({ ids: IDS }), ...FAST };
   const task = (...a) => sh(S, process.execPath, ['harness/task.mjs', ...a], quiet);
   const open = (title, branch) => {

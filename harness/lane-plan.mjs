@@ -36,12 +36,11 @@ export function lineLanesMode(env = process.env) {
 export const unscopedParallelOn = switchOf('STUDIO_UNSCOPED_PARALLEL');
 
 /**
- * Shared sim code when nothing else says: a cartridge's entry and core files, and a sim folder's core, shared systems
+ * Shared sim code when nothing else says: a sim folder's core, shared systems
  * and types. Generic on purpose: a game names its own in its manifest ("sharedSim") or STUDIO_SHARED_SIM.
  */
 export const DEFAULT_SHARED_SIM = [
-  'cartridges/*/index.*', 'cartridges/*/sim.*', 'cartridges/*/core/**', 'cartridges/*/systems/**',
-  '**/sim/sim.*', '**/sim/index.*', '**/sim/core/**', '**/sim/systems/**', '**/sim/shared/**', '**/sim/types.*', '**/src/sim.*',
+  '**/Sim/Sim.cs', '**/Sim/Core/**', '**/sim/sim.*', '**/sim/index.*', '**/sim/core/**', '**/sim/systems/**', '**/sim/shared/**', '**/sim/types.*', '**/src/sim.*',
 ];
 
 /** The shared sim globs in force: { globs, from }. globs [] when STUDIO_SHARED_SIM=off. */

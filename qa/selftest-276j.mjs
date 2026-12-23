@@ -1,5 +1,5 @@
 /**
- * qa/selftest-276j.mjs — machine sharing, "waiting on yes" said out loud, and the first-divergence report for an outside loader.
+ * qa/selftest-276j.mjs — machine sharing and "waiting on yes" said out loud.
  * share  a lane check beside the train's verify gets its share of the cores; the game's row keeps testWorkers {
  *   workers, share, why, machineWorkers }; the per-test timeout reads every check's workers on the machine.
  * priority  the train's verify > a builder's verify > a soak; a train coming keeps its share free; Unity's claimed
@@ -7,8 +7,6 @@
  * rig  rigBudget() lists what runs (a verify's own gate slot counted once) and the shares, for the Line Producer.
  * yes  studio:status, status --brief and the War Room's Needs a person name the tasks waiting on a dev's yes; in beta
  *   mode the line says who may give it.
- * loader  a cartridge that re-exports game/<name>/tools/cartridge-loader.mjs (importing the sim and a node_modules
- *   package) still gets its first divergence (tick, field).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,7 +22,7 @@ export async function selftest276J({ dir, run, report, tmpRoot, root }) {
   const guard = guardOf(report);
   const clean = {};
   for (const k of Object.keys(process.env)) if (/^(CLAUDE|CODEX|CURSOR|AIDER|GEMINI|STUDIO_|AGENT_|AI_AGENT|ANTHROPIC|OPENAI)/i.test(k)) clean[k] = '';
-  const base = { ...clean, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_REACHABILITY: 'off', STUDIO_TEST_LOADAVG: '0', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_SELF_TRIAGE: 'off', STUDIO_TIMEOUT_RERUN: 'off', STUDIO_GAME_GATE_CI: 'off', STUDIO_MACHINE_SCAN: '', npm_lifecycle_event: '', NODE_OPTIONS: '', npm_config_node_options: '', ...ident };
+  const base = { ...clean, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_TEST_LOADAVG: '0', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_SELF_TRIAGE: 'off', STUDIO_TIMEOUT_RERUN: 'off', STUDIO_GAME_GATE_CI: 'off', STUDIO_MACHINE_SCAN: '', npm_lifecycle_event: '', NODE_OPTIONS: '', npm_config_node_options: '', ...ident };
   const machine = JSON.stringify({ os: 'linux', cores: { logical: 28, performance: 8, efficiency: 12 }, ram: { totalGb: 64, freeGb: 60 } });
   const probe = (cwd, name, code, env = {}) => {
     const f = path.join(cwd, `.probe-276j-${name}.mjs`);
@@ -150,37 +148,5 @@ console.log(JSON.stringify(b));`, { STUDIO_TEST_MACHINE: machine });
       return [ok, JSON.stringify({ sup: out(sup).slice(-800), brief: out(brief).slice(-800), beta: out(supBeta).slice(-800) }).slice(0, 3200)];
     });
     fs.rmSync(S, { recursive: true, force: true });
-  }
-
-  // ---------- B-94: the first divergence for a cartridge whose loader lives outside its folder ----------
-  {
-    const G = path.join(tmpRoot, `276j-div-${process.pid}`);
-    fs.mkdirSync(G, { recursive: true });
-    write(G, 'cartridges/orbit/index.mjs', "export { createInitialState, step } from '../../game/orbit/tools/cartridge-loader.mjs';\n");
-    write(G, 'game/orbit/tools/cartridge-loader.mjs', "import { makeSim } from '../src/sim.mjs';\nimport { bump } from 'orbit-dep';\nconst sim = makeSim(bump);\nexport const createInitialState = sim.init;\nexport const step = sim.step;\n");
-    write(G, 'game/orbit/src/sim.mjs', 'export function makeSim(bump) {\n  return {\n    init: (seed) => ({ pos: { x: seed % 7, y: 0 }, fuel: { left: 100 } }),\n    step: (s) => ({ pos: { x: s.pos.x + 1, y: s.pos.y }, fuel: { left: bump(s.fuel.left) } }),\n  };\n}\n');
-    write(G, 'game/orbit/package.json', '{ "name": "orbit", "private": true, "type": "module" }\n');
-    write(G, 'node_modules/orbit-dep/package.json', '{ "name": "orbit-dep", "type": "module", "exports": "./index.mjs" }\n');
-    write(G, 'node_modules/orbit-dep/index.mjs', 'export const bump = (n) => n - 1;\n');
-    write(G, '.gitignore', 'node_modules\n');
-    write(G, 'qa/golden/orbit-3.json', `${JSON.stringify({ cartridge: 'orbit', seed: 3, tick: 20, actions: [] })}\n`);
-    g(G, 'init', '-q', '-b', 'main'); g(G, 'add', '-A'); g(G, 'commit', '-qm', 'record', '--no-verify');
-    // The sim changes after the golden was recorded: the position moves 2 a tick once past 8.
-    write(G, 'game/orbit/src/sim.mjs', fs.readFileSync(path.join(G, 'game/orbit/src/sim.mjs'), 'utf8').replace('s.pos.x + 1', 's.pos.x + (s.pos.x > 8 ? 2 : 1)'));
-    g(G, 'commit', '-qam', 'change', '--no-verify');
-    const href = (f) => JSON.stringify(pathToFileURL(path.join(dir, 'harness', f)).href);
-    const r = probe(dir, 'div', `const { goldenDivergence, divergenceLines } = await import(${href('divergence.mjs')});
-const { loadCartridge } = await import(${href('cartridge.mjs')});
-const G = ${JSON.stringify(G)};
-const cart = await loadCartridge('orbit', { dir: G + '/cartridges/orbit' });
-const spec = { cartridge: 'orbit', seed: 3, tick: 20, actions: [] };
-spec.sha256 = 'x';
-const d = await goldenDivergence({ root: G, file: 'orbit-3.json', rel: 'qa/golden/orbit-3.json', spec, cart, env: {} });
-console.log(JSON.stringify({ d, lines: divergenceLines('[golden]', d) }));`);
-    await guard('276j B-94: a made-up game whose cartridge re-exports game/<name>/tools/cartridge-loader.mjs (importing the sim beside it and a package from node_modules) gets its first divergence against the commit that recorded the golden: tick 7, pos.x 10 -> 11 (fails on 2.75.0: "the reference\'s cartridge didn\'t load", no report)', () => {
-      const d = r.d || {};
-      return [d.found === true && d.tick === 7 && d.field === 'pos.x' && d.from === 10 && d.to === 11 && !d.error && /first divergence: tick 7, pos\.x 10 -> 11/.test((r.lines || [])[0] || ''), JSON.stringify(r).slice(0, 2500)];
-    });
-    fs.rmSync(G, { recursive: true, force: true });
   }
 }

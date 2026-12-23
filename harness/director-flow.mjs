@@ -5,7 +5,7 @@
  * Every pass (the supervisor's loop, at most once a minute) it: 1. hands back claims that ran out (a task whose owner
  * is still at work, harness/busy.mjs, keeps its claim); 2. counts idle builder slots against ready work across the
  * backlog; 3. refills idle slots through the launcher (a pace that doesn't start agents gets a "starved" alert); 4.
- * sends back missing design-fidelity mechanics as builder work (harness/fidelity.mjs); 5. writes
+ * 4. writes
  * .studio/director-flow.json and, when starved for STUDIO_FLOW_IDLE_MIN (10) minutes, raises director.flow.starved.
  */
 import fs from 'node:fs';
@@ -119,15 +119,6 @@ export async function flowPass({ fill = true, dryRun = false, launcherWhy = null
   if (!dryRun) {
     try { const lifted = await liftSameRefusalHolds({ now }); if (lifted.length) actions.push(`lifted the same-refusal hold on ${lifted.join(', ')} (task done --check no longer gives that reason)`); } catch { /* a help, never a blocker */ }
   }
-  // 4. Missing mechanics go back as builder work (once each).
-  try {
-    const { readLastFidelity, sendBack } = await import('./fidelity.mjs');
-    const fid = readLastFidelity();
-    if (fid?.configured && !fid.ok && !dryRun) {
-      const s = await sendBack({ by: 'director', result: fid });
-      if (s.added.length) actions.push(`sent back missing mechanics: ${s.added.join(', ')}`);
-    }
-  } catch {}
   const out = { ...r, actions, launcherWhy: Array.isArray(launcherWhy) ? launcherWhy.slice(0, 4).join('; ') : launcherWhy || null, autoLaunch: Boolean(mode.autoLaunch) };
   // 2.79.1 (d): director.flow is written on change only. What counts as a change leaves out the numbers that tick every pass
   // (a kept task's "active N min ago"); the 30-minute repeat of an unchanged line is gone (the flow file and the brief carry the state).

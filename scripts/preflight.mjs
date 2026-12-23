@@ -16,8 +16,7 @@ import { isMain } from '../harness/is-main.mjs';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from '../harness/event.mjs';
 import { onPath, sha256File } from '../harness/helpers.mjs';
 import { findPython } from '../qa/run-python.mjs';
-import { activeCartridge, isTemplateCartridge } from '../harness/cartridge.mjs';
-import { ensureGameId } from '../harness/game-id.mjs';
+import { activeGame, isTemplateGame } from '../harness/game.mjs';
 import { launchableRoles } from '../harness/agent.mjs';
 import { effectiveMode, describeMode, readMode, scopeOf, CLAUDE_MD, SCOPES } from '../harness/mode.mjs';
 import { cleanQuotaMarks, dailyCap } from '../harness/budget.mjs';
@@ -137,7 +136,7 @@ export function preflight() {
     const edited = all.filter((f) => !added.includes(f));
     row(edited.length ? 'fail' : 'ok', 'Harness files unedited since the freeze', edited.length ? `${edited.slice(0, 6).join(', ')}${edited.length > 6 ? ` and ${edited.length - 6} more` : ''} changed. Put them back (git checkout -- <file>) and record the problem instead: npm run notes -- add --kind bad "…"` : '');
     if (added.length) {
-      const g = activeCartridge().name || '<game>';
+      const g = activeGame().name || '<game>';
       row('fail', 'No new files in harness folders', `${added.slice(0, 6).join(', ')}${added.length > 6 ? ` and ${added.length - 6} more` : ''}: a game's own tools go in game/${g}/tools/ (move them there, fix their paths, and change any studio/game.json command that points at them); harness ideas go in npm run notes`);
     }
   }
@@ -167,26 +166,13 @@ export function preflight() {
   const cap = dailyCap({ STUDIO_DAILY_TOKEN_CAP: envVal('STUDIO_DAILY_TOKEN_CAP') ?? '' });
   if (keys.length) row(cap > 0 ? 'ok' : 'warn', `Daily token cap: ${cap ? cap.toLocaleString() : 'none'}`, cap ? '' : 'set STUDIO_DAILY_TOKEN_CAP before running with paid keys');
 
-  // The game the gates test, and its ID (made here if it has none: harness/game-id.mjs).
-  const game = activeCartridge();
-  if (!isTemplateCartridge(game.name)) {
-    const ident = ensureGameId(game.name, { by: 'preflight' });
-    if (ident) row('ok', `Game ID ${ident.id}`, ident.parent ? `started from ${ident.parent}` : '');
-  }
-  // A studio set up before new-game wrote studio/game.json picks its game from STUDIO_CARTRIDGE; write
-  // the file, so everything that asks "is this studio building a game?" agrees (test #2, FIX 03).
-  const gameJson = path.join(REPO_ROOT, 'studio', 'game.json');
-  if (!isTemplateCartridge(game.name) && game.name && !fs.existsSync(gameJson)) {
-    fs.mkdirSync(path.dirname(gameJson), { recursive: true });
-    fs.writeFileSync(gameJson, `${JSON.stringify({ cartridge: game.name, since: new Date().toISOString(), by: 'preflight' }, null, 2)}\n`);
-    row('ok', `Wrote studio/game.json for ${game.name}`, `it came from ${game.from || 'STUDIO_CARTRIDGE'}; commit it with the game`);
-  }
+  const game = activeGame();
   // Quota marks: one written by an older harness, or naming another tool's error, isn't trusted (test #2:
   // claude was marked out by agy's 429 under 2.22, and the mark outlived the update).
   const marks = cleanQuotaMarks();
   for (const d of marks.dropped) row('ok', `Cleared a stale quota mark for ${d.tool}`, d.why);
   for (const k of marks.kept) row('warn', `${k.tool} is marked out of quota until ${k.until.slice(0, 16).replace('T', ' ')} UTC`, `the provider said: "${k.line}". Wrong? npm run budget -- probe ${k.tool}`);
-  row(isTemplateCartridge(game.name) ? 'warn' : 'ok', `Gates test the game "${game.name || 'none'}" (from ${game.from || 'nowhere'})`, isTemplateCartridge(game.name) ? 'still the template: once your game exists, npm run new-game <name> makes it the active game (studio/game.json)' : '');
+  row(isTemplateGame(game.name) ? 'warn' : 'ok', `Gates test the game "${game.name || 'none'}" (from ${game.from || 'nowhere'})`, isTemplateGame(game.name) ? 'still the template: once your game exists, npm run new-game <name> makes it the active game (studio/game.json)' : '');
 
   // The engine track, if there is one: its program must be findable (STUDIO_UNITY, or on the PATH).
   const track = readTrack(game.name);
@@ -204,7 +190,7 @@ export function preflight() {
 
   // Tools.
   const py = findPython();
-  row(py ? 'ok' : 'fail', `Python 3${py ? ` (${py.cmd})` : ''}`, py ? '' : 'install Python 3 (Windows: tick "Add python.exe to PATH")');
+  row(py ? 'ok' : 'warn', `Python 3${py ? ` (${py.cmd})` : ''}`, py ? '' : 'only the Blender tools use it: install Python 3, on PATH');
   row(fs.existsSync(path.join(REPO_ROOT, 'node_modules')) ? 'ok' : 'fail', 'npm install has been run', fs.existsSync(path.join(REPO_ROOT, 'node_modules')) ? '' : 'npm install');
   // A lock whose version lags package.json is rewritten by the next npm install and then shows up as a
   // changed file in every agent's hand-back. --fix sets the two version fields only (no dependency change).

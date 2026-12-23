@@ -1,7 +1,7 @@
 /**
  * harness/verify-key.mjs — the studio's local verify key, and the HMAC-SHA256 signatures made with it.
  *
- * A verify record (and its run log) and a golden's first-divergence report are reused only when the harness signed
+ * A verify record (and its run log) is reused only when the harness signed
  * them. The key is made on first use and kept OUTSIDE every checkout and lane: ~/.studio-verify/<studio-id>.key
  * (STUDIO_VERIFY_KEY_DIR names another folder; mode 600). <studio-id> hashes the git common dir, shared by the main
  * checkout, its lanes and the train's scratch copies; a non-git folder uses its own path. A key folder inside the main

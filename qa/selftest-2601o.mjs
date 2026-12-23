@@ -40,7 +40,7 @@ export async function selftest2601O({ dir, run, report, tmpRoot }) {
     const mark = path.join(tmpRoot, `train-runs-2601o-${process.pid}.txt`);
     const moveSpec = path.join(tmpRoot, `train-move-2601o-${process.pid}.json`);
     const events = path.join(dir, '.studio', 'events-2601o.jsonl');
-    const env = { ...base, STUDIO_GAME: 'demo', STUDIO_REACHABILITY: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_DONE_REUSE_VERIFY: '', STUDIO_GATE_INCOMING_FILE: '', STUDIO_GATE_PRIORITY: '', STUDIO_GATE_CHANGED: '', STUDIO_GATE_PATHS: '', STUDIO_TRAIN: '', STUDIO_HOOKS_CHECK: 'on', STUDIO_LANE_LIVE_MIN: '0', AGENT_EVENTS_FILE: events, TRAIN_MARK: mark, TRAIN_MOVE: moveSpec };
+    const env = { ...base, STUDIO_GAME: 'demo', STUDIO_DONE_NOOP: 'allow', STUDIO_DONE_REUSE_VERIFY: '', STUDIO_GATE_INCOMING_FILE: '', STUDIO_GATE_PRIORITY: '', STUDIO_GATE_CHANGED: '', STUDIO_GATE_PATHS: '', STUDIO_TRAIN: '', STUDIO_HOOKS_CHECK: 'on', STUDIO_LANE_LIVE_MIN: '0', AGENT_EVENTS_FILE: events, TRAIN_MARK: mark, TRAIN_MOVE: moveSpec };
     const runs = runsCountOf(mark);
     const evs = eventsOf(events);
     const mainHas = (rel) => g(dir, ['cat-file', '-e', `main:${rel}`]).status === 0;
@@ -227,14 +227,14 @@ export async function selftest2601O({ dir, run, report, tmpRoot }) {
   {
     const d = dirD;
     const events = path.join(d, '.studio', 'events-2601o.jsonl');
-    const env = { ...base, AGENT_EVENTS_FILE: events, STUDIO_REACHABILITY: 'fail', STUDIO_LOCK_OWNER: 'bld-d' };
+    const env = { ...base, AGENT_EVENTS_FILE: events, STUDIO_LOCK_OWNER: 'bld-d', STUDIO_RULES_TEST: 'require' };
     g(d, ['init', '-q', '-b', 'main']); g(d, ['config', 'core.autocrlf', 'false']);
     g(d, ['add', '-A']); g(d, ['commit', '-qm', 'studio', '--no-verify']);
-    await guard('2.60.1 (B-33): task done --train refused by another check (new code not wired in) while its verify is stale names that check on the first line and in the task.not_done event, and lists the verify row as "(the train\'s verify covers this)", not "[ ]" (fails on 2.60.0: both named the exempt verify row)', () => {
+    await guard('2.60.1 (B-33): task done --train refused by another check (rules changed with no test) while its verify is stale names that check on the first line and in the task.not_done event, and lists the verify row as "(the train\'s verify covers this)", not "[ ]" (fails on 2.60.0: both named the exempt verify row)', () => {
       const id = (out(run(d, 'node harness/task.mjs add "Make the crate glow" --role builder --priority P1', env)).match(/"id": "(T-\d+)"/) || [])[1];
       const st = run(d, `node harness/task.mjs start ${id} --agent bld-d`, env);
-      // New game code that nothing in the game imports yet (the reachability check, made a failing one here).
-      const sim = 'cartridges/example-sim/glow.mjs';
+      // A change to the rules with no test (made a failing check here).
+      const sim = 'game/demo/src/sim/glow.mjs';
       write(d, sim, 'export const glow = 1;\n');
       g(d, ['add', sim]); g(d, ['commit', '-qm', `${id}: glow`, '-m', `Studio-Task: ${id}`, '--no-verify']);
       const dn = run(d, `node harness/task.mjs done ${id} --agent bld-d --train`, env);
@@ -243,8 +243,8 @@ export async function selftest2601O({ dir, run, report, tmpRoot }) {
       try { evs = fs.readFileSync(events, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch {}
       const nd = evs.filter((e) => e.type === 'task.not_done' && e.task === id).pop();
       const first = text.trim().split('\n')[0];
-      const ok = st.status === 0 && dn.status !== 0 && new RegExp(`^${id} is not done: New game code is wired`).test(first)
-        && nd && /wired/.test(nd.msg) && !/verify/i.test(nd.msg)
+      const ok = st.status === 0 && dn.status !== 0 && new RegExp(`^${id} is not done: Game rules changed with a test`).test(first)
+        && nd && /rules changed/.test(nd.msg) && !/verify/i.test(nd.msg)
         && /\(the train's verify covers this\) Full verify green after the last change/.test(text) && !/\[ \] Full verify green/.test(text);
       return [ok, `${out(st).slice(-200)}\n---\n${text.slice(-1500)}\nevent: ${nd?.msg}`];
     });

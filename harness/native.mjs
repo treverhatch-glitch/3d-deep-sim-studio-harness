@@ -3,11 +3,10 @@
  * Rules go in plain code the engine's rules check tests without the editor (harness/engine-rules.mjs); scenes and
  * visuals in the engine. The web presentation and web-to-engine porting steps are off. Native <engine> when
  * studio/game.json says "native": "<engine>", or names a game and exactly one engine and the studio has no web game (no
- * "cartridge", no game/<name>, web/<name> or cartridges/<name> folder). The template is never native by inference.
+ * game/<name> or web/<name> folder). The template is never native by inference.
  * "native": false, or STUDIO_NATIVE=off, turns it off; STUDIO_NATIVE=<engine> turns it on for a run. Changes: `task
  * add` with no --track goes on engine:<engine> (--track web keeps a web task; one naming web code goes on the web
- * track); no web game-tester, no engine twins of web tasks; no web build and clip after a landing; no port tasks from
- * web commits; kickoffs say one build per feature. It adds and removes no gate.
+ * track); no web game-tester, no engine twins of web tasks;  kickoffs say one build per feature. It adds and removes no gate.
  *   node harness/native.mjs [--json]      is this studio native, why, and what is off
  */
 import fs from 'node:fs';
@@ -21,8 +20,7 @@ const NAME_RE = /^[a-z][a-z0-9-]{1,30}$/;
 
 /** What native mode switches off, in plain words (docs/NATIVE-ENGINE.md lists the same). */
 export const NATIVE_OFF = Object.freeze([
-  'the playable web build and clip after a landing',
-  'engine twins of web tasks, and port tasks from web commits',
+  'engine twins of web tasks',
   'a web lane for a builder task that names no track',
 ]);
 
@@ -46,11 +44,10 @@ export function nativeVerdict(root = REPO_ROOT, env = process.env) {
     return { native: false, why: `studio/game.json "native": "${g.native}" names no engine of its "engines" (${engines.join(', ') || 'none'})` };
   }
   if (engines.length !== 1) return { native: false, why: engines.length ? `studio/game.json names ${engines.length} engines (${engines.join(', ')}) and no "native" one` : 'studio/game.json names no engine' };
-  if (g.cartridge) return { native: false, why: `the game is the web cartridge ${g.cartridge} (studio/game.json "cartridge"): set "native": "${engines[0]}" when the engine build is the game` };
   const name = typeof g.game === 'string' ? g.game.trim() : '';
-  // A studio with no game of its own yet is the template (its sample game is a web cartridge): never native by inference.
+  // A studio with no game of its own yet is the template of the harness: never native by inference.
   if (!name) return { native: false, why: `studio/game.json names no game of its own ("game"): set "native": "${engines[0]}" when the engine build is the game` };
-  const web = [`game/${name}`, `web/${name}`, `cartridges/${name}`].find((d) => fs.existsSync(path.join(root, d)));
+  const web = [`game/${name}`, `web/${name}`].find((d) => fs.existsSync(path.join(root, d)));
   if (web) return { native: false, why: `the studio has a web game (${web}): set "native": "${engines[0]}" in studio/game.json when the engine build is the game` };
   if (g.engines[engines[0]]?.twins) return { native: false, why: `engines.${engines[0]}.twins lists web paths that have an engine twin, so the studio builds web features too: set "native": "${engines[0]}" to end that` };
   return { native: true, engine: engines[0], from: 'the only engine, and no web game' };
@@ -61,7 +58,7 @@ export const nativeEngine = (root = REPO_ROOT, env = process.env) => { try { con
 
 /**
  * 2.83: does the text of a new builder task (title, --scope, --paths, --lane) name web code, in a native studio? A path under
- * the web game's folder (game/<game>/, web/<game>/, cartridges/<game>/, <game> from studio/game.json "game") or a file
+ * the web game's folder (game/<game>/, web/<game>/<game>/, <game> from studio/game.json "game") or a file
  * ending in .ts, .tsx, .js or .mjs is web code: a rules bug there was routed to the engine track (T-rules). Pure: text and
  * the studio root in, { web, why } out; not a native studio: { web: false }. A bare "Node.js" is a product name, not a file.
  */
@@ -76,7 +73,7 @@ export function webCodeNamed(text, root = REPO_ROOT, env = process.env) {
   const game = typeof g.game === 'string' ? g.game.trim() : '';
   if (game) {
     const esc = game.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const m = t.replace(/\\/g, '/').match(new RegExp(`(?:^|[^\\w./-])(?:\\./)?((?:game|web|cartridges)/${esc}(?:/[^\\s"'\`,;)]*)?)`, 'i'));
+    const m = t.replace(/\\/g, '/').match(new RegExp(`(?:^|[^\\w./-])(?:\\./)?((?:game|web)/${esc}(?:/[^\\s"'\`,;)]*)?)`, 'i'));
     if (m) return { web: true, why: `${m[1]} is the web game's folder` };
   }
   for (const m of t.matchAll(/(?:^|[^\w.-])([\w@./-]*[\w-]\.(?:tsx|ts|mjs|js))(?![\w-])/gi)) {

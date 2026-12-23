@@ -17,7 +17,7 @@ const BINARY = new RegExp(`\\.(${['png|jpe?g|webp|gif|ico|bmp|tga|psd|exr|hdr|ti
   'glb|fbx|blend|bin|zip|gz|7z|pdf|ttf|otf|woff2?|dll|so|dylib|exe|wasm|pyc|uasset|umap|unitypackage|pck'].join('|')})$`, 'i');
 const CODE = new RegExp(`\\.(${['m?[jt]sx?|cjs|cts|mts|py|gd|cs|java|kts?|go|rs|rb|lua|c|cc|cpp|cxx|h|hpp|mm?|swift|php|scala|dart',
   'shader|hlsl|cginc|glsl|vert|frag|wgsl|gdshader|compute|sh|ps1|bat|cmd|sql|html?|s?css|vue|svelte|uss|uxml'].join('|')})$`, 'i');
-const SIM = /^cartridges\/|(^|\/)(sim|simulation|core|rules)\//i;
+const SIM = /(^|\/)(sim|simulation|core|rules)\//i;
 const DATA_DIR = /(^|\/)(data|content|assets|levels|fixtures)\//i;
 /** The order files are sent in. */
 const SENT = ['sim', 'code', 'test', 'config', 'data'];

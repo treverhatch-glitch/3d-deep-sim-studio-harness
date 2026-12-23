@@ -145,7 +145,7 @@ console.log(JSON.stringify({ outs, seen, game }));`);
   // r10: a real merge train (as qa/selftest-340g.mjs g16..g18) on the unit's own copy, with an engine whose shards are all kept.
   const D = dir;
   const tev = path.join(D, '.studio', 'events-340r-train.jsonl');
-  const te = { ...clean, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_GAME: 'demo', STUDIO_REACHABILITY: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_HOOKS_CHECK: 'on', STUDIO_LANE_LIVE_MIN: '0', STUDIO_OWNER_KEY: env.STUDIO_OWNER_KEY, AGENT_EVENTS_FILE: tev, ...ident };
+  const te = { ...clean, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_GAME: 'demo', STUDIO_DONE_NOOP: 'allow', STUDIO_HOOKS_CHECK: 'on', STUDIO_LANE_LIVE_MIN: '0', STUDIO_OWNER_KEY: env.STUDIO_OWNER_KEY, AGENT_EVENTS_FILE: tev, ...ident };
   const tevs = eventsOf(tev);
   for (const x of ['.studio', 'studio/beta.json', 'studio/keys', 'studio/approvals', 'studio-proposals', 'studio/task-holds.json', '.env']) fs.rmSync(path.join(D, x), { recursive: true, force: true });
   write(D, '.studio/events-340r-train.jsonl', '');

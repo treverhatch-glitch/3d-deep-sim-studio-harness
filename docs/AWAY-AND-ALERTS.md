@@ -19,15 +19,6 @@ The Director, Producer and planner (and people) add to `studio/NEXT.md`. Other r
 until it is promoted, then for the task it became (2.90). The dev's own asks
 (`--origin dev --asked "…"`), and the watcher queue directly.
 
-## Fun check in waves
-
-A gameplay task no longer waits for its own browser play: it closes into the open wave (`studio/waves.json`).
-When the batch is in a good state, the Producer (or you, "Fun wave … is ready") marks it ready:
-`npm run wave -- ready --by <name>`. QA runs `npm run play:browser` once, then `npm run wave -- check --by <name>`:
-all probes pass → the wave passes and goes to your review; a probe fails → one linked "Fix wave" task.
-Other lanes keep building and new gameplay work joins the next wave. `STUDIO_FUN_WAVES=0` (or `wave -- off`)
-restores 2.30b's per-task check. Sim features (J4) are still checked per task.
-
 ## Asks are posted once per state change (2.79, c)
 The harness's own asks to the Producer and the orchestrator (`agent.ask` events: "T-xxx is parked: …", "Needs you: …")
 go through `harness/ask-post.mjs`. An ask is (task, subject) and posts once. Asked again while it is open, or coming back

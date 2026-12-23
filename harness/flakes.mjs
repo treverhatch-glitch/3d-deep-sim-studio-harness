@@ -15,7 +15,7 @@ import path from 'node:path';
 import { isMain } from './is-main.mjs';
 import { emitEvent } from './event.mjs';
 import { focusFromLog, normTestPath } from './train-focus.mjs';
-import { testRngFacts, gameFolder } from './test-rng.mjs';
+import { gameFolder } from './game.mjs';
 import { portCollision, portCollisionWhy } from './test-ports.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { flagOf, isOff as off, numPos as num, switchOf, readJsonl } from './helpers.mjs';
@@ -308,7 +308,7 @@ export function triageRed({ root, dir = root, text, train = '', tree = '', runAl
   for (const check of f.failed) for (const file of f.files[check] || []) if (!seen.has(`${check}|${file}`)) pairs.push({ check, file });
   if (!pairs.length) return out;
   const rules = flakeRules(env);
-  const facts = rng === undefined ? testRngFacts(dir, env) : rng;
+  const facts = rng ?? null;
   const todo = pairs.slice(0, rules.maxFiles);
   // A check's failing files run together (one run, then one quiet re-run) when the caller can (`together`).
   const units = [];

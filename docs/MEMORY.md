@@ -9,7 +9,7 @@ To prevent context bloat across hundreds of sessions, this harness separates **r
 | Tier | Location | Who Reads It | Policy |
 | :--- | :--- | :--- | :--- |
 | **Tier 1: Raw Telemetry (Append-Only)** | `.studio/events.jsonl`, `qa/reports/*.json` | `npm run studio:status`, `jq` / `duckdb` CLI filters | **Never** paste raw logs into an LLM chat window. |
-| **Tier 2: Distilled Memory** | `studio/memory/failures.md`, `studio/CURRENT_TASK.md`, `studio/llms.txt` | Cheap context-preparer (`harness/prepare-brief.mjs`) & active coding agents | Read on task start; updated with 4-line distilled notes after every bug fix. |
+| **Tier 2: Distilled Memory** | `studio/memory/failures.md`, `studio/CURRENT_TASK.md` | Cheap context-preparer (`harness/prepare-brief.mjs`) & active coding agents | Read on task start; updated with 4-line distilled notes after every bug fix. |
 
 ---
 
@@ -31,8 +31,6 @@ lesson a check" task, and the change that follows gets a change record
 ---
 
 ## 3. Seeing & Acting in 3D (`blender-orchestrator`)
-
-Just as `qa/playtest.mjs` gives coding agents eyes on the running web game (`window.__sim` + Playwright `ariaSnapshot`), 3D asset agents (`studio/roles/asset-3d.md`) use **[`mlolson/blender-orchestrator`](https://github.com/mlolson/blender-orchestrator)** (`docs/BLENDER-ORCHESTRATOR.md`) alongside headless `bpy` (`tools/blender/generate_glb.py`) so they can inspect the live Blender scene graph, render quick viewport previews, and record 3D asset lessons in `studio/memory/failures.md`.
 
 ---
 

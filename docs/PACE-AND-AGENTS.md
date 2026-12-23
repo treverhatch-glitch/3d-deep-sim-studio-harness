@@ -18,9 +18,9 @@ play:
 - **One lead:** the Producer is the one accountable lead.
 - **Folders first:** the game is split into folders from the start, and each builder holds its own lane.
 - **Merge rules:** a builder's work merges only when the gate that plays the game passes and the lead has
-  looked at its before/after frames (`npm run shot`).
+  looked at its before/after frames (`npm run visual`).
 - **One Director review per phase,** not one per task.
-- **The phase closes** when a person plays a build in the Arcade and says it's fun.
+- **The phase closes** when a person plays a build and says it's fun.
 
 ## MAX SPEED
 

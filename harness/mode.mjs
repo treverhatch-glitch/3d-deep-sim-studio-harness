@@ -16,7 +16,7 @@ import path from 'node:path';
 import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { backoffClause } from './wake-gate.mjs';
-import { activeCartridge, isTemplateCartridge } from './cartridge.mjs';
+import { activeGame, isTemplateGame } from './game.mjs';
 import { queueNotice } from './comm-notice.mjs';
 import { defaultPushEngine, pushRecordEngine } from './engine-ram.mjs';
 import { flagOf } from './helpers.mjs';
@@ -277,13 +277,13 @@ export function setBoost(on, by, hours = null, until = undefined, buildersOnly =
   return { ok: true, mode: e };
 }
 
-// Scope (2.28): how much of the harness a studio carries day to day. Unset, a fresh clone (still on the
-// template cartridge) is Lite and a studio that already builds a game is Full, so an existing studio
+// Scope (2.28): how much of the harness a studio carries day to day. Unset, a fresh clone (no game
+// yet) is Lite and a studio that already builds a game is Full, so an existing studio
 // changes nothing until someone chooses. new-game and onboard keep the scope the studio had. Lite runs the gates marked "lite" in
 // studio/gates.json (6 by default) in everyday verify, and agents auto-load AGENTS.lite.md
 // (about 400 tokens) instead of AGENTS.md. npm run release and CI still run everything.
 export const SCOPES = { full: 'Full: every gate, AGENTS.md', lite: 'Lite: 6 gates in everyday verify, AGENTS.lite.md' };
-export const scopeOf = (m = readMode()) => (m.scope === 'lite' || m.scope === 'full' ? m.scope : isTemplateCartridge(activeCartridge().name) ? 'lite' : 'full');
+export const scopeOf = (m = readMode()) => (m.scope === 'lite' || m.scope === 'full' ? m.scope : isTemplateGame(activeGame().name) ? 'lite' : 'full');
 export const CLAUDE_MD = { full: '@AGENTS.md\n', lite: '@AGENTS.lite.md\n' };
 
 export function setScope(id, by) {

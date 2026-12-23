@@ -268,7 +268,7 @@ await runUnityTrain({ root: process.cwd(), log: () => {}, deps: { handBack: () =
       STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off',
       STUDIO_VERIFY_DETACH: 'off', STUDIO_HEAVY_SLOTS: '1', STUDIO_ENGINE_SLOTS: '1',
       STUDIO_UNITY_TRAIN_RETRIES: '0', STUDIO_UNITY_TRAIN_RETRY_MIN: '0', STUDIO_VISUAL_GATE: 'off',
-      STUDIO_REACHABILITY: 'off', STUDIO_ENGINE_KILLED_RETRY_SEC: '0',
+      STUDIO_ENGINE_KILLED_RETRY_SEC: '0',
       STUDIO_UNITY_QUARANTINE_FILTER: '!Stale.Inherited.Test',
     },
   });

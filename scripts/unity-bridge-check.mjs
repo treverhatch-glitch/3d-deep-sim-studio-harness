@@ -29,10 +29,10 @@ const listIn = (text, name) => {
 };
 const same = (a, b) => Array.isArray(a) && a.length === b.length && a.every((x, i) => x === b[i]);
 
-/** The studio's game folder names (game/, web/, cartridges/, engine/; not the templates or the example), lower case. */
+/** The studio's game folder names (game/, web/, engine/; not the templates or the example), lower case. */
 export function gameNames(repo) {
   const out = new Set();
-  for (const top of ['game', 'web', 'cartridges', 'engine']) {
+  for (const top of ['game', 'web', 'engine']) {
     let list = [];
     try { list = fs.readdirSync(path.join(repo, top), { withFileTypes: true }); } catch { continue; }
     for (const e of list) {

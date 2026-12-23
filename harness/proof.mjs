@@ -47,7 +47,7 @@ function save(p) {
 export function addShot(id, shot, says, by = process.env.STUDIO_LOCK_OWNER || 'builder') {
   if (!/^T-\d+$/.test(id || '')) return { ok: false, message: 'Name the task: npm run proof -- add T-012 <screenshot> "<what it shows>"' };
   const rel = path.relative(REPO_ROOT, path.resolve(REPO_ROOT, String(shot || ''))).split(path.sep).join('/');
-  if (!shot || rel.startsWith('..') || !fs.existsSync(path.join(REPO_ROOT, rel))) return { ok: false, message: `No screenshot at ${shot}. The browser play gate saves them in qa/reports/ (npm run play:browser).` };
+  if (!shot || rel.startsWith('..') || !fs.existsSync(path.join(REPO_ROOT, rel))) return { ok: false, message: `No screenshot at ${shot}. Play the build (docs/PLAYTHROUGH.md): its frames are in the run's folder.` };
   if (!/\.(png|jpe?g|webp)$/i.test(rel)) return { ok: false, message: 'A screenshot is a .png, .jpg or .webp.' };
   const words = (String(says || '').match(/[A-Za-z0-9]{2,}/g) || []).length;
   if (words < 6) return { ok: false, message: 'Say what the image shows in one line of at least six words, specific enough that someone could tell if it didn\'t ("three green units drive right; the HUD reads 5839 credits").' };

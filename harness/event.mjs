@@ -101,23 +101,6 @@ export function getEventPaths() {
  * @param {object} partial
  * @returns {object} The normalized event record written to disk.
  */
-// This studio's game ID (cartridges/<game>/cartridge.json), read once; harness/game-id.mjs makes it.
-let gameIdCache;
-let gameIdAt = 0;
-function studioGameId() {
-  // Re-read once a minute: a long-running supervisor sees a game made after it started.
-  if (gameIdCache !== undefined && Date.now() - gameIdAt < 60000) return gameIdCache;
-  gameIdAt = Date.now();
-  gameIdCache = null;
-  try {
-    const g = readJson(path.join(REPO_ROOT, 'studio', 'game.json'), {}).cartridge;
-    if (g) gameIdCache = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'cartridges', g, 'cartridge.json'), 'utf8')).id || null;
-  } catch {
-    // no game yet, or one made before 2.25
-  }
-  return gameIdCache;
-}
-
 export function emitEvent(partial = {}) {
   const now = new Date().toISOString();
   const durationMs =
@@ -150,7 +133,6 @@ export function emitEvent(partial = {}) {
     // 2.76.0 (B-90): a process the harness runs in an agent's name (the train's checks of a lane, STUDIO_ON_BEHALF=train)
     // marks its events, so they never count as that agent's own activity (harness/busy.mjs claimActive).
     meta: process.env.STUDIO_ON_BEHALF && !(partial.meta && 'onBehalf' in partial.meta) ? { ...(partial.meta || {}), onBehalf: String(process.env.STUDIO_ON_BEHALF).slice(0, 40) } : partial.meta || {},
-    ...(studioGameId() ? { gameId: studioGameId() } : {}),
     ...(partial.track || process.env.STUDIO_TRACK ? { track: partial.track || process.env.STUDIO_TRACK } : {}),
   };
 

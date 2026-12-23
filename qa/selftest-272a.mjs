@@ -1,10 +1,6 @@
 /**
  * qa/selftest-272a.mjs — 2.72.0 (a): better reds, less noise.
- *   (1) first divergence: a red golden (qa/check-golden.mjs) re-runs the sim in lockstep with the commit that recorded
- *       it, a cheap per-subsystem digest per tick, and prints "first divergence: tick N, <subsystem>.<field> a -> b"
- *       (only on a red); the line reaches the gates.run event and the hand-back facts; the generic contract for a game
- *       (studio.gates.json "divergence": { command, state }) compares per-tick JSON digest lines from both trees;
- *   (2) sub-ids: the game gate's failures are named as game:<check>:<file> (and golden:<file>) in the row, the
+ *   (2) sub-ids: the game gate's failures are named as game:<check>:<file> in the row, the
  *       gates.run event (meta.subIds; meta.failed unchanged), the hand-back facts and the train's events;
  *   (3) a red whose ONLY failures are per-test timeouts re-runs just those files alone at low load: green alone ->
  *       "timeout-flake" (flakes.jsonl, the digest), the check green for those files only; red alone -> red; mixed -> red;
@@ -24,7 +20,7 @@ export async function selftest272A({ dir, run, report, tmpRoot }) {
   const ranLog = path.join(tmpRoot, `ran-272a-${process.pid}.log`);
   const clean = {};
   for (const k of Object.keys(process.env)) if (/^(CLAUDE|CODEX|CURSOR|AIDER|GEMINI|STUDIO_|AGENT_|AI_AGENT|ANTHROPIC|OPENAI)/i.test(k)) clean[k] = '';
-  const env = { ...clean, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_REACHABILITY: 'off', STUDIO_MACHINE_SCAN: 'off', STUDIO_GAME_GATE_RETRY: '', STUDIO_TEST_WORKERS: '4', AGENT_EVENTS_FILE: events, RAN_LOG: ranLog, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+  const env = { ...clean, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_MACHINE_SCAN: 'off', STUDIO_GAME_GATE_RETRY: '', STUDIO_TEST_WORKERS: '4', AGENT_EVENTS_FILE: events, RAN_LOG: ranLog, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
   const gameEnv = { ...env, STUDIO_GAME: 'demo' };
   const evs = eventsOf(events);
   const clearEvents = () => { try { fs.rmSync(events, { force: true }); } catch {} };
@@ -42,95 +38,13 @@ export async function selftest272A({ dir, run, report, tmpRoot }) {
   const lastGatesRun = () => evs().filter((e) => e.type === 'gates.run').pop() || null;
   const flakeRows = () => read('.studio/flakes.jsonl').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
 
-  // ---- the made-up game "demo": a tiny sim with two subsystems, its golden, its digest trace (the contract) ----
+  // ---- the made-up game "demo" ----
   write('studio/gates.json', `${JSON.stringify({ gates: [
-    { id: 'golden', cartridge: true, command: 'node qa/check-golden.mjs', required: true, lite: true },
     { id: 'game', command: 'node harness/game-gates.mjs', required: true, lite: true, cache: false },
   ] }, null, 2)}\n`);
-  write('game/demo/sim.mjs', [
-    'const BUG = false;',
-    'export function make() { return { economy: { fees: 3, cash: 100 }, crowd: { n: 10 } }; }',
-    'export function step(s, t) {',
-    '  const fee = s.economy.fees + (BUG && t === 31 ? 1 : 0);',
-    '  return { economy: { fees: fee, cash: s.economy.cash + fee }, crowd: { n: s.crowd.n + (t % 7 === 0 ? 1 : 0) } };',
-    '}',
-    'export function run(ticks, onTick = () => {}) { let s = make(); for (let t = 1; t <= ticks; t++) { s = step(s, t); onTick(t, s); } return s; }', ''].join('\n'));
-  write('game/demo/digest.mjs', [
-    "export const dig = (v) => { const s = JSON.stringify(v); let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(16); };", ''].join('\n'));
-  write('game/demo/golden.mjs', [
-    "import fs from 'node:fs'; import { run } from './sim.mjs'; import { dig } from './digest.mjs';",
-    "const want = JSON.parse(fs.readFileSync('game/demo/golden.json', 'utf8')).hash;",
-    'const got = dig(run(50));',
-    "if (got !== want) { console.log(`FAIL golden: hash expected ${want} got ${got}`); process.exit(1); }",
-    "console.log('golden ok');", ''].join('\n'));
-  write('game/demo/trace.mjs', [
-    "import { run } from './sim.mjs'; import { dig } from './digest.mjs';",
-    "const at = process.argv.includes('--state') ? Number(process.argv[process.argv.indexOf('--state') + 1]) : null;",
-    "run(50, (t, s) => { if (at === null) console.log(JSON.stringify({ run: 'g50', tick: t, digests: { economy: dig(s.economy), crowd: dig(s.crowd) } })); else if (t === at) console.log(JSON.stringify(s)); });", ''].join('\n'));
-  {
-    const { run: simRun } = await import(pathToFileURL(path.join(dir, 'game/demo/sim.mjs')).href);
-    const { dig } = await import(pathToFileURL(path.join(dir, 'game/demo/digest.mjs')).href);
-    write('game/demo/golden.json', `${JSON.stringify({ hash: dig(simRun(50)) })}\n`);
-  }
-  write('game/demo/studio.gates.json', `${JSON.stringify({ gates: [{ id: 'golden', command: 'node game/demo/golden.mjs' }], divergence: { command: 'node game/demo/trace.mjs', state: 'node game/demo/trace.mjs --state {tick}', goldens: ['game/demo/golden.json'] } }, null, 2)}\n`);
   if (!fs.existsSync(path.join(dir, '.git'))) g('init', '-q', '-b', 'main');
   g('config', 'core.autocrlf', 'false');
   g('add', '-A'); g('commit', '-qm', 'studio', '--no-verify');
-  const base = g('rev-parse', 'HEAD').stdout.trim();
-
-  // ---- (1) first divergence, cartridge goldens ----
-  const goodGolden = run(dir, 'node qa/check-golden.mjs', env);
-  const idx = path.join(dir, 'cartridges/example-sim/index.mjs');
-  const orig = fs.readFileSync(idx, 'utf8');
-  fs.writeFileSync(idx, orig.replace('state.resources.credits += t.baseIncome + units', 'state.resources.credits += (state.tick === 23 ? 1 : 0) + t.baseIncome + units'));
-  clearEvents();
-  const red = run(dir, 'node qa/check-golden.mjs', env);
-  const redText = out(red);
-  const offRed = run(dir, 'node qa/check-golden.mjs', { ...env, STUDIO_GOLDEN_DIVERGENCE: 'off' });
-  const div = evs().filter((e) => e.type === 'golden.divergence');
-  const line1 = redText.split('\n').find((l) => l.includes('first divergence:') && l.includes('example-1337.json')) || '';
-  report('2.72.0 (a, 1): a red golden prints where the run first went wrong, from a lockstep re-run against the commit that recorded it (per-subsystem digest per tick, only on the red): "first divergence: tick 23, resources.credits 1936 -> 1937 (subsystem resources; example-1337.json vs <ref>...)" plus a divergence-json line and a golden.divergence event; the reference reproduces the golden; a green run and STUDIO_GOLDEN_DIVERGENCE=off print no such line (fails on 2.71.1: a red golden said only "sha256 expected ... got ...")',
-    goodGolden.status === 0 && !/first divergence/.test(out(goodGolden)) && red.status === 1
-      && /^\[golden\] first divergence: tick 23, resources\.credits 1936 -> 1937 \(subsystem resources; example-1337\.json vs [0-9a-f]{8}, the commit that recorded it\)$/.test(line1)
-      && line1.includes(base.slice(0, 8)) && /divergence-json \{.*"tick":23.*"reproduces":true/.test(redText)
-      && div.length === 2 && div.every((e) => e.meta?.tick === 23 && e.meta?.subsystem === 'resources' && e.meta?.field === 'resources.credits' && e.meta?.ref === base)
-      && offRed.status === 1 && !/first divergence/.test(out(offRed)),
-    `${redText.slice(-1500)}\n${JSON.stringify(div.map((e) => e.meta))}`);
-
-  // run-gates: the divergence and the golden's sub-id reach the row, the gates.run event and the hand-back facts.
-  clearEvents();
-  const vg = run(dir, 'node scripts/run-gates.mjs --no-detach --only golden', env);
-  const vgText = out(vg);
-  const vgEv = lastGatesRun();
-  const vgLog = path.join(tmpRoot, `vg-272a-${process.pid}.log`);
-  fs.writeFileSync(vgLog, vgText);
-  const facts1 = probe('facts1', `import fs from 'node:fs';
-import { readGateLog, renderFacts } from ${u('harness/handback-facts.mjs')};
-const text = fs.readFileSync(${JSON.stringify(vgLog)}, 'utf8');
-const r = readGateLog(text);
-console.log(JSON.stringify({ r, block: renderFacts({ files: [], total: 0, base: 'abcdef12', gates: r.gates, where: 'x', at: 0, signature: null, seed: r.seed, log: 'l', subIds: r.subIds, divergence: r.divergence }) }));
-`);
-  report('2.72.0 (a, 1): through run-gates, the golden row carries the divergence and its sub-ids (golden:example-1337.json, golden:example-sim-start-to-win.json), the gates.run event has meta.divergence (tick 23, resources) and meta.subIds beside meta.failed ["golden"], and the hand-back facts say "- First divergence: tick 23, resources.credits 1936 -> 1937 (subsystem resources; example-1337.json) vs <ref>" and "- Failing sub-ids: golden:..." (fails on 2.71.1: neither existed)',
-    vg.status === 1 && JSON.stringify(vgEv?.meta?.failed) === '["golden"]' && vgEv?.meta?.subIds?.includes('golden:example-1337.json') && vgEv.meta.subIds.includes('golden:example-sim-start-to-win.json')
-      && vgEv.meta.divergence?.[0]?.tick === 23 && vgEv.meta.divergence[0].subsystem === 'resources'
-      && /\n- First divergence: tick 23, resources\.credits 1936 -> 1937 \(subsystem resources; example-1337\.json\) vs [0-9a-f]{8}\n/.test(facts1.block || '')
-      && /\n- Failing sub-ids: golden:example-1337\.json, golden:example-sim-start-to-win\.json\n/.test(facts1.block || ''),
-    `${vgText.slice(-1200)}\n${JSON.stringify(vgEv?.meta)}\n${JSON.stringify(facts1).slice(0, 1500)}`);
-  fs.writeFileSync(idx, orig);
-
-  // ---- (1) the generic contract: a game's per-tick JSON digest lines, compared by the harness ----
-  const simFile = path.join(dir, 'game/demo/sim.mjs');
-  const simOrig = fs.readFileSync(simFile, 'utf8');
-  fs.writeFileSync(simFile, simOrig.replace('const BUG = false;', 'const BUG = true;'));
-  clearEvents();
-  const gd = run(dir, 'node harness/game-gates.mjs', gameEnv);
-  const gdText = out(gd);
-  const wts = g('worktree', 'list', '--porcelain').stdout.split('\n').filter((l) => l.startsWith('worktree ')).length;
-  report('2.72.0 (a, 1): a game\'s red golden check with "divergence": { command, state } in its manifest: the harness runs the command on this tree and on the reference commit (the last commit of "goldens", in a detached worktree it removes afterwards), compares the per-tick digest lines, names the field from the "state" command: "[game-gates] first divergence: tick 31, economy.fees 3 -> 4 (subsystem economy; game:golden, run g50 vs <ref>, ...)" and a golden.divergence event (fails on 2.71.1: no contract)',
-    gd.status === 1 && /\[game-gates\] first divergence: tick 31, economy\.fees 3 -> 4 \(subsystem economy; game:golden, run g50 vs [0-9a-f]{8}, the commit that recorded it\)/.test(gdText)
-      && evs().some((e) => e.type === 'golden.divergence' && e.meta?.gate === 'game:golden' && e.meta?.tick === 31 && e.meta?.field === 'economy.fees' && e.meta?.ref === base) && wts === 1,
-    `${gdText.slice(-1500)}\nworktrees=${wts}`);
-  fs.writeFileSync(simFile, simOrig);
 
   // ---- (2) sub-ids for the game gate ----
   write('game/demo/vt.mjs', [

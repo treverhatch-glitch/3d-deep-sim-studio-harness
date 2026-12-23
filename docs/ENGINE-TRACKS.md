@@ -68,7 +68,7 @@ npm run task -- add "Pass 11: realism pass on the hangar" --role engine-porter -
 
 - **No --track, no lane (3.51).** A builder task added with no `--track` takes its track from the files it names when
   they all sit under one engine's folders (`engines.<x>.folder`, `cwd` or `gateWorktree`, or a path of the engine's own
-  repository) or under the web game's (`game|web|cartridges/<game>/`, or a `.ts`, `.tsx`, `.js` or `.mjs` file); when
+  repository) or under the web game's (`game|web/<game>/`, or a `.ts`, `.tsx`, `.js` or `.mjs` file); when
   they disagree it goes on the web track and `task add` says which files pointed where (`harness/track-guess.mjs`).
   A builder task on an engine track with no lane holds the whole game, so a builder may not start it until it has one:
   a builder's `task start` is refused and raises one ask to the Producer ("give <ID> a lane"), and the Line Producer

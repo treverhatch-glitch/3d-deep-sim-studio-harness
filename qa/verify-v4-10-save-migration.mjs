@@ -12,7 +12,6 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isMain } from '../harness/is-main.mjs';
-import { createInitialState, nextUnitCost, step } from '../cartridges/example-sim/index.mjs';
 import { onPath } from '../harness/helpers.mjs';
 import { writeMissingMetas } from '../harness/engines/unity/meta.mjs';
 import { validateLane } from '../harness/pipelines/unity-validation/core.mjs';
@@ -121,22 +120,14 @@ function rules(T, ok) {
     && refused(wrong, /State\.Credits \(not a int\)/) && refused(wrong, /State\.Entities \(not a list\)/), { cut, wrong });
 }
 
-/** The goldens are what the game's own rules make: the web twin of the C# sim, played for seven days, and the C# hash. */
+/** The goldens agree with each other, and v3 carries the C# hash of its own state (the C# tests load and play them on). */
 function real(ok) {
-  let s = createInitialState(1337);
-  for (let t = 1; t <= 70; t += 1) {
-    const cost = nextUnitCost(s);
-    const buy = cost / (s.tuning.unitIncome - s.tuning.unitUpkeep) < s.resources.energy / 2 && s.resources.credits >= cost + 200;
-    s = step(s, buy ? [{ type: 'spawn', kind: 'vehicle', id: `bought-${t}`, x: 0, z: t % 7 }] : []);
-  }
   const { State: g, StateHash } = golden(3);
-  const same = g.Credits === s.resources.credits && g.Energy === s.resources.energy && g.RngState === s.rngState && g.ActionLog.length === s.actionLog.length
-    && g.Entities.map((e) => `${e.Id} ${e.X} ${e.Z}`).join() === s.entities.map((e) => `${e.id} ${e.x} ${e.z}`).join();
   const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object'
     ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
   const state = JSON.stringify(sorted(g)); // SimText.Write: every field, by name
-  ok('V410-07: the goldens hold the state the sim reaches (seed 1337, day 7), and v3 the hash of Sim.ComputeStateHash over every field',
-    same && StateHash === crypto.createHash('sha256').update(state).digest('hex') && [1, 2].every((v) => JSON.stringify(sorted(golden(v).State)) === state), { same, state });
+  ok('V410-07: the three goldens hold one state, and v3 the hash of Sim.ComputeStateHash over every field',
+    StateHash === crypto.createHash('sha256').update(state).digest('hex') && [1, 2].every((v) => JSON.stringify(sorted(golden(v).State)) === state), { state });
 }
 
 function lanes(T, ok) {

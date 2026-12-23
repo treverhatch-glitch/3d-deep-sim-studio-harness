@@ -7,7 +7,7 @@
  *   node harness/done-check.mjs <TASK_ID>    show the type, what is checked and what is missing
  * The type comes from a title prefix (Bug:, Fix, Chore:, Study:, Balance:, Fun:, Playtest:, Review:, Docs:), else from
  * the role (studio/skills/README.md); an owner reclassification (harness/reclassify.mjs) wins. A bug's regression is a
- * cartridge replay or a seeded game unit test ("kind": "test", qa/regressions/README.md). A "bug" whose commits are only tests, docs or config is
+ * seeded test of the game (qa/regressions/README.md). A "bug" whose commits are only tests, docs or config is
  * judged a "change" (harness/type-evidence.mjs). --visual-check or --refs tasks also need visualCheckRows.
  */
 import fs from 'node:fs';
@@ -19,7 +19,7 @@ import { REPO_ROOT, readRecentEvents, emitEvent } from './event.mjs';
 import { isSha256 } from './hash.mjs';
 import { parseNextQueue } from './task.mjs';
 import { parseReview } from './bible.mjs';
-import { failsBefore, regressionKind } from '../qa/fails-before.mjs';
+import { failsBefore, isTestRegression } from '../qa/fails-before.mjs';
 import { ownerType, ownerTypeWords } from './reclassify.mjs';
 import { renderDecision, readVerdict } from './verdict-split.mjs';
 import { crossFamilyApprovals, needsCrossFamilyReview, taskFilesArgs, wholeApprovals } from './core-review.mjs';
@@ -27,16 +27,13 @@ import { sameFamilyRefusal, SAME_FAMILY_RE } from './review-family.mjs';
 import { proofStatus } from './proof.mjs';
 import { listLocks, coveringLock } from './lock.mjs';
 import { overLimits, isGameCode, LIMITS } from '../scripts/check-function-size.mjs';
-import { wavesOn, waveFor, nextWaveId, joinWave } from './waves.mjs';
-import { reachMode, unreached } from './reachability.mjs';
 import { judgeRed, readBaseline } from './baseline.mjs';
 import { inLaneCopy, mainRoot } from './worktree.mjs';
 import { isEolOnlyLine, splitPhantom, phantomNote } from './eol-only.mjs';
 import { sizeRuleFor, freeImportLines } from './size-rule.mjs';
 import { judgeFiles, manifestSettings, evidenceWords } from './type-evidence.mjs';
-import { activeGame } from './cartridge.mjs';
+import { activeGame } from './game.mjs';
 import { isTestPath } from './test-weakening.mjs';
-import { stage1Replaced } from './tester-config.mjs';
 import { regressionHowTo, regressionMissing } from './regression-howto.mjs';
 import { checkResearch, ensureResearchTemplate } from './research.mjs';
 import { runLimitedSync } from './run-limited.mjs';
@@ -157,8 +154,8 @@ const BY_ROLE = {
 
 export const TYPES = {
   change: { skill: 'studio/skills/builder.md', means: 'changes exist for the task, and a full `npm run verify` passed after the last of them' },
-  chore: { skill: 'studio/skills/builder.md', means: 'build, toolchain, CI or dependency work: changes exist for the task, and a full `npm run verify` passed after the last of them (no regression, no gameplay checks, no reach check)' },
-  bug: { skill: 'studio/skills/bug.md', means: 'a regression that fails on the code before the fix (a cartridge replay with seed, tick and pinned SHA-256, or a seeded game unit test, "kind": "test", that passes with the fix), a lesson naming the bug, the fix committed with the task\'s tag, and a green verify after the last change' },
+  chore: { skill: 'studio/skills/builder.md', means: 'build, toolchain, CI or dependency work: changes exist for the task, and a full `npm run verify` passed after the last of them (no regression)' },
+  bug: { skill: 'studio/skills/bug.md', means: 'a regression that fails on the code before the fix (a seeded test of the game, "kind": "test", that passes with the fix), a lesson naming the bug, the fix committed with the task\'s tag, and a green verify after the last change' },
   balance: { skill: 'studio/skills/balance.md', means: 'a sweep of the current tuning, newer than the last game change; a person picks the number' },
   fun: { skill: 'studio/skills/playtest.md', means: 'a fun report newer than the task start and the last game change' },
   playtest: { skill: 'studio/skills/playtest.md', means: 'a playtest report on the current build with seed, ticks, hash, and the failing tick if it failed' },
@@ -275,7 +272,7 @@ const newestSince = (files, since) => files.filter((f) => mtime(f) >= since);
 // ---- what changed, and when ----
 // The harness's own records (the harness-task queue a forced done adds to, pending reviews, holds) are no task's change.
 const BOOKKEEPING = /^(package-lock\.json$|\.studio\/|studio\/(task-types\.json$|HARNESS-TASKS\.md$|pending-review\.json$|task-holds\.json$|proposed\.json$|proof-debt\.json$|NEXT\.md|CURRENT_TASK\.md|handoffs\/|meetings\/|producer\/|game\/|memory\/retros\/|harness-notes\/|proof\/)|qa\/reports\/)/;
-const WORK_DIRS = ['cartridges', 'src', 'harness', 'qa', 'scripts', 'tools', 'docs', 'studio'];
+const WORK_DIRS = ['src', 'harness', 'qa', 'scripts', 'tools', 'docs', 'studio'];
 const git = (...args) => {
   const r = spawnSync('git', args, { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8' });
   return r.status === 0 ? r.stdout : null;
@@ -498,10 +495,10 @@ export function sizeList(taskId, grew, max = 10) {
   return `${grew.length} items: ${grew.slice(0, max).join('; ')}; and ${grew.length - max} more${written ? ` (the full list: ${rel})` : ''}`;
 }
 
-/** The last time game code changed (cartridges/, src/): reports older than this describe an old build. */
+/** The last time game code changed (game/, engine/): reports older than this describe an old build. */
 function lastGameChange() {
   const out = [];
-  for (const d of ['cartridges', 'src']) walkSince(d, 0, out);
+  for (const d of ['game', 'engine']) walkSince(d, 0, out);
   return out.reduce((m, f) => Math.max(m, mtime(f)), 0);
 }
 /** The record gatesAfter reads (the agent's own full run, else the studio's). */
@@ -626,40 +623,6 @@ export function gatesAfter(at, files = null, taskId = null, ch = null) {
 const readJson = (rel) => readJsonAt(abs(rel));
 const words = (rel) => (fs.readFileSync(abs(rel), 'utf8').match(/[A-Za-z0-9]{2,}/g) || []).length;
 
-// A gameplay task closes only on a real-input browser play whose fun probes all pass after the last change, plus a clip
-// of the build; a sim task on a game with a browser build closes only when every sim feature shows.
-/** After a task closes: gameplay work in wave mode joins the open wave. */
-export function joinWaveIfGameplay(task, by) {
-  if (!wavesOn() || !['change', 'bug'].includes(taskType(task)) || !GAMEPLAY.test(`${task.title} ${task.detail || ''}`)) return null;
-  try { return joinWave(task.id, { by })?.id || null; } catch { return null; }
-}
-export const GAMEPLAY = /\b(movement|move|moving|wasd|sprint\w*|jump\w*|aim\w*|shoot\w*|shot|crosshair|camera|controls?|combat|gun|weapon)\b/i;
-export function gameplayChecks(task, part, since, check) {
-  const all = filesUnder('qa/reports', (n) => /^browser_\d+\.json$/.test(n)).map((f) => readJson(f)).filter(Boolean);
-  const declared = all.sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))[0]?.declared || null;
-  const gameplay = GAMEPLAY.test(`${task.title} ${task.detail || ''}`) && part !== 'docs' && (part !== 'sim' || declared?.probes?.length);
-  const simShown = part === 'sim' && declared?.simFeatures?.length;
-  if (!gameplay && !simShown) return;
-  const lastChange = taskChanges(task.id, since).lastAt;
-  const after = all.filter((r) => (Date.parse(r.at) || 0) >= Math.max(since, lastChange));
-  // In wave mode the probes run on the batch (harness/waves.mjs), not per task: the task closes and joins the open wave.
-  if (gameplay && wavesOn()) {
-    const w = (() => { try { return waveFor(task.id)?.id || nextWaveId(); } catch { return null; } })();
-    check(`Fun check runs on the batch: this joins wave ${w || 'W-?'} when done (npm run wave -- status)`, true, null);
-  } else if (gameplay) {
-    const good = after.filter((r) => r.probes?.length && r.probes.every((p) => p.ok));
-    const bad = after.flatMap((r) => (r.probes || []).filter((p) => !p.ok)).map((p) => `${p.name}: ${p.why}`);
-    check('Real-input fun probes pass in the browser build after the last change', good.length, !declared?.probes?.length ? 'this is a gameplay task but the cartridge declares no probes: add browser.probes (move, sprint, jump, aim, camera) to its qa.mjs, then npm run play:browser' : bad.length ? `a probe fails: ${[...new Set(bad)].slice(0, 3).join('; ')}` : 'no browser play (npm run play:browser) with every probe passing after your last change');
-    const clips = newestSince(filesUnder('qa/reports/clips', (n) => /\.(webm|mp4)$/.test(n)), since);
-    check('A clip of the real build since the task started', clips.length, 'no clip in qa/reports/clips/ since this task started (npm run clip): every gameplay merge carries one');
-  }
-  if (simShown) {
-    const good = after.filter((r) => (r.simFeatures || []).length && r.simFeatures.every((f) => f.ok));
-    const off = after.flatMap((r) => (r.simFeatures || []).filter((f) => !f.ok)).map((f) => f.name);
-    check('The build shows every sim feature (input bound, on screen)', good.length, off.length ? `sim-only, not in the build: ${[...new Set(off)].join(', ')}` : 'no browser play after your last change that checked the sim features (npm run play:browser)');
-  }
-}
-
 /**
  * The engine pass's work in its own repo: { engine, label, repo, branch, target, ahead, rows } or null (not an engine
  * task, or its engine's work lives in the studio repo).
@@ -694,7 +657,7 @@ const ENGINE_WORK_TYPES = new Set(['change', 'chore', 'bug', 'system', 'docs']);
 
 /**
  * A change to the game's sim or rules comes with a test, or says why it has none. Sim files are those
- * harness/tiers.mjs calls "sim" (game/<g>/sim, web/<g>/sim, cartridges/, the manifest's simPaths; judgeFiles); a test
+ * harness/tiers.mjs calls "sim" (game/<g>/sim, web/<g>/sim, the manifest's simPaths; judgeFiles); a test
  * is a file isTestPath reads as one. Sim code and no test: a commit must carry a "No-Test-Reason: <20+ characters>"
  * trailer. Returns { sim: [files], tests: n, reason } ('reason': first trailer found, '').
  */
@@ -727,7 +690,7 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
     try { for (const r of visualCheckRows(task.id)) checks.push(r); } catch (e) { checks.push({ label: 'The visual check', ok: false, why: `could not be read: ${e.message}` }); }
     const missing = checks.filter((c) => !c.ok).map((c) => c.why);
     const typed = typeOf(task);
-    return { ok: !missing.length, type: typed.type, typeSource: typed.source, titleType: typed.titleType, part: null, since, checks, missing, notes: [], engineWork: { engine: ew.engine, repo: ew.repo, branch: ew.branch, target: ew.target, ahead: ew.ahead }, skill: 'studio/roles/engine-porter.md', means: `an engine pass in the ${ew.label} repo: commits on its branch that ${ew.target || 'the target'} lacks, all committed${checks.some((c) => /visual|screenshots|reference photo|looked|Reviewed/i.test(c.label)) ? ', the visual check' : ''}; the ${ew.label} land run (task done --train, then the ${ew.label} train; or the gate at done) is its verify` };
+    return { ok: !missing.length, type: typed.type, typeSource: typed.source, titleType: typed.titleType, part: null, since, checks, missing, engineWork: { engine: ew.engine, repo: ew.repo, branch: ew.branch, target: ew.target, ahead: ew.ahead }, skill: 'studio/roles/engine-porter.md', means: `an engine pass in the ${ew.label} repo: commits on its branch that ${ew.target || 'the target'} lacks, all committed${checks.some((c) => /visual|screenshots|reference photo|looked|Reviewed/i.test(c.label)) ? ', the visual check' : ''}; the ${ew.label} land run (task done --train, then the ${ew.label} train; or the gate at done) is its verify` };
   }
   const typed = typeOf(task);
   // A bug whose diff is only tests, docs or config is a change (an owner record outranks this).
@@ -738,13 +701,8 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
   const seen = part === 'renderer' || part === 'both';
   const checks = [];
   const check = (label, ok, why) => checks.push({ label, ok: Boolean(ok), why: ok ? null : why });
-  // Warnings that don't block, shown as "WARN ..." (a playtest stage 1 that played the template cartridge while the
-  // studio's game has its own checks; STUDIO_PLAYTEST_GAME_CHECK=warn, the default).
+  // Warnings that don't block, shown as "WARN ...".
   const warnings = [];
-  const stage1Warnings = (reps) => {
-    const newest = (reps || []).filter(({ j }) => j?.stage1).sort((a, b) => mtime(b.f) - mtime(a.f))[0];
-    for (const w of newest?.j?.stage1?.warnings || []) if (w?.id) warnings.push(`${w.id}: ${w.summary || ''}`.slice(0, 500));
-  };
 
   const workAndVerify = (docsOnly = false) => {
     const ch = taskChanges(task.id, since);
@@ -770,10 +728,9 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
     check('Approved by a reviewer from another model family', cross.length, partial ? partial : approving.length ? `the approving review is from the same model family as the builder (or has no model-family line)${famNote}` : `no review in studio/reviews/ names ${task.id} and approves it (with "model-family:" and "implementer-family:" lines)`);
   };
 
-  // A chore closes like a change, without the gameplay, reach and screenshot checks below. A chore closed --no-op (with
+  // A chore closes like a change, without the screenshot checks below. A chore closed --no-op (with
   // its reason) has no change to verify and skips those two items.
   if (type === 'change' || (type === 'chore' && !noop)) workAndVerify();
-  if (type === 'change' || type === 'bug') gameplayChecks(task, part, since, check);
   // 2.85 (g): sim or rules code changed, no test changed: say why in a No-Test-Reason trailer (recorded on task.done).
   // By default a note (a WARN line, meta.noTest on task.done, a line in the score): STUDIO_RULES_TEST=require refuses.
   let noTestReason = null;
@@ -789,34 +746,17 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
       }
     } catch { /* the rows above stand; a git read that failed asks nothing more */ }
   }
-  // Built but not wired: game code this task changed that nothing reaches from the game's entry points
-  // (harness/reachability.mjs). A note by default; STUDIO_REACHABILITY=fail makes it a failing check.
-  const notes = [];
-  if (['change', 'bug', 'system'].includes(type) && reachMode() !== 'off') {
-    try {
-      const u = unreached(taskChanges(task.id, since).files);
-      if (u.length) {
-        const why = `${u.slice(0, 4).join(', ')}${u.length > 4 ? ` and ${u.length - 4} more` : ''} ${u.length === 1 ? 'is' : 'are'} not reached from the game (nothing imports ${u.length === 1 ? 'it' : 'them'} from an entry point; tests and demos don't count): wire ${u.length === 1 ? 'it' : 'them'} in, or say in the hand-back why ${u.length === 1 ? 'it waits' : 'they wait'}`;
-        if (reachMode() === 'fail') check('New game code is wired into the game', false, why);
-        else notes.push(why);
-      }
-    } catch {
-      // the reachability walk is a help, never a crash
-    }
-  }
   if (type === 'docs') workAndVerify(true);
   if (type === 'bug') {
-    // A cartridge replay (seed, tick, pinned hash) or a seeded game unit test ("kind": "test": file, name, seed;
-    // qa/regressions/README.md).
-    const replayReg = (j) => regressionKind(j) === 'replay' && Number.isInteger(j.seed) && Number.isInteger(j.tick) && isSha256(j.sha256);
-    const testReg = (j) => regressionKind(j) === 'test' && Number.isInteger(j.seed) && typeof j.test?.file === 'string' && j.test.file && typeof j.test?.name === 'string' && j.test.name;
+    // A seeded game unit test ("kind": "test": file, name, seed; qa/regressions/README.md).
+    const counts = (j) => isTestRegression(j) && Number.isInteger(j.seed) && typeof j.test?.file === 'string' && j.test.file && typeof j.test?.name === 'string' && j.test.name;
     const cands = newestSince(filesUnder('qa/regressions', (n) => n.endsWith('.json')), since).map((f) => ({ f, j: readJson(f) }));
-    const regs = cands.filter(({ j }) => j && (replayReg(j) || testReg(j)));
+    const regs = cands.filter(({ j }) => counts(j));
     // The refusal says what to add: the file path, the fields still missing, the pin and fails-before commands
     // (harness/regression-howto.mjs).
     const fix0 = regs.length ? null : firstTaggedCommit(task.id);
-    const lacking = cands.filter(({ j }) => !(j && (replayReg(j) || testReg(j)))).slice(0, 3).map(({ f, j }) => `${String(f).replace(/\\/g, '/')} (missing ${regressionMissing(j).join(', ')})`);
-    if (part !== 'renderer') check('Regression saved (a cartridge replay with seed, tick and a pinned hash, or a seeded game test)', regs.length, `no regression in qa/regressions/ since this task started${lacking.length ? `; written since the claim but not counted: ${lacking.join('; ')}` : ''}. ${regressionHowTo(task.id, { fix: fix0 || null }).join(' ')} (studio/skills/bug.md)`);
+    const lacking = cands.filter(({ j }) => !counts(j)).slice(0, 3).map(({ f, j }) => `${String(f).replace(/\\/g, '/')} (missing ${regressionMissing(j).join(', ')})`);
+    if (part !== 'renderer') check('Regression saved (a seeded test of the game)', regs.length, `no regression in qa/regressions/ since this task started${lacking.length ? `; written since the claim but not counted: ${lacking.join('; ')}` : ''}. ${regressionHowTo(task.id, { fix: fix0 || null }).join(' ')} (studio/skills/bug.md)`);
     const lessons = fs.existsSync(abs('studio/memory/failures.md')) ? fs.readFileSync(abs('studio/memory/failures.md'), 'utf8').match(/^### .+$/gm) || [] : [];
     const ids = [task.id, ...(task.title.match(/\b(BUG|REG)-[\w-]+/g) || []), ...regs.map(({ j }) => j.id).filter(Boolean)];
     const day = isoDay(since);
@@ -833,22 +773,6 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
         check('Regression fails on the code before the fix', good, results.map((r) => r.why).join('; '));
       }
     }
-    if (seen) {
-      // A renderer bug can't be pinned by a sim hash: it closes with a check on the running page.
-      const bregs = newestSince(filesUnder('qa/regressions/browser', (n) => n.endsWith('.mjs')), since);
-      check('Browser regression in qa/regressions/browser/ since the task started', bregs.length, `no browser regression since this task started: add qa/regressions/browser/${task.id}.mjs exporting check({ page, sim, view }) that returns { ok, why } and fails on the bug (studio/skills/bug.md)`);
-      const lastChange = taskChanges(task.id, since).lastAt;
-      const plays = newestSince(filesUnder('qa/reports', (n) => /^browser_\d+\.json$/.test(n)), since).map((f) => readJson(f)).filter(Boolean);
-      const good = plays.filter((r) => r.passed && (Date.parse(r.at) || 0) >= lastChange && bregs.every((f) => (r.regressions || []).some((x) => x.file === f && x.ok)));
-      check('Browser play passed with the regression, after the last change', good.length, 'no passing browser play (npm run play:browser) that ran the new regression after your last change');
-      // STUDIO_TWO_GREENS=on (opt-in): a new browser regression joins the protected set only after two separate passing
-      // plays since the last change and no failing one (a flaky input test must not turn main red).
-      if (/^(on|1|true|yes)$/i.test(process.env.STUDIO_TWO_GREENS || '') && good.length) {
-        const after = plays.filter((r) => (Date.parse(r.at) || 0) >= lastChange);
-        const red = after.filter((r) => bregs.some((f) => (r.regressions || []).some((x) => x.file === f && !x.ok)));
-        check('The new regression passed twice in a row, never failing (it is not flaky)', good.length >= 2 && !red.length, red.length ? `the new regression failed in ${red.length} of ${after.length} browser plays since your last change (${red.map((r) => (r.regressions || []).find((x) => bregs.includes(x.file) && !x.ok)?.why).filter(Boolean)[0] || 'see the report'}): a flaky test must not be protected; make it deterministic` : `it has passed once since your last change; run npm run play:browser again (a new regression must pass twice before it is protected)`);
-      }
-    }
     check('Lesson written in studio/memory/failures.md', named || dated, `no lesson in studio/memory/failures.md naming ${ids.join(' or ')} or dated since the task started (\`node scripts/distill-bug.mjs\`)`);
     workAndVerify();
   }
@@ -856,24 +780,18 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
   const fresh = lastGameChange();
   if (type === 'balance') {
     const rel = 'studio/balance/latest.md';
-    check('Sweep written since the task started', mtime(rel) >= since, 'no sweep since this task started (`npm run balance`)');
+    check('Sweep written since the task started', mtime(rel) >= since, 'no sweep since this task started (`npm run balance -- --from <report> --write`)');
     check('Sweep covers the current tuning value', fs.existsSync(abs(rel)) && /\(current\)/.test(fs.readFileSync(abs(rel), 'utf8')), 'the sweep has no "(current)" row; it was not run against the game\'s current tuning');
-    check('Sweep is newer than the last game change', mtime(rel) >= fresh, 'the game changed after the sweep; run `npm run balance` again');
+    check('Sweep is newer than the last game change', mtime(rel) >= fresh, 'the game changed after the sweep; run it again');
   }
   if (type === 'fun') {
-    check('Fun report since the task started', mtime('studio/fun/latest.md') >= since, 'no fun report since this task started (`npm run fun`)');
-    check('Fun report is newer than the last game change', mtime('studio/fun/latest.md') >= fresh, 'the game changed after the fun report; run `npm run fun` again');
+    check('Fun report since the task started', mtime('studio/fun/latest.md') >= since, 'no fun report since this task started: write what you saw and felt in studio/fun/latest.md');
+    check('Fun report is newer than the last game change', mtime('studio/fun/latest.md') >= fresh, 'the game changed after the fun report; play it again');
   }
-  // A studio whose game has its own build or checks doesn't play the template cartridge per task.
-  // A template studio keeps the stage-1 rows.
-  const s1 = stage1Replaced();
-  if (type === 'playtest' && s1.replaced) check(`Stage-1 playtest: ${s1.words}`, true, '');
-  else if (type === 'playtest') {
-    const reps = newestSince(filesUnder('qa/reports', (n) => /^qa_.*\.json$/.test(n)), since).map((f) => ({ f, j: readJson(f) })).filter(({ j }) => j?.stage1);
-    check('Playtest report since the task started', reps.length, 'no playtest report in qa/reports/ since this task started (`npm run playtest:stage1`)');
-    const good = reps.filter(({ f, j }) => mtime(f) >= fresh && j.stage1.seed != null && j.stage1.ticksRun != null && isSha256(j.stage1.finalSha256) && (j.passed || j.stage1.failingTick != null));
-    check('Report covers the current build with seed, ticks and hash (and the failing tick if it failed)', good.length, 'no report on the current build with a seed, ticks, a hash and (if it failed) the failing tick; run the playtest again');
-    stage1Warnings(good.length ? good : reps);
+  if (type === 'playtest') {
+    const played = newestSince(filesUnder('.studio/playthroughs', () => true, true), since);
+    check('A playthrough since the task started', played.length, 'nobody played the game since this task started (`npm run playthrough`)');
+    check('It covers the current build', played.some((f) => mtime(f) >= fresh), 'the game changed after the playthrough; play it again');
   }
   // Research is paperwork: a write-up with a Sources section and at least one link (harness/research.mjs).
   if (type === 'research') {
@@ -900,14 +818,6 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
     const specs = newestSince(filesUnder('studio/bible/systems', (n) => n.endsWith('.md') && n !== 'README.md'), since).filter((f) => idRe.test(path.basename(f)) || idRe.test(fs.readFileSync(abs(f), 'utf8')));
     check('Spec for this task written in studio/bible/systems/ since it started', specs.length, `no spec in studio/bible/systems/ naming ${task.id} since this task started (what it does, its phase and layer, its rules and invariants; put ${task.id} in its name or text)`);
     check('Spec ends with a hand-off for the next agent', specs.some((f) => /^##\s*For the next agent/im.test(fs.readFileSync(abs(f), 'utf8')) && words(f) >= 80), 'the spec has no "## For the next agent" section, or is under 80 words');
-    const ch = taskChanges(task.id, since);
-    check('A scenario for it in the game\'s qa.mjs', ch.files.some((f) => /^cartridges\/[^/]+\/qa\.mjs$/.test(f) || /^(web|game)\/[^/]+\/sim\/qa\.mjs$/.test(f)), 'qa.mjs wasn\'t changed: add a scenario that exercises the system (cartridges/<game>/qa.mjs, or web/<game>/sim/qa.mjs)');
-    check('Goldens updated with it', ch.files.some((f) => f.startsWith('qa/golden/')), 'no golden changed: the system changes the game, so regenerate (npm run golden -- --update) and commit the goldens with it');
-    const fresh2 = lastGameChange();
-    const reps = s1.replaced ? [] : newestSince(filesUnder('qa/reports', (n) => /^qa_.*\.json$/.test(n)), since).filter((f) => mtime(f) >= fresh2);
-    if (s1.replaced) check(`Stage-1 playtest of the current build: ${s1.words}`, true, '');
-    else check('Playtest of the current build', reps.length, 'no playtest report newer than the last game change (npm run playtest:stage1)');
-    if (!s1.replaced) stage1Warnings(reps.map((f) => ({ f, j: readJson(f) })).filter(({ j }) => j?.stage1));
     workAndVerify();
     crossFamilyReview();
   }
@@ -951,7 +861,7 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
   }
   if (seen && ['change', 'bug', 'system'].includes(type)) {
     const pr = proofStatus(task.id, since);
-    check('Screenshots, each with a line saying what it shows', pr.shots && pr.fresh, `no screenshots for ${task.id} since it started: npm run play:browser, then npm run proof -- add ${task.id} <png> "<what it shows>"`);
+    check('Screenshots, each with a line saying what it shows', pr.shots && pr.fresh, `no screenshots for ${task.id} since it started: play the build (docs/PLAYTHROUGH.md), then npm run proof -- add ${task.id} <png> "<what it shows>"`);
     check('Checked by someone other than the builder', pr.checked, pr.wrong ? `the last check said they don't match: ${pr.wrong}` : `nobody else has checked them yet: npm run proof -- check ${task.id} --by <name> --verdict matches|wrong`);
   }
   // A task added with --visual-check or --refs needs the visual check (harness/visual-check.mjs).
@@ -966,7 +876,7 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
     if (ar.rows.length) anchors = ar.summary;
   } catch { /* no anchors readable: no rows */ }
   const missing = checks.filter((c) => !c.ok).map((c) => c.why);
-  return { ok: missing.length === 0, type, typeSource: typed.source, typeIgnored: typed.ignored, titleType: typed.titleType, ...(typed.evidence ? { typeEvidence: typed.evidence } : {}), part, since, checks, missing, notes, ...(warnings.length ? { warnings } : {}), ...(anchors ? { anchors } : {}), ...(noTestReason ? { noTestReason } : {}), ...(noTest ? { noTest: true } : {}), ...TYPES[type] };
+  return { ok: missing.length === 0, type, typeSource: typed.source, typeIgnored: typed.ignored, titleType: typed.titleType, ...(typed.evidence ? { typeEvidence: typed.evidence } : {}), part, since, checks, missing, ...(warnings.length ? { warnings } : {}), ...(anchors ? { anchors } : {}), ...(noTestReason ? { noTestReason } : {}), ...(noTest ? { noTest: true } : {}), ...TYPES[type] };
 }
 
 /** 3.40 (q): STUDIO_DONE_GATE (off turns it off): a task's done-condition (task add --done-when) must pass on the landed tree. */
@@ -1021,7 +931,7 @@ if (isMain(import.meta.url)) {
   const res = checkDone(task);
   console.log(`${task.id} is a "${res.type}" task (${res.typeSource}). Done means: ${res.means}.${res.skill ? ` Skill: ${res.skill}` : ''}`);
   if (res.typeIgnored) console.log(`  note: ${res.typeIgnored}`);
-  if (res.typeEvidence) console.log(`  type: ${res.type} (${res.typeSource}; the title says ${res.titleType}, so no regression replay is needed)`);
+  if (res.typeEvidence) console.log(`  type: ${res.type} (${res.typeSource}; the title says ${res.titleType}, so no regression is needed)`);
   // Whether it needs a visual result, and why (the owner's decision, the evidence or the title).
   try {
     const d = renderDecision(task);
@@ -1036,7 +946,6 @@ if (isMain(import.meta.url)) {
   for (const c of res.checks) console.log(`  [${c.ok ? 'x' : ' '}] ${c.label}${c.ok ? '' : `: ${c.why}`}`);
   for (const w of res.warnings || []) console.log(`  WARN ${w}`);
   if (res.anchors) console.log(`  anchors: ${Object.entries(res.anchors).map(([k, v]) => `${k} ${v}`).join(', ')} (unknown is never green)`);
-  for (const n of res.notes || []) console.log(`  note: ${n} (STUDIO_REACHABILITY=fail makes this a failing check)`);
   console.log(res.ok ? 'Ready to finish.' : 'Not done yet.');
   process.exit(res.ok ? 0 : 1);
 }

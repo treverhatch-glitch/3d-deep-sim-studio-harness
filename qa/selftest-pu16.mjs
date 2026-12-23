@@ -69,10 +69,10 @@ fs.writeFileSync('.studio/locks/task_T-8.0123456789.lock', '');
 const young = sweepBrokenLocks({ graceMs: 60000 });
 const moved = sweepBrokenLocks({ graceMs: 0 });
 // A path claim while the land lock's file is there (it has no key): 2.56 threw a TypeError here.
-const pathClaim = claim('path:cartridges/example-sim/src', 'claude-s2');
+const pathClaim = claim('path:game/demo/src', 'claude-s2');
 console.log(JSON.stringify({ young, moved, left: fs.readdirSync('.studio/locks').filter((f) => f.endsWith('.lock')).sort(), broken: fs.readdirSync('.studio/locks/broken').length, listed: listLocks().map((l) => l.key).sort(), pathClaim: pathClaim.ok }));`);
   report('2.57.0 (PU-16): the watcher\'s sweep sets aside unreadable lock files past the grace (none younger), leaves claims and the land lock alone; listLocks ignores the land lock\'s file, so a path claim beside it works',
-    sweep.young?.length === 0 && sweep.moved?.length === 2 && sweep.broken === 2 && sweep.left?.includes('land.lock') && sweep.left?.some((f) => f.includes('T-102')) && !sweep.left?.some((f) => /T-[89]\./.test(f)) && JSON.stringify(sweep.listed) === JSON.stringify(['path:cartridges/example-sim/src', 'task:T-102']) && sweep.pathClaim === true,
+    sweep.young?.length === 0 && sweep.moved?.length === 2 && sweep.broken === 2 && sweep.left?.includes('land.lock') && sweep.left?.some((f) => f.includes('T-102')) && !sweep.left?.some((f) => /T-[89]\./.test(f)) && JSON.stringify(sweep.listed) === JSON.stringify(['path:game/demo/src', 'task:T-102']) && sweep.pathClaim === true,
     JSON.stringify(sweep).slice(0, 1500));
   const watchSrc = fs.readFileSync(path.join(dir, 'harness', 'watch.mjs'), 'utf8');
   report('2.57.0 (PU-16): every watch pass runs the broken-lock sweep', /sweepBrokenLocks\(\{ dryRun \}\)/.test(watchSrc), '');

@@ -84,7 +84,7 @@ When a task requires interactive scene inspection, multi-part rigging, UV unwrap
 
 ## 3. Rules & Boundaries
 - Keep asset scripts in `tools/blender/` or `assets/blender/`.
-- All Blender and `.glb` logic stays strictly on the **presentation** side of [`studio/rules/graphics-sim-boundary.md`](../studio/rules/graphics-sim-boundary.md).
+- All Blender and `.glb` logic stays strictly on the **presentation** side of [`studio/rules/sim-isolation.md`](../studio/rules/sim-isolation.md).
 
 ---
 
@@ -154,12 +154,11 @@ as a base-colour or emissive texture and as a data texture fails.
 **Sanitizer and duplicates** (run just before the checks above, no AI). `assets.sanitizer.rules` is a list of
 `{ "match": "<regex>", "cmd": ["program", "arg"], "timeoutMin": 10, "onlyAbove": <bytes> }`: the studio's own command runs
 on each changed asset that matches (the file path is the last argument, or replaces a `{file}` argument), the changed
-file is re-staged and `{ file, bytes_before, bytes_after, saved_mb }` goes to the stats logbook (`asset_sanitize`). A
+file is re-staged and `{ file, bytes_before, bytes_after, saved_mb }` is recorded. A
 command that fails, times out, deletes or empties the file leaves the file as it was and the gate judges it. No rules
 means nothing runs; `"sanitizer": false` turns it off. `assets.dedup.allowlist` is a list of path regexes: a new asset
 whose SHA-256 matches a file that exists at another path fails the `duplicate` check, naming that path (index:
-`.studio/asset-hashes.json`); `"dedup": false` turns it off. A reference set for a Unity studio is in
-`studio/handoff/asset-sanitizer/`.
+`.studio/asset-hashes.json`); `"dedup": false` turns it off.
 
 Every failure prints a `Fix:` line (`harness/gate-fix.mjs` ASSET_FIXES) and goes into the task's next hand-back facts.
 AI-made files are listed for the Steam AI disclosure (pre-generated content). `task done --check` runs every check

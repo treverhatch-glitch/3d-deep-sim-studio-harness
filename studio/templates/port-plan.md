@@ -20,5 +20,5 @@ only those lines.
 |---|---|---|---|
 | | | | |
 
-## 3. Parity
-- `npm run parity` on seeds 1 to 5 after each unit lands; tick the system in `studio/engine/PARITY.md` when all have.
+## 3. Proof
+- `npm run engine:sim` after each unit lands; tick the system when all have.

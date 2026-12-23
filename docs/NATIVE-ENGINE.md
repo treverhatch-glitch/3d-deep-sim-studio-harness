@@ -30,8 +30,8 @@ npm run engine -- native            # the verdict, why, and what is off
 A studio is native `<engine>` when one of these holds:
 
 - `studio/game.json` says so: `"native": "unity"` (an engine named under `"engines"`). The file is the owner's.
-- `studio/game.json` names a game and exactly one engine, and the studio has no web game: no `"cartridge"`, no
-  `game/<name>`, `web/<name>` or `cartridges/<name>` folder, and no engine twins of web paths.
+- `studio/game.json` names a game and exactly one engine, and the studio has no web game: no
+  `game/<name>` or `web/<name>` folder, and no engine twins of web paths.
 
 A studio with no game of its own yet (the template) is never native by inference. `"native": false` turns it off, and
 so does `STUDIO_NATIVE=off`. `STUDIO_NATIVE=<engine>` (a configured engine) turns it on for one run.

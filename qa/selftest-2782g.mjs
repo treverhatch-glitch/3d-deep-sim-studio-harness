@@ -55,7 +55,7 @@ export async function selftest2782G({ dir, run, report, tmpRoot, root }) {
     const mark = path.join(tmpRoot, `train-runs-2782g-${process.pid}.txt`);
     const moveSpec = path.join(tmpRoot, `train-move-2782g-${process.pid}.json`);
     const evFile = path.join(dir, '.studio', 'events-2782g.jsonl');
-    const env = { ...base, STUDIO_GAME: 'demo', STUDIO_REACHABILITY: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_HOOKS_CHECK: 'on', STUDIO_LANE_LIVE_MIN: '0', STUDIO_MAIN_ROOT: '', AGENT_EVENTS_FILE: evFile, TRAIN_MARK: mark, TRAIN_MOVE: moveSpec };
+    const env = { ...base, STUDIO_GAME: 'demo', STUDIO_DONE_NOOP: 'allow', STUDIO_HOOKS_CHECK: 'on', STUDIO_LANE_LIVE_MIN: '0', STUDIO_MAIN_ROOT: '', AGENT_EVENTS_FILE: evFile, TRAIN_MARK: mark, TRAIN_MOVE: moveSpec };
     const runs = runsCountOf(mark);
     const evs = () => events(evFile);
     const mainHas = (rel) => g(dir, ['cat-file', '-e', `main:${rel}`]).status === 0;

@@ -26,7 +26,6 @@ To add an entry, add the entry in the same change as the behaviour and its test;
 | AS-20 | the features doctor audits the 14 features and this registry | digest.daily | harness/features-doctor.mjs#doctorScan | autonomous | selftest:c6-doctor |
 | AS-21 | tests wait in game time on a fixed, seeded tick | train.land.start | harness/game-clock.mjs#clockHints | autonomous | selftest:c5-clock |
 | AS-22 | the graphics split takes every graphics category the project uses | engine.gate.start | harness/engines/unity/unity.mjs#graphicsSplit | autonomous | selftest:c4-graphics |
-| AS-23 | a hashed result store lets unchanged tests be skipped on a sampled proof | train.landing | harness/play-cartridge.mjs#recordHook | P0_gap | selftest:c6-cartridge |
 | AS-24 | classes over five minutes are queued for a split | rules.times.recorded | harness/shard-times.mjs#overLimit | P0_gap | selftest:c4-shards |
 | AS-25 | the post-land build and the after-land tour never overlap | train.post_land.start | harness/heavy-budget.mjs#GPU_CLAIM | P0_gap | selftest:c4-residue |
 | AS-26 | graphics are compressed right after import | asset.imported | templates/land-contract/README.md#asset-import | P0_gap | - |
@@ -77,7 +76,6 @@ To add an entry, add the entry in the same change as the behaviour and its test;
 
 ## Gaps
 
-- AS-23 a hashed result store lets unchanged tests be skipped on a sampled proof: the store, certificate, sample and soundness rule are built and tested; no runner gives per-test keys (code closure and traced assets) yet, so nothing is recorded or skipped: the engine-side key export is game-repository work (studio/handoff)
 - AS-24 classes over five minutes are queued for a split: the list and the queue entries are produced on demand (node harness/rules-times.mjs over --json); filing them from the daily digest is not wired
 - AS-25 the post-land build and the after-land tour never overlap: the exclusive group machine:gpu exists and a tour takes it (npm run heavy -- --kind after-land-tour); the post-land build still runs under the engine's own exclusive claim, because a job kind belongs to one group
 - AS-26 graphics are compressed right after import: import presets live in the game repository: delivered as a handoff, not harness code

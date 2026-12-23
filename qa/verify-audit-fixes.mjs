@@ -1,15 +1,13 @@
 #!/usr/bin/env node
 /**
- * qa/verify-audit-fixes.mjs — small faults an audit found, each planted: an agent bridge with a plain name, a bad address at
- * the play server, a git that could wait for ever, a tier nobody could work out, and checks that judged another game or tree
- * (the fun check on a Unity studio, the rules gates in a lane copy). The studio is copied to a temp folder; git and .NET
+ * qa/verify-audit-fixes.mjs — small faults an audit found, each planted: an agent bridge with a plain name, a git that
+ * could wait for ever, a tier nobody could work out, and rules gates that judged another tree in a lane copy. The studio is copied to a temp folder; git and .NET
  * (when it is installed) are real.
  */
 import fs from 'node:fs';
-import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cleanEnv, git, gitTimeoutMs, GIT_NETWORK_TIMEOUT_MS, GIT_TIMEOUT_MS, onPath, walkFiles } from '../harness/helpers.mjs';
 import { tierOrRefusal } from '../harness/tiers.mjs';
@@ -71,36 +69,6 @@ function studio() {
   must(S, 'init', '-q', '-b', 'main'); must(S, 'add', '-A'); must(S, 'commit', '-q', '-m', 'the studio');
 }
 
-/** A request the server cannot read gets 400, and the server is still there for the next one. */
-async function playServer() {
-  const build = path.join(S, '.studio', 'builds', 'b1');
-  fs.mkdirSync(build, { recursive: true });
-  fs.writeFileSync(path.join(build, 'build.json'), JSON.stringify({ id: 'b1', at: new Date().toISOString(), page: 'index.html' }));
-  const port = 20000 + (process.pid % 20000);
-  const child = spawn(process.execPath, ['harness/builds.mjs', '--port', String(port)], { cwd: S, env, windowsHide: true });
-  let said = '';
-  child.stdout.on('data', (d) => { said += d; });
-  child.stderr.on('data', (d) => { said += d; });
-  const get = (url) => new Promise((resolve) => {
-    http.get({ host: '127.0.0.1', port, path: url }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', () => resolve(0));
-  });
-  try {
-    for (let i = 0; i < 100 && !/Playing build/.test(said); i += 1) await new Promise((r) => setTimeout(r, 100));
-    const got = [await get('/%E0%A4%A'), await get('//['), await get('/nothing.js')];
-    ok('a malformed address is answered 400 and the play server lives on', got.join() === '400,400,404', [got, said]);
-  } finally { child.kill(); }
-}
-
-function fun() {
-  if (!DOTNET) { console.log('NOTE no .NET SDK here: the fun check could only be seen not to run'); }
-  const none = node(S, ['scripts/fun-check.mjs'], { STUDIO_DOTNET: path.join(T, 'no-dotnet') });
-  ok('without .NET the fun check of a Unity studio says NOT RUN, and judges nothing else', none.code === 2
-    && /NOT RUN/.test(none.text) && !/PASS|example/.test(none.text), none);
-  if (!DOTNET) return;
-  const r = node(S, ['scripts/fun-check.mjs']);
-  ok('with it, the C# sim is what is judged', /moth-run \(C# sim\)/.test(r.text) && !/example/.test(r.text) && [0, 1].includes(r.code), r);
-}
-
 /** The lane copy of the studio has no engine/moth-run: it may judge the engine lane's tree, never the main checkout's. */
 function laneCopy() {
   if (!DOTNET) { console.log('NOTE no .NET SDK here: the lane copy\'s rules gates ran nowhere'); return; }
@@ -148,7 +116,7 @@ function linked() {
   ok('every module asks isMain (harness/is-main.mjs) whether it was started', files.length > 300 && !old.length, old);
 }
 
-try { await small(); studio(); await playServer(); fun(); laneCopy(); linked(); } catch (e) { ok(`the suite ran to its end (${e.stack})`, false); }
+try { await small(); studio(); laneCopy(); linked(); } catch (e) { ok(`the suite ran to its end (${e.stack})`, false); }
 fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 console.log(`AUDIT-FIXES verify summary: ${passed}/${total} ${passed === total ? 'PASS' : 'FAIL'}`);
 process.exit(passed === total ? 0 : 1);

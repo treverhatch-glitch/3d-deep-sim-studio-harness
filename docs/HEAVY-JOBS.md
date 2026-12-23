@@ -110,8 +110,8 @@ what it waits for. `npm run heavy` (status) adds one line with the counts.
 
 ## The harness's own kinds
 
-`verify`, `unity`, `browser-playtest`, `gpu-playtest`, `blender-preview`, `asset-roundtrip`, `heavy`, `unity-bake`,
-`unity-visual`, `build-clip`, `art-bake`. Their claims are in `studio/machine-budget.json` ("jobs"). A `machine.kinds`
+`verify`, `unity`, `gpu-playtest`, `blender-preview`, `asset-roundtrip`, `heavy`, `unity-bake`,
+`unity-visual`, `art-bake`. Their claims are in `studio/machine-budget.json` ("jobs"). A `machine.kinds`
 entry with one of these names is ignored: they work as before.
 
 ## What it does not do

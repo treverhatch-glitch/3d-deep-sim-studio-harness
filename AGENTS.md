@@ -25,7 +25,7 @@ you are asked to do. Then read whatever the task needs, as deeply as it needs:
 1. Brief `.studio/briefs/<ID>.md` (none: `studio/CURRENT_TASK.md`; Producers: `npm run handoff`)
 2. `studio/NEXT.md` (or `node harness/task.mjs next`)
 3. `studio/memory/failures.md` (distilled notes only)
-4. `studio/llms.txt` (the command sheet: open it when you need a command; it isn't loaded for you)
+4. `npm run help -- --all` (every command: run it when you need one; it isn't loaded for you)
 5. `studio/bible/BIBLE.md` and `NOT-DOING.md` (the game, its open phase, and what is never built)
 6. `studio/VISION_LOCK.md`, `studio/PLAN.md` and `studio/decisions/` (`studio/MASTER.md` maps every key document)
 
@@ -46,17 +46,16 @@ See.
 
 ---
 
-## 3. Cartridges, Seed System & Replay QA
+## 3. The game's rules, seeds and recorded games
 
-1. The game sim lives in `cartridges/<name>/` and follows the contract in `cartridges/README.md`.
-   Start one with `npm run new-game <name>`. Pick it with `--cartridge <name>` or `"cartridge"` in `studio/gates.json`.
-2. Every cartridge has a deterministic seed + fixed tick, a `TUNING` table, and a `start-to-win` scenario in `qa.mjs`.
-3. Failures are recorded as `{ cartridge, seed, tick, description, actions }` where `tick` is the tick the cartridge broke on.
-4. Replay with:
-   - `node harness/replay.mjs --seed <seed> --tick <tick> [--cartridge <name>]`
-   - or `node harness/replay.mjs --trace <file>` (a fuzz finding or a regression; stops on the failing tick)
-5. A sim change that changes behaviour changes hashes: `npm run golden -- --update` and commit the hashes with the change.
-6. After a human or strong model fixes a bug, add a replay to `qa/regressions/` and distill the lesson into `studio/memory/failures.md`.
+1. A game is a Unity project in `engine/<name>/`, a repository of its own. `npm run new-game <name>` makes one. Its rules are plain
+   C# in `Assets/Sim`: the editor, .NET and the build run that one copy.
+2. The rules have a seed, a fixed tick, a tuning table (`Tuning`) and a policy that plays from start to win.
+3. `node harness/sim-gates.mjs golden engine/<name>` plays the recorded games: outcome, tick and state hash must match.
+   `playtest` and `soak` play fixed seeds. No editor, no licence.
+4. A change that was meant to change the rules changes hashes: add `--update`, commit the record with the change, and say why in a
+   `Golden-Reason:` line of the commit.
+5. A fixed bug leaves a seeded test of the game, named in `qa/regressions/<bug-id>.json`, and a lesson in `studio/memory/failures.md`.
 
 ---
 
@@ -120,8 +119,7 @@ Tricks attached to your brief as pre-approved (`studio/CHEATSHEET.md`, by the Di
 ## 6. Usage numbers and assets
 
 - Token numbers are what each tool reported when its session ended (`npm run tokens`).
-- 3D assets come from headless Blender or blender-orchestrator (`docs/BLENDER-ORCHESTRATOR.md`), so they can be
-  rebuilt from a script.
+- 3D assets come from headless Blender (`docs/BLENDER.md`) or a generator (`docs/REFINERY.md`), so they can be made again.
 
 ---
 
@@ -129,11 +127,11 @@ Tricks attached to your brief as pre-approved (`studio/CHEATSHEET.md`, by the Di
 
 The sim must replay identically from a seed: that is what lets a change be checked without a person playing it.
 
-- No DOM, `window`, WebGL, or `three` inside simulation logic.
+- Nothing of `UnityEngine` inside `Assets/Sim` (its assembly refuses it).
 - Fixed timestep only.
 - Seeded RNG only.
-- JSON-serializable state only.
-- Run `npm run verify` before calling work done. The purity gate also plays every cartridge with randomness, clock, timers and DOM trapped.
+- Plain serializable state only.
+- Run `npm run verify` before calling work done.
 - Snapshot state before risky changes (commit it, or `git stash push -u -m <tag>`).
 
 ---
@@ -149,7 +147,6 @@ Optional external tools are listed. Do not vendor them into this repo.
 
 Not rules, but they keep accounts in good standing and the team fast: commit locally and push in batches,
 stay in your own repos, use fine-grained tokens, use only keys you are entitled to (extra free accounts break most providers' terms), tools before freehand.
-See `docs/BEST-PRACTICES.md`.
 
 ## 10. The attending game dev is optional
 

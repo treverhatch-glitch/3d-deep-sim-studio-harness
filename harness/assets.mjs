@@ -29,7 +29,7 @@ export const writeManifest = (m) => writeJson(MANIFEST, m);
 
 // Files already where the game loads them are recorded where they are; anything else is copied into
 // assets/<pack>/ (namespaced, so two packs can both have a button_panel.glb).
-const IN_PLACE = /^(assets|public|web)\/|^cartridges\/[^/]+\/assets\/|^engine\/[^/]+\/Assets\/Art\//;
+const IN_PLACE = /^(assets|public|web)\/|^engine\/[^/]+\/Assets\/Art\//;
 const relOf = (abs) => relPosix(REPO_ROOT, abs);
 /** The asset catalog's own commands (harness/asset-catalog.mjs). */
 const CATALOG = ['plan', 'stamp', 'reuse', 'find', 'catalog', 'verify', 'retire'];

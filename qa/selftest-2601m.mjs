@@ -239,7 +239,7 @@ if (!Number(process.env.UNITY_STUB_CODE ?? 0)) spawnSync('git', ['-c', 'user.nam
 console.log('land branch=' + process.argv[2] + ' cwd=' + process.cwd().split(/[\\\\/]/).pop());\nprocess.exit(Number(process.env.UNITY_STUB_CODE ?? 0));\n`);
         spawnGit(uf, 'init', '-q', '-b', 'main'); spawnGit(uf, 'add', '-A'); spawnGit(uf, 'commit', '-qm', 'unity');
         const land = 'node "{folder}/tools/land.mjs" {branch}';
-        const denv = { STUDIO_DONE_GAME_GATES: 'skip', STUDIO_VISUAL_GATE: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_DONE_UNCOMMITTED: 'allow', STUDIO_REACHABILITY: 'off', STUDIO_HOOKS_CHECK: 'off', STUDIO_WEAKENED_TESTS: 'off', STUDIO_HEAVY_WAIT_MIN: '1' };
+        const denv = { STUDIO_DONE_GAME_GATES: 'skip', STUDIO_VISUAL_GATE: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_DONE_UNCOMMITTED: 'allow', STUDIO_HOOKS_CHECK: 'off', STUDIO_WEAKENED_TESTS: 'off', STUDIO_HEAVY_WAIT_MIN: '1' };
         const add = (title, extra = '') => (run(dir, `node harness/task.mjs add "${title}" --role engine-porter --track engine:unity ${extra}`, { ...base, ...denv }).stdout.match(/"id":\s*"(T-\d+)"/) || [])[1];
         const done = (id, env = {}) => run(dir, `node harness/task.mjs done ${id} --agent porter-2601m`, { ...base, ...denv, ...env });
         setUnity({ land, folder: uf }); // no target yet: with one a task gets a branch name of its own

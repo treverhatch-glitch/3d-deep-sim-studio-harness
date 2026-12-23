@@ -200,7 +200,7 @@ console.log(JSON.stringify({ ended: res.ended.map((e) => ({ pid: e.pid, why: e.w
   // ---- B-122 and B-116: a train that runs across a harness update ----
   {
     const { S, env: e0, ev } = studio('train');
-    const env = { ...e0, STUDIO_VISUAL_GATE: 'off', STUDIO_GAME: 'demo', STUDIO_REACHABILITY: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_DONE_REUSE_VERIFY: '', STUDIO_GATE_INCOMING_FILE: '', STUDIO_GATE_PRIORITY: '', STUDIO_GATE_CHANGED: '', STUDIO_GATE_PATHS: '', STUDIO_TRAIN: '', STUDIO_TRAIN_BISECT: '', STUDIO_TRAIN_PIPELINE: 'off', STUDIO_TRAIN_AUTO: 'off', STUDIO_TRAIN_MIN: '', STUDIO_HOOKS_CHECK: 'on', STUDIO_LANE_LIVE_MIN: '0', STUDIO_COMPACT_OUTPUT: '', STUDIO_GAME_GATE_RETRY: '', STUDIO_LANDING_BUILD: 'off', ...ident };
+    const env = { ...e0, STUDIO_VISUAL_GATE: 'off', STUDIO_GAME: 'demo', STUDIO_DONE_NOOP: 'allow', STUDIO_DONE_REUSE_VERIFY: '', STUDIO_GATE_INCOMING_FILE: '', STUDIO_GATE_PRIORITY: '', STUDIO_GATE_CHANGED: '', STUDIO_GATE_PATHS: '', STUDIO_TRAIN: '', STUDIO_TRAIN_BISECT: '', STUDIO_TRAIN_PIPELINE: 'off', STUDIO_TRAIN_AUTO: 'off', STUDIO_TRAIN_MIN: '', STUDIO_HOOKS_CHECK: 'on', STUDIO_LANE_LIVE_MIN: '0', STUDIO_COMPACT_OUTPUT: '', STUDIO_GAME_GATE_RETRY: '', ...ident };
     const mark = path.join(tmpRoot, `2781c-upgraded-${process.pid}`);
     const arm = path.join(tmpRoot, `2781c-arm-${process.pid}`);
     writeIn(S, 'studio/gates.json', `${JSON.stringify({ gates: [

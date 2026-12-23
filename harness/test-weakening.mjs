@@ -34,7 +34,7 @@ const git = (args, input) => {
 
 const CODE_EXT = /\.(m?[jt]sx?|cjs|cts|mts|py|gd|cs|java|kt|kts|go|rs|rb|lua|c|cc|cpp|h|hpp|swift|php|scala|dart)$/i;
 export function isGoldenPath(f) {
-  return /(^|\/)(golden|goldens|__snapshots__)\//i.test(f) || /\.snap(shot)?$/i.test(f) || /\.golden(\.[^/]*)?$/i.test(f);
+  return /(^|\/)(goldens?|__snapshots__)\/|(^|\/)golden\.json$|\.snap(shot)?$|\.golden(\.[^/]*)?$/i.test(f);
 }
 export function isTestConfig(f) {
   return /(^|\/)(vitest|jest|playwright|karma|cypress|vite)\.config\.[^/]+$/.test(f) || /(^|\/)\.mocharc(\.[^/]+)?$/.test(f) || /(^|\/)(pytest\.ini|[^/]*\.runsettings)$/.test(f);

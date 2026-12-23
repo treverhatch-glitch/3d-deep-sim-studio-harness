@@ -91,7 +91,7 @@ the owner's. The action names `delete` and `wipe` are refused to every stand-in.
   `studio/keys/owner-ed25519.pub.pem` and merge it to the studio's main branch. The private key never goes to the agents' PC;
   an agent asked to run keygen there refuses. Until the base branch has the key, checks warn instead of enforcing.
 - The check judges the working tree too (committed, staged, unstaged, new files); CI uses the main branch's copy of it.
-- Also protected: the gate runners, the cartridge loader, the hash code, the check scripts, `qa/selftest*.mjs`, the verify-key
+- Also protected: the gate runners, the hash code, the check scripts, `qa/selftest*.mjs`, the verify-key
   and golden-report modules (the list is `studio/protected.json`; other harness code is tier C in the train), and each game's
   test toolchain under `game/` and `web/` (`harness/test-toolchain.mjs`: test and build configs, `.npmrc`, setup files, a
   `package.json`'s test scripts; a new dependency is a normal change).
@@ -99,7 +99,7 @@ the owner's. The action names `delete` and `wipe` are refused to every stand-in.
   `STUDIO_PROTECT_ROOT` and `STUDIO_WEAKENED_TESTS=off` are ignored. `STUDIO_MAIN_ROOT` counts only when it is the main worktree
   `git worktree list` names. `CI` and `GITHUB_ACTIONS` prove nothing.
 - A verify record carries a run id and a run log (`.studio/gates/runs/<id>.json`); `task done` and the train reuse one only
-  when the log matches. A verify beside untracked files, or ignored ones outside build output, in the game, `cartridges/`, `qa/`,
+  when the log matches. A verify beside untracked files, or ignored ones outside build output, in the game, `qa/`,
   `harness/`, `scripts/`, `engine/` or a root runner config, records `dirty: true` and is never reused. Build output is
   excused (`.vite-cache`, `.tsbuild`, what the game's own scripts wrote, a `"generated"` list in `studio.gates.json`);
   untracked files and config-like names (`*.config.*`, `.npmrc`, `tsconfig*.json`, `package.json`) never are.
@@ -242,5 +242,6 @@ impossible: keep keys out of agents' reach and the protected files and gates in 
 
 ## Failures
 
-A playtest report and a fuzz finding name the cartridge, seed and failing tick. Do not trust
-hardcoded demo seeds for real bugs. A golden changed on purpose: `npm run golden -- --update`, committed with the change.
+A rules check names the seed and the failing tick. Do not trust
+hardcoded demo seeds for real bugs. A record changed on purpose:
+`node harness/sim-gates.mjs golden engine/<game> --update`, committed with the change and a `Golden-Reason:` line.

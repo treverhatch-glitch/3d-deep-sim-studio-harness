@@ -1,13 +1,10 @@
 /**
  * harness/hash.mjs — state hashes, in two tiers. Both hash the same bytes: canonical JSON (keys sorted, no spaces) as
  * UTF-8.
- * hash64(state): FNV-1a 64-bit, 16 hex chars. Pure JS, runs in a browser and a cartridge (no imports). For the HUD
+ * hash64(state): FNV-1a 64-bit, 16 hex chars. Pure JS, no imports. For the HUD
  * and quick "did it change?" checks. Not tamper-resistant.
  * sha256(state): SHA-256, 64 hex chars. For goldens, regressions, exported trajectories, anything another party must
  * trust. Node crypto is loaded only when called, so the file stays browser-safe.
- * tools/golden.py implements both; `node qa/run-python.mjs qa/test-golden.py` proves Node and Python agree on every
- * golden. Changing either function changes every golden: regenerate them in the same commit (`npm run golden --
- * --update`, `node qa/check-regressions.mjs --update`). See docs/HASH.md.
  */
 
 /** Object keys in Unicode code-point order (Python's order), not UTF-16 unit order. */
@@ -75,5 +72,4 @@ export function sha256(state) {
   return crypto.createHash('sha256').update(canonicalBytes(state)).digest('hex');
 }
 
-export const isHash64 = (value) => typeof value === 'string' && /^[0-9a-f]{16}$/.test(value);
 export const isSha256 = (value) => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);

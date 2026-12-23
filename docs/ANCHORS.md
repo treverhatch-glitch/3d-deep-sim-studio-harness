@@ -36,15 +36,14 @@ it catches a task that never addressed the anchor and an anchor nobody verified,
 ## Said-vs-did at task done (`harness/said-vs-did.mjs`)
 
 ```
-npm run task -- done <ID> --agent <you> --claim "npm run verify => 14/14 passed" --claim "node qa/selftest.mjs --only anchors => PASS" --note "changed cartridges/x/sim.mjs"
+npm run task -- done <ID> --agent <you> --claim "npm run verify => 14/14 passed" --claim "node qa/selftest.mjs --only anchors => PASS" --note "changed Assets/Sim/Sim.cs"
 node harness/said-vs-did.mjs <ID> --claim "…" --note "…"      # the same judgment, nothing closed
 ```
 
 - `--claim` is optional: a done with no claim is judged exactly as before (this section adds nothing to it).
-- Each `--claim "<command> => <last line>"` is re-run from an allowlist of read-only checks (`npm run verify`, `npm run
-  golden`, `npm run check:purity`, `npm run playtest`, `node qa/selftest*.mjs`, `node qa/check-golden.mjs`,
-  `node qa/check-regressions.mjs`, `node qa/vertical-slice.mjs`, `node harness/done-check.mjs`,
-  `node harness/anchors.mjs list|show|validate|check`, `node scripts/check-docs.mjs`, `check-sim-purity`,
+- Each `--claim "<command> => <last line>"` is re-run from an allowlist of read-only checks (`npm run verify`,
+  `node qa/selftest*.mjs`, `node harness/done-check.mjs`,
+  `node harness/anchors.mjs list|show|validate|check`, `node scripts/check-docs.mjs`,
   `check-function-size`) and the claimed line must appear in the last lines it prints. A command outside the allowlist,
   or one that would write (`--update`, `--write`, `--fix`, `--prune…`, `--init…`), is reported as unverifiable, never
   as green. `STUDIO_CLAIM_TIMEOUT_S` (900) bounds a re-run.

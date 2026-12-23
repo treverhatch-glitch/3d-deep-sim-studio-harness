@@ -26,7 +26,7 @@ const parse = (text) => { try { return JSON.parse(text); } catch { return null; 
 export function manifestsFor(file) {
   const parts = String(file).replace(/\\/g, '/').split('/');
   const out = [];
-  if (parts.length > 2 && ['game', 'web', 'cartridges', 'engine'].includes(parts[0])) out.push({ rel: `${parts[0]}/${parts[1]}/studio.gates.json`, root: `${parts[0]}/${parts[1]}` });
+  if (parts.length > 2 && ['game', 'web', 'engine'].includes(parts[0])) out.push({ rel: `${parts[0]}/${parts[1]}/studio.gates.json`, root: `${parts[0]}/${parts[1]}` });
   out.push({ rel: 'studio/gates.json', root: '' });
   return out;
 }

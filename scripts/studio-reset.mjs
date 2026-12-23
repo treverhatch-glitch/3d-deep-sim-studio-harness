@@ -55,7 +55,7 @@ const rolledEvents = (() => {
 console.log(`[reset] fresh studio for "${name}"`);
 console.log(`[reset] rewrite: ${REWRITE.join(', ')}`);
 console.log(`[reset] clear ${toRemove.length} file(s) from the last project: ${toRemove.slice(0, 8).map(rel).join(', ')}${toRemove.length > 8 ? ', …' : ''}`);
-console.log(`[reset] keep: rules, skills, roles, gates, decisions, studio/memory/failures.md, cartridges`);
+console.log(`[reset] keep: rules, skills, roles, gates, decisions, studio/memory/failures.md`);
 if (!yes) {
   console.log('[reset] nothing changed. Add --yes to do it (everything removed is archived to .studio/archive/ first).');
   process.exit(0);
@@ -107,7 +107,7 @@ _${name}: what the finished game is, in one or two sentences._
 ## Now
 
 - **Phase**: 0, set up.
-- **Focus**: scaffold the cartridge, fill in the fact sheet, first seeded playtest.
+- **Focus**: make the game (npm run new-game), fill in the fact sheet, first seeded playtest.
 - **Blocked on**: nothing.
 
 ## Milestones
@@ -136,7 +136,7 @@ write('studio/producer/LOG.md', `# Producer log (\`studio/producer/LOG.md\`)
 ## ${when} · studio-reset
 Fresh studio for ${name}. The previous project's notes are archived in ${rel(archive)}. Next: the
 game intake with a person (npm run intake), which writes the Game Bible and queues pre-production;
-build tasks wait until a person signs it. Meanwhile scaffold the cartridge (npm run new-game ${slug}).
+build tasks wait until a person signs it. Meanwhile make the game (npm run new-game ${slug}).
 `);
 write('studio/NEXT.md', `# Studio Task Queue (\`studio/NEXT.md\`)
 
@@ -148,7 +148,7 @@ _No task currently in progress. Run \`node harness/task.mjs next\`._
 ## BACKLOG
 - [ ] **T-001** [P0] (\`human\`) — Answer the game intake for ${name}: \`npm run intake\` (play length first; a 15 to 30 minute demo is the easiest start)
 - [ ] **T-002** [P0] (\`producer\`) — Docs: write the goal and milestones for ${name} in \`studio/PLAN.md\` with a person
-- [ ] **T-003** [P1] (\`builder\`) — Prototype: scaffold the ${name} cartridge (\`npm run new-game ${slug}\`) and get \`npm run verify\` green
+- [ ] **T-003** [P1] (\`builder\`) — Prototype: make ${name} (\`npm run new-game ${slug}\`) and get \`npm run verify\` green
 - [ ] **T-004** [P1] (\`qa-playtester\`) — Playtest: first seeded run of ${name} and read the report
 - [ ] **T-005** [P2] (\`reviewer\`) — Review: read the first merge and write a note in \`studio/reviews/\`
 

@@ -20,7 +20,7 @@ namespace Studio.Sim.Tests
         [Test]
         public void RngMatchesTheWebGame()
         {
-            // nextMulberry32(1337) in cartridges/example-sim/index.mjs, bit for bit.
+            // Mulberry32 from 1337, bit for bit.
             var r = Sim.NextMulberry32(1337);
             Assert.AreEqual(1337u + 0x6D2B79F5u, r.State);
             Assert.That(r.Value, Is.GreaterThanOrEqualTo(0.0).And.LessThan(1.0));

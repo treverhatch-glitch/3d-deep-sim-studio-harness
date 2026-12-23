@@ -40,5 +40,4 @@ console.log(JSON.stringify({ a, b, c, d }));`);
   // launcher (fillAgents byDirector), which now refuses with a note to the dev.
   report('2.30j/2.55.0: the Director asks the launcher to refill builders (fillAgents byDirector), which starts nothing while no pace is chosen; a flow line repeats only when it changes or after 30 min', /2\.55\.0 \(P-032\)/.test(agent) && /pace\.unchosen/.test(agent) && /fillAgents\(\{ byDirector: true \}\)/.test(flow) && /prev\.actions\?\.join/.test(flow));
   report('2.30j: dead routes (404/410) cool for a day; Producer with no tool raises one warning an hour', /statusCode === 404 \|\| statusCode === 410/.test(read('harness/route.mjs')) && /agent\.no_tool/.test(agent));
-  report('2.30j: the launcher runs the browser check after it closes a task (STUDIO_POST_BROWSER_PLAY=off turns it off)', /qa\.browser_play/.test(agent) && /STUDIO_POST_BROWSER_PLAY/.test(agent));
 }

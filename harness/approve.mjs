@@ -33,7 +33,7 @@ export const APPROVALS_REL = 'studio/approvals';
 const PROTECTED_REL = 'studio/protected.json';
 export const DEFAULT_PROTECTED = [
   'studio/protected.json', 'studio/keys/**', 'studio/beta.json', 'studio/gates.json', 'studio/bible/controls.json',
-  'cartridges/*/qa.mjs', 'web/*/sim/qa.mjs', 'game/*/sim/qa.mjs', 'qa/regressions/**',
+  'qa/regressions/**',
   'qa/controls-check.mjs', 'qa/protected-check.mjs', 'harness/approve.mjs',
   '**/tools/controls.gd', '**/tools/gate.gd', '.github/workflows/**',
   'scripts/hooks/**', 'harness/hook-stamp.mjs', 'harness/test-weakening.mjs',
@@ -51,11 +51,10 @@ export const DEFAULT_PROTECTED = [
   'studio/tools.json',
   // 2.71.1 (A01b/A01d/A03): the gate runners and what they load, so a lane can't neuter the check that judges it
   // (harness/gate-trust.mjs and harness/test-toolchain.mjs decide what the gates trust, so they are here too).
-  'scripts/run-gates.mjs', 'harness/gate-spawn.mjs', 'harness/game-gates.mjs', 'harness/silent-green.mjs', 'harness/cartridge.mjs',
+  'scripts/run-gates.mjs', 'harness/gate-spawn.mjs', 'harness/game-gates.mjs', 'harness/silent-green.mjs', 'harness/game.mjs',
   'harness/hash.mjs', 'harness/merge-lane.mjs', 'harness/gate-trust.mjs', 'harness/test-toolchain.mjs',
-  'harness/ratchet.mjs', // 2.72.0 (b): the purity ratchet decides which hits stand
-  'harness/verify-key.mjs', 'harness/golden-report.mjs', // 2.73.0 (g): which verify records and golden reports are the harness's
-  'scripts/check-sim-*.mjs', 'qa/check-*.mjs', 'qa/fails-before.mjs', 'qa/vertical-slice.mjs', 'qa/run-python.mjs', 'qa/test-golden.py', 'qa/selftest*.mjs',
+  'harness/verify-key.mjs', // 2.73.0 (g): which verify records are the harness's
+  'qa/fails-before.mjs', 'qa/selftest*.mjs',
   // 2.71.1 (H03/H04/S02): each game's test toolchain (configs, .npmrc); the setup files they name and package.json's
   // test scripts are added from the base (harness/test-toolchain.mjs).
   ...TOOLCHAIN_GLOBS, ...LAND_JUDGES,

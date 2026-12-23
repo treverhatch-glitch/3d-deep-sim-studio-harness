@@ -58,7 +58,7 @@ const all = process.argv.includes('--all');
 const LITE = ['setup', 'map -- find <name>', 'task -- next', 'task -- start <ID> --agent <you>', 'task -- done <ID> --agent <you>', 'task -- pause <ID> --agent <you> --note "…"', 'verify', 'golden -- --update', 'tokens', 'mode'];
 const lite = scopeOf(readMode()) === 'lite';
 const npm = process.platform === 'win32' ? 'npm.cmd run' : 'npm run';
-console.log(`Scope: ${scopeOf(readMode())}. Every command: npm run help -- --all. The full command sheet: studio/llms.txt.\n`);
+console.log(`Scope: ${scopeOf(readMode())}. Every command: npm run help -- --all.\n`);
 if (all) {
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
   for (const [k, v] of Object.entries(pkg.scripts)) console.log(`  ${npm} ${k.padEnd(20)} ${v}`);

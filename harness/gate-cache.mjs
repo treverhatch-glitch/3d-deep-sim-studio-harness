@@ -77,7 +77,7 @@ function getContentHash(gate) {
 export function getKey(gate) {
   const contentHash = getContentHash(gate);
   if (!contentHash) return null;
-  // The cartridge picked by env changes what a gate tests, so it is part of the key.
+  // The game picked by env changes what a gate tests, so it is part of the key.
   return sha256(`${gate.command}\0${process.env.STUDIO_CARTRIDGE || ''}\0${contentHash}`);
 }
 

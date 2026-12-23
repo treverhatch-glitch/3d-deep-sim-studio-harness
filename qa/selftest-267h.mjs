@@ -1,8 +1,5 @@
 /**
- * qa/selftest-267h.mjs — test hygiene and upgrade friction.
- *   rng  harness/test-rng.mjs reads the game's "testRandomness" (studio.gates.json) and flags a test file that starts a
- *     seeded game while a setup file routes the sim's dice to the shared Math.random and the file never isolates, and
- *     an unseeded game in a test; listed as game:test-rng, a WARN (STUDIO_TEST_RNG=required fails)
+ * qa/selftest-267h.mjs — upgrade friction.
  *   upgrade  `upgrade --merge` ends with `lanes refresh --all` (a running session is not touched);
  *     STUDIO_UPGRADE_REFRESH=off keeps the old behaviour
  *   verify  a commit on main of studio/NEXT.md, DONE.md and a hand-off during a train's verify keeps the verify, and so
@@ -25,7 +22,7 @@ export async function selftest267H({ dir, run, report, tmpRoot }) {
   const lastJson = (r) => { try { return JSON.parse(String(r.stdout || '').trim().split('\n').pop()); } catch { return null; } };
   const base = {
     STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_MAIN_ROOT: '', STUDIO_PROTECT_BASE: '', STUDIO_PROTECT_ROOT: '', GITHUB_BASE_REF: '', GITHUB_EVENT_NAME: '', STUDIO_TASK_BASE: '', STUDIO_LOCK_OWNER: '', STUDIO_ROLE: '', STUDIO_AGENT_MODEL: '', STUDIO_HARNESS_REF: '', STUDIO_COMPACT_OUTPUT: '', STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-267h-${process.pid}.pem`), STUDIO_MAIN_COMMIT: '',
-    STUDIO_TEST_RNG: '', STUDIO_UPGRADE_REFRESH: '', STUDIO_REACHABILITY: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_GATE_RELATED: '', STUDIO_GATE_CHANGED: '', STUDIO_GATE_PATHS: '', STUDIO_AGENT: '',
+    STUDIO_UPGRADE_REFRESH: '', STUDIO_RAM_FLOOR_GB: '0', STUDIO_GATE_RELATED: '', STUDIO_GATE_CHANGED: '', STUDIO_GATE_PATHS: '', STUDIO_AGENT: '',
     CLAUDECODE: '', AI_AGENT: '', CODEX_SANDBOX: '', GEMINI_CLI: '', ...ident,
   };
   const nm = path.join(dir, 'node_modules');
@@ -43,60 +40,9 @@ export async function selftest267H({ dir, run, report, tmpRoot }) {
     return j ? { ...j, _out: out(r).slice(-1500) } : { _out: out(r).slice(-2500) };
   };
   const u = (cwd, rel) => JSON.stringify(pathToFileURL(path.join(cwd, rel)).href);
-  const dirA = copy('rng');
   const dirB = copy('upgrade');
   const dirC = copy('train');
   const dirD = copy('type');
-
-  // ================= B-48: a seeded game on the shared Math.random, an unseeded game =================
-  {
-    const env = { ...base, STUDIO_GAME: 'dice' };
-    const manifest = `${JSON.stringify({
-      gates: [{ id: 'unit', command: 'node game/dice/unit.mjs' }],
-      testRandomness: { seededCalls: ['\\bbeginNew\\s*\\('], sharedRandomSetup: ['\\bforceSimRandom\\s*\\(\\s*Math\\.random'], isolateCall: 'forceSimRandom(null)' },
-    }, null, 2)}\n`;
-    write(dirA, 'game/dice/studio.gates.json', manifest);
-    write(dirA, 'game/dice/unit.mjs', "console.log('Tests  3 passed (3)');\n");
-    write(dirA, 'game/dice/src/test/setup.ts', "import { forceSimRandom } from '../sim/dice';\n// every test rolls the worker's dice\nforceSimRandom(Math.random);\n");
-    write(dirA, 'game/dice/src/a.test.ts', "import { beginNew } from './sim/game';\n\nit('ends day 3', () => {\n  const g = beginNew(42);\n  expect(g.day).toBe(1);\n});\n");
-    write(dirA, 'game/dice/src/b.test.ts', "import { beginNew } from './sim/game';\nimport { forceSimRandom } from './sim/dice';\nbeforeEach(() => forceSimRandom( null ));\nit('ok', () => { expect(beginNew(7).day).toBe(1); });\n");
-    write(dirA, 'game/dice/src/c.test.ts', "import { beginNew } from './sim/game';\n// beginNew() in a comment is not a call\nit('a', () => { const g = beginNew(); expect(g).toBeTruthy(); });\nit('b', () => { const g = beginNew(Math.floor(Math.random() * 9)); expect(g).toBeTruthy(); });\n");
-    write(dirA, 'game/dice/src/sim/game.ts', "export function beginNew(seed?: number) { return { day: 1, seed: seed ?? 0 }; }\nexport const demo = () => beginNew();\n");
-    write(dirA, 'game/dice/src/sim/dice.ts', 'export function forceSimRandom(_f: unknown) {}\n');
-
-    await guard('2.67.0 (B-48): node harness/test-rng.mjs reads the game\'s "testRandomness" and flags a.test.ts (beginNew(42) while src/test/setup.ts routes the dice to Math.random, never isolated: shared-random) and c.test.ts twice (beginNew() and a seed from Math.random: unseeded-game); b.test.ts (isolates), the comment and the sim\'s own unseeded call are not flagged; exit 1 (fails on 2.66.0: no harness/test-rng.mjs)', () => {
-      const r = run(dirA, 'node harness/test-rng.mjs --json', env);
-      const j = lastJson(r);
-      const f = (j?.findings || []).map((x) => `${x.file}:${x.line}:${x.kind}`);
-      const want = ['game/dice/src/a.test.ts:4:shared-random', 'game/dice/src/c.test.ts:3:unseeded-game', 'game/dice/src/c.test.ts:4:unseeded-game'];
-      const text = run(dirA, 'node harness/test-rng.mjs', env);
-      const ok = r.status === 1 && j?.mode === 'warn' && JSON.stringify(f) === JSON.stringify(want)
-        && /src\/test\/setup\.ts:3 routes the sim's dice there/.test(j.findings[0].message) && /forceSimRandom\(null\)/.test(j.findings[0].message)
-        && /game\/dice\/src\/a\.test\.ts:4 \[TEST_RNG shared-random\]/.test(out(text)) && /advisory/.test(out(text));
-      return [ok, `${out(r).slice(-2000)}\n${out(text).slice(-800)}`];
-    });
-
-    await guard('2.67.0 (B-48): the game gate lists game:test-rng as an advisory check: exit 0 with "WARN game:test-rng" (the game\'s own check passes); STUDIO_TEST_RNG=required makes it fail ("FAIL game:test-rng", exit 1); the manifest is only read; gate-fix has its Fix line (fails on 2.66.0: no game:test-rng)', () => {
-      const warn = run(dirA, 'node harness/game-gates.mjs', env);
-      const req = run(dirA, 'node harness/game-gates.mjs', { ...env, STUDIO_TEST_RNG: 'required' });
-      const fix = run(dirA, 'node harness/gate-fix.mjs game:test-rng', env);
-      const ok = warn.status === 0 && /\[game-gates\] WARN game:test-rng/.test(out(warn)) && /\[game-gates\] PASS game:unit/.test(out(warn))
-        && req.status === 1 && /\[game-gates\] FAIL game:test-rng/.test(out(req))
-        && fs.readFileSync(path.join(dirA, 'game/dice/studio.gates.json'), 'utf8') === manifest && /isolate call/.test(out(fix));
-      return [ok, `warn=${warn.status}\n${out(warn).slice(-1200)}\nreq=${req.status}\n${out(req).slice(-1200)}\n${out(fix)}`];
-    });
-
-    await guard('2.67.0 (B-48): a hand-back carries the findings as a fact ("- Test randomness (advisory, …): 3 finding(s): game/dice/src/a.test.ts:4 shared-random, …"); a game without "testRandomness" gets no such line (fails on 2.66.0)', () => {
-      const p = probe(dirA, 'facts', `import { buildFacts, renderFacts } from ${u(dirA, 'harness/handback-facts.mjs')};
-const f = buildFacts('T-990', { dir: process.cwd() });
-console.log(JSON.stringify({ text: renderFacts(f) }));\n`, env);
-      const none = probe(dirA, 'facts-none', `import { buildFacts, renderFacts } from ${u(dirA, 'harness/handback-facts.mjs')};
-console.log(JSON.stringify({ text: renderFacts(buildFacts('T-990', { dir: process.cwd() })) }));\n`, { ...env, STUDIO_GAME: 'other' });
-      const ok = /- Test randomness \(advisory, node harness\/test-rng\.mjs\): 3 finding\(s\): game\/dice\/src\/a\.test\.ts:4 shared-random, game\/dice\/src\/c\.test\.ts:3 unseeded-game/.test(p.text || '')
-        && typeof none.text === 'string' && !/Test randomness/.test(none.text);
-      return [ok, `${p.text || p._out}\n---\n${none.text || none._out}`];
-    });
-  }
 
   // ================= B-49: upgrade --merge refreshes the lanes =================
   {
@@ -291,5 +237,5 @@ console.log(JSON.stringify({ bugs: h.bugs.map((t) => t.id) }));\n`, env);
     });
   }
 
-  for (const d of [dirA, dirB, dirC, dirD]) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 }); } catch {} }
+  for (const d of [dirB, dirC, dirD]) { try { fs.rmSync(d, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 }); } catch {} }
 }

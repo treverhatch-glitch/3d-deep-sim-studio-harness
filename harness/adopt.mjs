@@ -114,7 +114,7 @@ export async function adoptGame({ src, name, ref = null, root = REPO_ROOT }) {
   const origin = { name, slug, path: rel, source: path.resolve(src), remote: copied.remote, ref: copied.ref, sha: copied.sha, adoptedAt: new Date().toISOString() };
   fs.mkdirSync(path.dirname(originFile(root)), { recursive: true });
   fs.writeFileSync(originFile(root), `${JSON.stringify(origin, null, 2)}\n`);
-  const { setActiveGame } = await import('./cartridge.mjs');
+  const { setActiveGame } = await import('./game.mjs');
   setActiveGame(slug);
   // 2.44.0: the template's example controls list (the example game's B key and Buy button) is not this game's:
   // clear it, so the controls check waits for the real list instead of testing the wrong game. A list someone
@@ -128,17 +128,9 @@ export async function adoptGame({ src, name, ref = null, root = REPO_ROOT }) {
       warnings.push(`cleared the template's example controls list (studio/bible/controls.json): write ${name}'s own (a task is queued)`);
     } else if (ids) warnings.push(`studio/bible/controls.json already lists ${cj.controls.length} control(s): check they are ${name}'s`);
   } catch {}
-  // 2.45.0: a web game gets a starter for the real-input controls check (qa/controls-play.mjs).
-  let wroteBrowser = false;
-  const bf = path.join(dest, 'studio.browser.json');
-  if (!fs.existsSync(bf)) {
-    const { starterManifest } = await import('../qa/controls-play.mjs');
-    const st = starterManifest(dest);
-    if (st) { fs.writeFileSync(bf, `${JSON.stringify(st, null, 2)}\n`); wroteBrowser = true; }
-  }
   if (fs.existsSync(path.join(dest, 'package.json'))) warnings.push(`install its packages before the first verify: npm --prefix ${rel} ci`);
   if (fs.existsSync(path.join(dest, 'ProjectSettings', 'ProjectVersion.txt')) && !fs.existsSync(path.join(dest, 'Assets', 'Sim'))) warnings.push(`it is a Unity project with no pure sim assembly (Assets/Sim with noEngineReferences): its rules can't be tested without the editor or kept free of engine time and randomness until they move there (see engine/_unity and docs/UNITY-TRACK.md)`);
-  return { ok: true, slug, dir: rel, origin, gates, wroteGates, wroteBrowser, warnings };
+  return { ok: true, slug, dir: rel, origin, gates, wroteGates, warnings };
 }
 
 /**

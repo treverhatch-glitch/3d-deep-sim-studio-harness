@@ -23,7 +23,7 @@ export async function selftest300P({ dir, report, tmpRoot }) {
   for (const k of Object.keys(process.env)) if (/^(CLAUDE|CODEX|CURSOR|AIDER|GEMINI|STUDIO_|AGENT_|AI_AGENT|ANTHROPIC|OPENAI|VERTEX)/i.test(k)) clean[k] = '';
   const base = {
     ...clean, ...ident, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VERIFY_DETACH: 'off', STUDIO_HOOKS_CHECK: 'off',
-    STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_QUOTA_PROBE: 'off', STUDIO_MODEL_ROUTING: 'off', STUDIO_LANELESS: 'shared', STUDIO_LANE_INFER: 'off', STUDIO_REACHABILITY: 'off', STUDIO_TRAIN_AUTO: 'off',
+    STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_QUOTA_PROBE: 'off', STUDIO_MODEL_ROUTING: 'off', STUDIO_LANELESS: 'shared', STUDIO_LANE_INFER: 'off', STUDIO_TRAIN_AUTO: 'off',
     STUDIO_PRODUCER_NAME: 'prod-1', STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-300p-${process.pid}.pem`), npm_lifecycle_event: '', NODE_OPTIONS: '',
   };
   const now = Date.now();

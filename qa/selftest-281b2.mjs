@@ -41,7 +41,7 @@ export async function selftest281B2({ dir, run, report }) {
   report('the brief prints each cited anchor with its behaviours, numbers, acceptance lines and evidence status under "Done means"', /## Anchors this task must match/.test(brief) && /A1 Reference Tycoon: Boarding queue \(evidence verified/.test(brief) && /accept when: a boarding queue forms/.test(brief) && /number: queue_max = 40/.test(brief) && /A2 Reference Tycoon: Delay board \(evidence needs-reference/.test(brief), brief.slice(-1500));
 
   // Anchor verdicts come from the deliverable: a committed file naming A1 → met; A2 → unknown (its reference was never checked).
-  fs.writeFileSync(path.join(dir, 'cartridges', 'example-sim', 'boarding-queue.test.mjs'), "// A1: boarding queue forms at the gate\nexport const anchor = 'A1';\n");
+  fs.writeFileSync(path.join(dir, 'game', 'demo', 'boarding-queue.test.mjs'), "// A1: boarding queue forms at the gate\nexport const anchor = 'A1';\n");
   run(dir, 'git add -A', env);
   run(dir, `git -c user.name=t -c user.email=t@t commit -q -m "${id}: boarding queue" -m "Studio-Task: ${id}"`, env);
   const j = A.judgeAnchors(id, { cwd: dir, anchors: lib });
@@ -55,21 +55,21 @@ export async function selftest281B2({ dir, run, report }) {
   const ok1 = S.parseClaim('node harness/anchors.mjs validate => anchors: 2 valid');
   const notAllowed = S.parseClaim('rm -rf x => done');
   report('parseClaim: "<command> => <last line>" parses; a command outside the allowlist is not re-run (unverifiable), a shell pipe is malformed', ok1.allowed === true && ok1.expect === 'anchors: 2 valid' && notAllowed.allowed === false && S.parseClaim('a | b => c').error, JSON.stringify([ok1, notAllowed]));
-  const good = S.judgeClaims(id, { claims: ['node harness/anchors.mjs validate => anchors: 2 valid'], note: `added cartridges/example-sim/boarding-queue.test.mjs`, cwd: dir, env: { ...process.env, ...env } });
+  const good = S.judgeClaims(id, { claims: ['node harness/anchors.mjs validate => anchors: 2 valid'], note: `added game/demo/boarding-queue.test.mjs`, cwd: dir, env: { ...process.env, ...env } });
   report('judgeClaims: a claim whose re-run prints the claimed line, and a note naming a file the task committed, hold', good.ok && good.results[0].verdict === 'matches' && good.files.unchanged.length === 0, JSON.stringify(good));
-  const badJ = S.judgeClaims(id, { claims: ['node harness/anchors.mjs validate => anchors: 7 valid', 'rm -rf x => done'], note: 'also fixed cartridges/example-sim/made-up-file.mjs', cwd: dir, env: { ...process.env, ...env } });
-  report('judgeClaims: a re-run that prints something else is a mismatch, an unlisted command is unverifiable (never green), a file the task never touched is claimed-but-unchanged', !badJ.ok && badJ.results[0].verdict === 'mismatch' && badJ.results[1].verdict === 'unverifiable' && badJ.files.unchanged.join() === 'cartridges/example-sim/made-up-file.mjs' && badJ.mismatches.length === 2, JSON.stringify(badJ));
-  const done = run(dir, `node harness/task.mjs done ${id} --agent builder-1 --claim "node harness/anchors.mjs validate => anchors: 7 valid" --note "see cartridges/example-sim/made-up-file.mjs"`, { ...env, STUDIO_TRAIN: 'off' });
+  const badJ = S.judgeClaims(id, { claims: ['node harness/anchors.mjs validate => anchors: 7 valid', 'rm -rf x => done'], note: 'also fixed game/demo/made-up-file.mjs', cwd: dir, env: { ...process.env, ...env } });
+  report('judgeClaims: a re-run that prints something else is a mismatch, an unlisted command is unverifiable (never green), a file the task never touched is claimed-but-unchanged', !badJ.ok && badJ.results[0].verdict === 'mismatch' && badJ.results[1].verdict === 'unverifiable' && badJ.files.unchanged.join() === 'game/demo/made-up-file.mjs' && badJ.mismatches.length === 2, JSON.stringify(badJ));
+  const done = run(dir, `node harness/task.mjs done ${id} --agent builder-1 --claim "node harness/anchors.mjs validate => anchors: 7 valid" --note "see game/demo/made-up-file.mjs"`, { ...env, STUDIO_TRAIN: 'off' });
   const verdicts = events().filter((e) => e.type === 'review.verdict' && e.task === id);
   report('task done --claim with a false claim is refused ("what the note says does not match") and emits review.verdict {claim-mismatch} with the evidence', done.status !== 0 && /does not match what the harness sees/.test(done.stdout + done.stderr) && /\[ \] claim node harness\/anchors\.mjs validate: mismatch/.test(done.stdout + done.stderr) && verdicts.length === 1 && verdicts[0].meta?.verdict === 'claim-mismatch' && verdicts[0].meta.mismatches.length === 2, `${done.stdout}${done.stderr}\n${JSON.stringify(verdicts)}`);
   const check = run(dir, `node harness/task.mjs done ${id} --agent builder-1 --check --claim "node harness/anchors.mjs validate => anchors: 7 valid"`, env);
   report('task done --check does not re-run a claim (the closing done does) and records no verdict', !/claim node harness\/anchors\.mjs validate: mismatch/.test(check.stdout + check.stderr) && events().filter((e) => e.type === 'review.verdict' && e.task === id).length === 1, check.stdout + check.stderr);
 
   // 2.81 decisions: --claim stays optional (no claim: judged as before), and a re-run only reads.
-  const writes = S.parseClaim('npm run golden -- --update => golden updated');
+  const writes = S.parseClaim('node harness/anchors.mjs validate --update => updated');
   const writes2 = S.parseClaim('node harness/anchors.mjs add --game x => A3 added');
-  const reads = S.parseClaim('node qa/check-regressions.mjs => ok');
-  report('parseClaim: a command that would write (--update, anchors add) is not re-run (unverifiable, never green); the regressions check is', writes.allowed === false && writes2.allowed === false && reads.allowed === true, JSON.stringify([writes, writes2, reads]));
-  const plain = run(dir, `node harness/task.mjs done ${id} --agent builder-1 --check --note "see cartridges/example-sim/made-up-file.mjs"`, env);
+  const reads = S.parseClaim('node harness/anchors.mjs validate => ok');
+  report('parseClaim: a command that would write (--update, anchors add) is not re-run (unverifiable, never green); a check that only reads is', writes.allowed === false && writes2.allowed === false && reads.allowed === true, JSON.stringify([writes, writes2, reads]));
+  const plain = run(dir, `node harness/task.mjs done ${id} --agent builder-1 --check --note "see game/demo/made-up-file.mjs"`, env);
   report('task done with no --claim is judged as before: a note naming a file the task never touched is not a claim refusal', !/does not match what the harness sees/.test(plain.stdout + plain.stderr) && events().filter((e) => e.type === 'review.verdict' && e.task === id).length === 1, plain.stdout + plain.stderr);
 }

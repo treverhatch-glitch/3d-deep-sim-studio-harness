@@ -699,22 +699,6 @@ export function cleanUp(agent, { code, log = '', usageLog = null, role, tool, mo
 }
 
 /**
- * The browser check the launcher runs after it closes a task. 2.85 (g): the check plays the studio's game (qa/browser-play.mjs
- * picks it), and a game it cannot drive is reported as a skip with its reason, never as a pass. Returns the event it emitted.
- */
-export function browserCheckAfter(id, cwd, env = process.env) {
-  const bp = spawnSync(process.execPath, [path.join(cwd, 'qa', 'browser-play.mjs')], { windowsHide: true, cwd, env, encoding: 'utf8', timeout: 5 * 60000 });
-  const bpOut = `${bp.stdout || ''}${bp.stderr || ''}`;
-  const na = bpOut.match(/not applicable: ([^\n]*)/);
-  const played = (bpOut.match(/\[browser-play\] PASS (\S+?):/) || [])[1];
-  const ev = bp.status === 0 && na
-    ? { status: 'skipped', msg: `browser check after ${id}: not applicable: ${na[1].slice(0, 400)}` }
-    : { status: bp.status === 0 ? 'ok' : 'warn', msg: `browser check after ${id}: ${bp.status === 0 ? `passed${played ? ` (${played})` : ''}` : 'failed or skipped'}` };
-  emitEvent({ type: 'qa.browser_play', agent: 'launcher', task: id, ...ev });
-  return ev;
-}
-
-/**
  * Finish a task an agent left without calling task done, if its done-check passes: run task done as that agent (in its
  * copy, so the work is delivered), running the everyday verify first if only that is missing or stale. In the shared
  * checkout, only when the agent left nothing uncommitted under its claims. STUDIO_AUTO_FINISH=off turns it off.
@@ -744,9 +728,6 @@ export function autoFinish(agent, id, copyDir, mine, code) {
   if (done.status !== 0) {
     const out = `${done.stderr || ''}${done.stdout || ''}`.trim().split('\n').slice(-15).join('\n');
     return { ok: false, output: out || 'task done failed' };
-  }
-  if (!isOff(process.env.STUDIO_POST_BROWSER_PLAY)) {
-    browserCheckAfter(id, cwd, env);
   }
   emitEvent({ type: 'agent.finished_for', agent: 'launcher', task: id, to: 'producer', msg: `${agent} ended without task done; its check passed, so the launcher closed ${id}` });
   return { ok: true, output: '' };
@@ -876,7 +857,7 @@ export function sessionPromptParts({ role, agent, model, task = null, lane = nul
   // session to read it again only puts it in its context twice.
   const kick = tool === 'claude' ? rulesLoadedOnce(kick0) : kick0;
   const stable = (kick
-    + `\nTo find a function, constant or TUNING key, run \`npm run map -- find <name>\`: one call gives the file, the line range and the arguments, so you land on the right lines at once. .studio/MAP.md lists every code file in one line if you need the lay of the land. CHANGELOG.md is the harness's release history (behaviour that later changed): take no rule from it; studio/llms.txt lists every command as it is now. If you hand work back, the note says: done, not done, files touched, next step, proof (a note is cut at 20 lines when it is shown to the next agent).\n`
+    + `\nTo find a function or constant, run \`npm run map -- find <name>\`: one call gives the file, the line range and the arguments, so you land on the right lines at once. .studio/MAP.md lists every code file in one line if you need the lay of the land. CHANGELOG.md is the harness's release history (behaviour that later changed): take no rule from it; npm run help lists every command as it is now. If you hand work back, the note says: done, not done, files touched, next step, proof (a note is cut at 20 lines when it is shown to the next agent).\n`
     + (failureClassOn() ? `\n${CAUSE_HINT}\n` : '')
     + `\nHarness output is compact in launched sessions: verify prints failures only (each gate's full log is in .studio/gates/out/<gate>.log), and \`node harness/task.mjs list\` shows your role's next tasks, not the whole board (--all for everything; studio/NEXT.md is the whole board as a file).\n`
     + `\nSkills load on demand: .claude/skills/ holds the know-how for Unity, the web build, assets and tests. Claude Code shows you only their names until a task needs one; other tools: open the skill's SKILL.md when your task matches its description.\n`

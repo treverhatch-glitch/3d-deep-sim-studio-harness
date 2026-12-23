@@ -15,7 +15,7 @@ export async function selftestPU20({ dir, run, report, tmpRoot }) {
   const ownerKey = path.join(tmpRoot, `owner-pu20-${process.pid}.pem`);
   const env = { STUDIO_OWNER_KEY: ownerKey };
   const check = () => run(dir, 'node qa/protected-check.mjs', env);
-  const qa = 'cartridges/example-sim/qa.mjs';
+  const qa = 'engine/_unity/golden.json';
   const edit = (tag) => fs.appendFileSync(path.join(dir, qa), `// ${tag}\n`);
   const failsOn = (r, file, since) => r.status !== 0 && new RegExp(`FAIL 1 protected file\\(s\\) changed since ${since}`).test(r.stderr) && r.stderr.includes(file) && !/no base branch to compare with/.test(out(r));
 

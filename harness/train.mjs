@@ -44,7 +44,6 @@ import { agentLikeName, launchedSession } from './agent-env.mjs';
 import { delegationFor, recordUse } from './delegation.mjs';
 import { autonomousReleaseRefusal } from './policy-rules.mjs';
 import { logDecision, asOf } from './decisions-log.mjs';
-import { rerecordTier, rerecordRefusal, rerecordEvidence } from './golden-report.mjs';
 import { jobDone } from './jobs.mjs';
 import { boardStates, readDeps, droppedTasks, judgeDeps, orderByDeps } from './train-deps.mjs';
 import { trainFocus, failingTestsLine } from './train-focus.mjs';
@@ -1304,9 +1303,7 @@ export async function laneTier(root, { head, agent = null, dir = null }, { tip =
   const s = settings || await trainManifest(root, t);
   const base = out(git(root, 'merge-base', t, head)) || t;
   const prot = protectedAt(root, t);
-  let files = laneFiles(root, base, head);
-  // A purity ratchet baseline that grew in the lane is tier C (harness/ratchet.mjs markGrowth, tiers "ratchet-grow").
-  try { files = (await import('./ratchet.mjs')).markGrowth(root, base, head, files); } catch { /* the rule just doesn't fire */ }
+  const files = laneFiles(root, base, head);
   // The files each config proposal of the lane names (a protected one makes the lane tier C).
   const proposals = Object.fromEntries(files.filter((f) => isProposalPath(f.path) && !String(f.status).startsWith('D')).map((f) => {
     const r = git(root, 'show', `${head}:${f.path}`);
@@ -1326,9 +1323,6 @@ export async function laneTier(root, { head, agent = null, dir = null }, { tip =
     }
     if (said.length && c.tier === 'C') c.why = [...c.why, `it proposes ${said.join('; ').slice(0, 400)}`];
   }
-  // A re-recorded golden (rule golden-rerecord) carries the harness's first-divergence report, shown in the hold; its
-  // release needs a second signer (harness/golden-report.mjs).
-  rerecordTier(root, c, { base, head, agent, dirs: dir ? [dir] : [], tip: t });
   return c;
 }
 
@@ -1424,12 +1418,12 @@ export const heldNow = (e) => Boolean(e?.held) && !(e.released && e.released.hea
 const releasedFor = (e, head) => Boolean(e?.released) && e.released.head === head;
 
 /** Put a lane in the queue as "needs the owner" (or mark its entry so), with its tier and why. */
-export function holdLane(root, lane, { tier, why, rerecord = null, beta = false }) {
+export function holdLane(root, lane, { tier, why, beta = false }) {
   return withQueue(root, (q) => {
     let e = q.find((x) => x.task === lane.task);
     if (!e) { e = { task: lane.task, agent: lane.agent, dir: lane.dir, branch: lane.branch, head: lane.head, all: Boolean(lane.all), note: lane.note || '', at: new Date().toISOString() }; q.push(e); }
     const fresh = !e.held || e.held.head !== lane.head || e.held.why !== why;
-    Object.assign(e, { head: lane.head, branch: lane.branch || e.branch, dir: lane.dir || e.dir, held: { tier, why, head: lane.head, at: fresh ? new Date().toISOString() : e.held.at, ...(rerecord ? { rerecord } : {}), ...(beta ? { beta: true } : {}) } });
+    Object.assign(e, { head: lane.head, branch: lane.branch || e.branch, dir: lane.dir || e.dir, held: { tier, why, head: lane.head, at: fresh ? new Date().toISOString() : e.held.at, ...(beta ? { beta: true } : {}) } });
     // A release made at another head still covers a lane whose content is the same (carried to this head).
     if (e.released && e.released.head !== lane.head) { const c = carriedRelease(root, e.released, { head: lane.head, tip: mainTip(root) }); if (c) e.released = c; else delete e.released; }
     return { entry: { ...e }, fresh };
@@ -1517,10 +1511,6 @@ export function releaseLane(root, task, { by, permission = '', env = process.env
     // Autonomous mode never releases a lane held for protected files, gates, deletes … (harness/policy.mjs).
     const never = dg.autonomous ? autonomousReleaseRefusal(e.held.why) : '';
     if (never) return { ok: false, message: `Refused: ${never}. Nothing was released.` };
-    // A re-recorded golden needs a releaser who isn't the lane's author, and, without the harness's first-divergence
-    // report, a person (harness/golden-report.mjs).
-    const second = rerecordRefusal(e.held, { by, agent: dg.ok ? dg.agent : '', recordedBy: rec?.recordedBy || '', delegated: dg.ok, beta: Boolean(dg.beta) });
-    if (second) return { ok: false, message: `Refused: ${second}. Nothing was released.` };
     // The lane's content at release (train-lanes.mjs laneContent), so a new head with the same content keeps it.
     const content = laneContent(root, { head: e.head, tip: mainTip(root) });
     e.released = { by: String(by).trim().slice(0, 60), at: new Date().toISOString(), head: e.head, ...(content ? { content: { key: content.key, files: content.files.slice(0, 200) } } : {}), tier: e.held.tier, why: e.held.why, ...(rec && rec.via !== 'person' ? { permission: perm.slice(0, 500), recordedBy: rec.recordedBy } : {}), ...(dg.ok ? { delegation: dg.at } : {}), ...(dg.autonomous ? { autonomous: true } : {}), ...(dg.beta ? { beta: true, betaAt: dg.at, decides: 'board' } : {}), ...(ba.ok ? { beta: ba.via, betaAt: ba.doc.at, decides: 'board' } : {}) };
@@ -1535,7 +1525,7 @@ export function releaseLane(root, task, { by, permission = '', env = process.env
   if (ba.ok) recordBetaUse(ba, { act, action: 'train-release', subject: task, why: e.held.why });
   emitEvent({ type: 'task.train.released', agent: e.released.recordedBy || e.released.by, task, to: e.agent, status: 'ok', msg: `${task} (tier ${e.held.tier}: ${String(e.held.why).slice(0, 200)}) released for the merge train by ${dg.autonomous ? `${dg.agent} in autonomous mode (allowed by ${e.released.by}; on the review list)` : e.released.by}${dg.autonomous ? '' : e.released.recordedBy ? ` (recorded by ${e.released.recordedBy} on ${e.released.by}'s permission: "${e.released.permission.slice(0, 120)}")` : ''}, at ${String(e.head).slice(0, 8)}`.slice(0, 600), meta: { by: e.released.by, head: e.head, tier: e.held.tier, ...(e.released.permission ? { permission: e.released.permission, recordedBy: e.released.recordedBy } : {}), ...(dg.autonomous ? { autonomous: true } : {}) } });
   // One record in the decision log (harness/decisions.mjs).
-  logDecision({ action: 'train-release', subject: task, by: dg.ok ? dg.agent : e.released.by, as: si.ok ? 'beta' : asOf(dg.ok ? dg : { via: rec?.via, permission: e.released.permission }), why: `tier ${e.held.tier}: ${e.held.why}`, evidence: `${e.held.rerecord ? `${rerecordEvidence(e.held)}; ` : ''}${e.held.tier} at ${String(e.head).slice(0, 8)}`, undo: { kind: 'rehold-lane', task, head: e.head, text: `npm run decisions -- revert <id> (holds ${task} again if it hasn't landed; else files a revert task)` }, root, act, actor: dg.ok ? dg.agent : e.released.by, onBehalfOf: dg.ok ? dg.owner : null });
+  logDecision({ action: 'train-release', subject: task, by: dg.ok ? dg.agent : e.released.by, as: si.ok ? 'beta' : asOf(dg.ok ? dg : { via: rec?.via, permission: e.released.permission }), why: `tier ${e.held.tier}: ${e.held.why}`, evidence: `${e.held.tier} at ${String(e.head).slice(0, 8)}`, undo: { kind: 'rehold-lane', task, head: e.head, text: `npm run decisions -- revert <id> (holds ${task} again if it hasn't landed; else files a revert task)` }, root, act, actor: dg.ok ? dg.agent : e.released.by, onBehalfOf: dg.ok ? dg.owner : null });
   return { ok: true, entry: e, message: `${task} is released (tier ${e.held.tier}: ${e.held.why}) by ${e.released.by}${e.released.recordedBy ? `, recorded by ${e.released.recordedBy}` : ''}, for ${String(e.head).slice(0, 8)}. It lands with the next train (npm run task -- train); new commits on the lane need a new release.` };
 }
 
@@ -1753,27 +1743,9 @@ async function runTrainBody(opts = {}) {
   if (!opts.dryRun) for (const t of trains) shadowFlush(root, t, { track: 'studio', core: deps.shadowCore }); // 3.40 (s), outside the lock
   // ONE fix task per test the triager quarantined (deduped; harness/flakes.mjs).
   if (!opts.dryRun && deps.fileFlakeTask) { try { locked.flakeTasks = await fileQuarantineTasks(root, deps.fileFlakeTask); } catch {} }
-  // A playable build + clip of the landed main, queued (never waited for).
-  if (!opts.dryRun) { const lb = await landingBuildAfterTrain(root, locked, { log, queue: deps.landingBuild }); if (lb) locked.landingBuild = lb; }
   // The train daemon posts its own job.done (with what it re-queued), so the train's own is left out.
   if (!opts.dryRun && !opts.quietJob) trainJobDone(locked, t0);
   return locked;
-}
-
-/**
- * After a train lands, queue ONE low-priority playable build + clip (harness/landing-build.mjs): a file and a detached
- * worker, so the train never waits for it; STUDIO_LANDING_BUILD=off turns it off. Never throws. Returns the queue
- * result (or null when nothing landed). queue: deps.landingBuild (tests).
- */
-export async function landingBuildAfterTrain(root, res, { env = process.env, log = () => {}, queue = null } = {}) {
-  if (!res?.landed?.length) return null;
-  try {
-    const q = queue || (await import('./landing-build.mjs')).queueLandingBuild;
-    return await q({ root, train: res.id || null, tasks: res.landed, env, log: (m) => log(`[train] ${res.id || ''}: ${m}`) });
-  } catch (e) {
-    try { log(`[train] ${res.id || ''}: playable build + clip not queued: ${String(e.message || e).slice(0, 160)}`); } catch {}
-    return null;
-  }
 }
 
 /** The uniform job.done (harness/jobs.mjs) for a train that ran (not a dry run, not one that found another running). */
@@ -2326,7 +2298,7 @@ async function trainBody({ root, log, deps, id, by, lanes: given, max, dryRun = 
     // A config proposal that can't be applied, or conflicts with main's value now, is handed back first.
     const cp = laneProposal(root, { task: lane.task, head: now.head, tip: tip0 });
     if (cp && !cp.ok) { drop(lane, cp.why, { cause: 'conflict' }); continue; }
-    if (c.tier === 'C' && !released) { hold({ ...lane, head: now.head, branch: now.branch || lane.branch }, 'C', c.why.join('; '), c.rerecord ? { rerecord: c.rerecord } : {}); continue; }
+    if (c.tier === 'C' && !released) { hold({ ...lane, head: now.head, branch: now.branch || lane.branch }, 'C', c.why.join('; ')); continue; }
     if (c.needs.goldenReason.length) {
       const mis = misplacedTrailers(root, tip0, now.head, 'Golden-Reason'); // the line may be there, but not as a trailer
       drop(lane, `it is tier B and moves goldens (${c.needs.goldenReason.slice(0, 3).join(', ')}) with no Golden-Reason trailer on its commits: say why the recorded answers changed (git commit --amend, or a new commit, with -m "Golden-Reason: <why>"), then task done again${mis.length ? `. ${misplacedTrailerText(mis, 'Golden-Reason')}` : ''}`, { as: 'rules' }); continue;

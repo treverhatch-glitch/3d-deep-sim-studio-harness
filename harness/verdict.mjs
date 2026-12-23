@@ -38,9 +38,8 @@ export async function addVerdict({ by, fun, build = null, note = '', quote = '',
     if (q.length < 8 || !String(source || '').trim()) return { ok: false, message: `A relayed verdict needs ${by}'s own words and where they said them: --quote "<their words, word for word>" --source "<Discord #channel, time or link>" --relayed-by <you>.` };
   }
   if (!['yes', 'not-yet'].includes(fun)) return { ok: false, message: 'Say yes or not-yet.' };
-  const { latestBuild, listBuilds } = await import('./builds.mjs');
-  const b = build ? listBuilds().find((x) => x.id === build) : latestBuild();
-  if (!b) return { ok: false, message: 'There is no saved build to judge yet. One is saved each time the browser check passes (npm run play:browser).' };
+  if (!build) return { ok: false, message: 'Say which build they played: --build <its name or commit>.' };
+  const b = { id: String(build).slice(0, 80) };
   const phase = readJson(path.join(REPO_ROOT, 'studio', 'bible', 'bible.json'), {})?.phase?.open || null;
   const v = { at: new Date().toISOString(), by, fun, build: b.id, commit: b.sha || null, phase, note: String(note || '').replace(/\s+/g, ' ').trim().slice(0, 1000), ...(relay ? { relayed: { by: relay, quote: String(quote).replace(/\s+/g, ' ').trim().slice(0, 600), source: String(source).trim().slice(0, 300) } } : {}) };
   const all = [...readVerdicts(), v];

@@ -51,11 +51,10 @@ function categoryFindings(files, names) {
     .map((a) => ({ kind: 'category-added', file: f.file, line: a.line, text: norm(a.text).slice(0, 160), detail: `test put in category ${categoryHit(a.text, names)}` })));
 }
 
-const isGolden = (f) => isGoldenPath(f) || /(^|\/)golden\.json$/i.test(f);
 
 /** Recorded games the lane deletes, or changes in a commit with no Golden-Reason that is enough. */
 function goldenFindings(repo, tip, head, names) {
-  const files = names.filter(isGolden);
+  const files = names.filter(isGoldenPath);
   if (!files.length) return [];
   const found = (file, detail) => ({ kind: 'golden-edited', file, line: 1, text: `changed ${file}`, detail });
   return files.flatMap((file) => {

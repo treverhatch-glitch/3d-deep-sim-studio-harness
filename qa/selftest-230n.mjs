@@ -34,7 +34,7 @@ export async function selftest230n({ dir, run, report, tmpRoot }) {
   report('2.30n: a game that declares no checks fails the gate instead of passing silently', empty.status !== 0 && /declares no checks/.test(out(empty)), out(empty));
 
   const v = run(dir, 'node scripts/run-gates.mjs --tier fast --no-cache', env);
-  report('2.30n: verify skips example-sim\'s cartridge gates for a non-cartridge game and runs its own checks', /cartridge gates are skipped/.test(out(v)) && /FAIL game/.test(out(v)) && !/PASS golden\b/.test(out(v)) && v.status !== 0, out(v).slice(-3000));
+  report('2.30n: verify runs the studio game\'s own checks', /FAIL game/.test(out(v)) && v.status !== 0, out(v).slice(-3000));
 
   const add = run(dir, 'node harness/task.mjs add "Coordinate the harbour notes" --role producer --origin dev --asked "test"', env);
   const id = (out(add).match(/T-\d+/) || [])[0];

@@ -20,7 +20,7 @@ export async function selftest2583O({ dir, run, report, tmpRoot }) {
   const g = (...a) => gIn(dir, ...a);
   const head = headOf(g);
   const write = (rel, text, base = dir) => { fs.mkdirSync(path.dirname(path.join(base, rel)), { recursive: true }); fs.writeFileSync(path.join(base, rel), text); };
-  const env = { STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_DONE_GAME_GATES: 'skip', STUDIO_MAIN_ROOT: '', STUDIO_PROTECT_BASE: '', GITHUB_BASE_REF: '', STUDIO_GAME: 'pier', STUDIO_REACHABILITY: 'off', AGENT_EVENTS_FILE: path.join(dir, '.studio', 'events.jsonl') };
+  const env = { STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_DONE_GAME_GATES: 'skip', STUDIO_MAIN_ROOT: '', STUDIO_PROTECT_BASE: '', GITHUB_BASE_REF: '', STUDIO_GAME: 'pier', AGENT_EVENTS_FILE: path.join(dir, '.studio', 'events.jsonl') };
   const as = (agent, extra = {}) => ({ ...env, STUDIO_LOCK_OWNER: agent, ...extra });
   const add = (title, role = 'builder') => (out(run(dir, `node harness/task.mjs add "${title}" --role ${role} --priority P1`, env)).match(/"id": "(T-\d+)"/) || [])[1];
   const start = (id, agent) => run(dir, `node harness/task.mjs start ${id} --agent ${agent}`, as(agent));

@@ -149,11 +149,8 @@ function studioCopy(dir, T) {
   if (fs.existsSync(path.join(dir, 'node_modules'))) {
     fs.symlinkSync(fs.realpathSync(path.join(dir, 'node_modules')), path.join(S, 'node_modules'), 'junction');
   }
-  const cart = path.join(S, 'cartridges', 'sample-mod');
-  fs.cpSync(path.join(S, 'cartridges', 'example-sim'), cart, { recursive: true });
-  const cj = path.join(cart, 'cartridge.json');
-  if (fs.existsSync(cj)) wf(cj, J({ ...JSON.parse(rd(cj)), name: 'sample-mod', id: 'GAME-SAMPLE' }));
-  wf(path.join(S, 'studio', 'game.json'), J({ cartridge: 'sample-mod', dimension: '2d' }));
+  fs.rmSync(path.join(S, 'studio', 'game.json'), { force: true });
+  wf(path.join(S, 'studio', 'bible', 'bible.json'), J({ techProfile: { engine: 'unity', dimension: '2d' } }));
   return S;
 }
 
@@ -161,10 +158,10 @@ function testTrackStartAndGate({ dir, T, ok }) {
   const S = studioCopy(dir, T);
   const env = { ...process.env, STUDIO_MAIN_ROOT: '', STUDIO_LOCK_OWNER: 'verify-pr07', AGENT_EVENTS_FILE: path.join(S, '.studio', 'events.jsonl') };
   const node = (args) => spawnSync(process.execPath, args, { cwd: S, env, encoding: 'utf8', windowsHide: true, timeout: 180000 });
-  const start = node(['harness/engine.mjs', 'start', 'unity', '--by', 'verify']);
+  const start = node(['scripts/new-game.mjs', 'sample-mod']);
   const U = path.join(S, 'engine', 'sample-mod');
   const deps = JSON.parse(rd(path.join(U, 'Packages', 'manifest.json')) || '{}').dependencies || {};
-  ok('PR07-09: starting a Unity track scaffolds the project (Game.Core, csproj mirrors, the game\'s dimension) with no extra flag',
+  ok('PR07-09: npm run new-game scaffolds the project (Game.Core, csproj mirrors, the game\'s dimension) with no extra flag',
     start.status === 0 && fs.existsSync(path.join(U, 'Assets/Core/Game.Core.asmdef')) && fs.existsSync(path.join(U, 'tools/Asmdefs/systems.json'))
     && Boolean(deps['com.unity.2d.sprite']) && fs.existsSync(path.join(U, 'engine.json')),
     J({ status: start.status, err: String(start.stderr).slice(-600), deps }));
@@ -175,7 +172,7 @@ function testTrackStartAndGate({ dir, T, ok }) {
   wf(path.join(U, 'Assets/Systems/Stray.cs'), 'public class Stray {}\n');
   const stray = node(['scripts/check-engine.mjs']);
   fs.rmSync(path.join(U, 'Assets/Systems/Stray.cs'));
-  wf(path.join(S, 'studio', 'game.json'), J({ cartridge: 'sample-mod', dimension: '2d', renderPipeline: 'HDRP' }));
+  wf(path.join(S, 'studio', 'game.json'), J({ ...JSON.parse(rd(path.join(S, 'studio', 'game.json'))), renderPipeline: 'HDRP' }));
   const pipe = node(['scripts/check-engine.mjs']);
   ok('PR07-10: the engine gate runs the static stage on the game\'s own project: an unowned file or a wrong pipeline fails it',
     clean.status === 0 && /static: pipeline URP.*dimension 2d/.test(clean.stdout)

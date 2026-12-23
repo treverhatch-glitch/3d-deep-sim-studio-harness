@@ -1,7 +1,7 @@
 /**
  * harness/stop-checks.mjs — what an agent's changed files must pass before it may end its turn (.claude/hooks/stop-gate.mjs).
  * Only checks that read text, give the same answer every time and end in a second or so on a busy Windows PC, so the hook
- * blocks there too: Unity YAML, guids and .meta files, C# syntax, purity of the sim (C# and JavaScript), JavaScript syntax.
+ * blocks there too: Unity YAML, guids and .meta files, C# syntax, purity of the C# sim, JavaScript syntax.
  * They look at the changed files alone. Gates that play the game or start an editor run when the task is handed over.
  *   stopChecks({ root, lane })         root: the session's checkout; lane: its engine worktree (STUDIO_ENGINE_LANE_DIR), or ''
  *                                      { problems, checked, ms }: one line a problem, "file: what"
@@ -13,7 +13,6 @@ import { git, slash } from './helpers.mjs';
 
 const OWN = /^(studio|\.studio|\.lanes|node_modules)\//;
 const UNITY = /(^|\/)(Assets|Packages|ProjectSettings)(\/|$)/;
-const JS_SIM = /^(cartridges\/|src\/sim\/|(?:game|web)\/[^/]+\/sim\/)/;
 const CS_SIM = /(^|\/)Assets\/(Sim|Core|Systems)\/.*\.cs$/;
 /** Node starts in 40 ms here and in 200 on a busy PC: a change with more files than this is checked at hand-off. */
 const MOST_JS = 8;
@@ -75,12 +74,6 @@ function scriptChecks(dir, files, until) {
     const r = run(['--check', f]);
     const what = said(r).find((l) => /Error:/.test(l)) || 'it does not parse';
     if (r.status > 0) problems.push(`${f}: ${what} (${(said(r)[0] || '').split(/[\\/]/).pop()})`);
-  }
-  if (!files.some((f) => JS_SIM.test(f))) return problems;
-  for (const script of ['scripts/check-sim-purity.mjs',
-    'scripts/check-sim-isolation.mjs'].filter((s) => fs.existsSync(path.join(dir, s)))) {
-    const r = run([script]);
-    if (r.status > 0) problems.push(`${script}: ${said(r).filter((l) => !/PASS|WARN/.test(l)).slice(0, 6).join('\n  ')}`);
   }
   return problems;
 }

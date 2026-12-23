@@ -17,9 +17,9 @@ import { isMain } from '../harness/is-main.mjs';
 import { indexFile, codeFiles } from '../harness/codeindex.mjs';
 
 export const LIMITS = () => ({ fn: Number(process.env.STUDIO_FN_MAX_LINES) || 80, lines: Number(process.env.STUDIO_FILE_MAX_LINES) || 400, kb: Number(process.env.STUDIO_FILE_MAX_KB) || 30 });
-export const GAME_ROOTS = ['cartridges', 'game', 'web', 'src', 'engine'];
+export const GAME_ROOTS = ['game', 'web', 'src', 'engine'];
 // The templates ship with the harness; they aren't the game's to split.
-const isTemplate = (f) => /^(cartridges\/(_template|example-sim)|engine\/_unity)\//.test(f);
+const isTemplate = (f) => /^engine\/_unity\//.test(f);
 
 /** What's over the limits in one file's text: [{ kind: 'function'|'file', name, size, limit, unit, start?, end?, key? }] (key: an anonymous function's stable key, harness/codeindex.mjs). */
 export function overLimits(file, text, limits = LIMITS()) {

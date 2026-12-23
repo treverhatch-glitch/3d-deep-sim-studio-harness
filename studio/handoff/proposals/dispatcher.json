@@ -1,6 +1,0 @@
-{
-  "changes": [
-    { "file": "studio/game.json", "set": { "dispatcher": { "name": "patch", "cronPeriodMin": 30 } } }
-  ],
-  "why": "N9 (packet of 17 Dec 2026): with no dispatcher named, the old 30-minute stale rule applies and Studio Status said the dispatcher was offline 5 times on 12-17 after 32 to 41 quiet minutes between its scheduled runs. Named, it is quiet between runs and offline only after two periods; its train commands and hand-hired builders count as beats. A chat reply still leaves no event on the PC: the chat bridge has to write one or run `heartbeat beat`."
-}

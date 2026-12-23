@@ -65,7 +65,7 @@ for (const rel of files.filter((f) => !SKIP_FILES.has(f))) {
       const known = own ? scriptsIn(pkg).has(m[1]) : scripts.has(m[1]);
       if (!known) sink.push(`${rel}:${i + 1} npm run ${m[1]} (no such script in ${own ? `${pkg}/` : ''}package.json)`);
     }
-    for (const m of line.matchAll(/\b(?:node|bash)\s+((?:\.\/)?(?:harness|scripts|qa|hub|tools|cartridges)\/[\w./-]+\.(?:mjs|js|sh|py))/g)) {
+    for (const m of line.matchAll(/\b(?:node|bash)\s+((?:\.\/)?(?:harness|scripts|qa|hub|tools)\/[\w./-]+\.(?:mjs|js|sh|py))/g)) {
       if (!fs.existsSync(path.join(root, own ? pkg : '', m[1]))) sink.push(`${rel}:${i + 1} ${m[0]} (no such file${own ? ` in ${pkg}/` : ''})`);
     }
   });

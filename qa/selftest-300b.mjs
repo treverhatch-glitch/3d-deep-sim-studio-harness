@@ -24,7 +24,7 @@ export async function selftest300B({ dir, report, tmpRoot }) {
   const evFile = path.join(S, '.studio', 'events-300b.jsonl');
   const base = {
     ...clean, ...ident, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VERIFY_DETACH: 'off', STUDIO_HOOKS_CHECK: 'off',
-    STUDIO_WORKTREES: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_VISUAL_GATE: 'off', STUDIO_REACHABILITY: 'off', STUDIO_LANDING_BUILD: 'off', STUDIO_TRAIN: 'off', STUDIO_GAME: 'demo',
+    STUDIO_WORKTREES: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_VISUAL_GATE: 'off', STUDIO_TRAIN: 'off', STUDIO_GAME: 'demo',
     STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-300b-${process.pid}.pem`), STUDIO_VERIFY_KEY_DIR: path.join(tmpRoot, `verify-keys-300b-${process.pid}`),
     CI: '', GITHUB_ACTIONS: '', NODE_OPTIONS: '', npm_lifecycle_event: '', AGENT_EVENTS_FILE: evFile, STUDIO_MAIN_ROOT: S,
   };

@@ -34,8 +34,7 @@ export const DELEGATION_REL = 'studio/delegation.json';
  * `asset-review` answering an asset's preview review (npm run asset -- review, harness/asset-review.mjs); `janitor-lanes`
  * deleting the stale lane copies the janitor proposes (npm run janitor -- --lanes --yes).
  */
-// `purity-baseline` growing a game's purity ratchet baseline (npm run purity -- baseline --write, harness/purity.mjs).
-export const DELEGABLE = ['train-release', 'type', 'visual', 'yes', 'hold', 'upgrade-auto', 'asset-review', 'janitor-lanes', 'purity-baseline'];
+export const DELEGABLE = ['train-release', 'type', 'visual', 'yes', 'hold', 'upgrade-auto', 'asset-review', 'janitor-lanes'];
 export const NEVER_DELEGATED = 'signing protected-file approvals (npm run approve), changing gates or the protected list, and the owner\'s own acts (harness/owner-acts.mjs)';
 export const MAX_HOURS = 72;
 // A proxy grant also signs `proxy: true` (harness/owner-proxy.mjs); an older grant's body is unchanged.
@@ -54,7 +53,6 @@ export const ACTION_COMMANDS = {
   'asset-review': [],
   // `npm run janitor -- --lanes --yes --by <agent>` (harness/janitor.mjs); not a task command, so no allow rule.
   'janitor-lanes': [],
-  'purity-baseline': [], // not a task command, so no allow rule
 };
 
 /**

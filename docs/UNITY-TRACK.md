@@ -10,7 +10,6 @@ this page is the Unity specifics. A tag such as (2.67.1) says which release adde
 | Part | Where | Checked by | Editor? |
 | --- | --- | --- | --- |
 | The rules (the sim) | `Assets/Sim/`, its own assembly with `noEngineReferences: true` | `npm run engine:sim`: the purity check, then its tests with .NET | No |
-| Parity with the web game | `tools/SimCli` (same source as the build) | `npm run parity` | No |
 | The game (input, drawing, UI) | `Assets/Game/`; `GameDriver` steps the sim in `FixedUpdate` | `npm run engine:gate`: Edit Mode and Play Mode tests in batch mode | Yes, plus a licence |
 | Every control | `Assets/Tests/PlayMode/ControlsTests.cs` | the gate writes `qa/reports/controls-unity.json`; the controls check reads it (Bible `tracks` includes `unity`) | Yes |
 
@@ -30,7 +29,7 @@ npm run verify                                # its rules, with .NET
 npm run engine:gate                           # all of it, in the editor
 ```
 
-There is no web version, no cartridge and no JavaScript sim: `Assets/Sim` is the only one. The command makes:
+`Assets/Sim` is the only copy of the rules. The command makes:
 
 - `engine/<name>/`, the whole template project with the Bible's systems and dimension, every `.meta`, a product name and id
   of its own and its track file. It is a git repository of its own, with the first commit on `main`; the studio's git
@@ -62,44 +61,16 @@ The worktree and its `Library` stay, so the next land starts warm. It honours th
 so two-phase lands, focused Play Mode and quarantine work without more settings. A game may keep a land script of its own;
 the lane check then runs the C# validators on the lane merged onto the target.
 
-## Start a Unity track
+## A game in a repository of its own
 
-For a game that began as a web cartridge.
-
-```bash
-npm run engine -- propose unity --by <producer> --why "…"   # a question for the game dev
-# the game dev answers yes: engine/<game>/ is copied from engine/_unity/
-npm run engine:sim        # purity and tests with .NET (no editor)
-npm run parity            # the C# sim against the web game, seed by seed (no editor)
-npm run engine:gate       # the editor: Edit Mode and Play Mode tests, the controls test
-npm run engine:build      # the playable Windows .exe (--target web for WebGL)
-```
-
-The template is a worked port of the template game: purity clean, its tests pass, parity matches seeds 1 to 5 and 1337, and a
-planted `UnityEngine.Random` or a free purchase is caught (`scripts/check-unity-template.mjs`, CI job engine-unity-sim).
-The editor side runs in CI in three real editors ([PROVEN.md](PROVEN.md)).
-
-## A port in its own repo (2.47.0)
-
-When the Unity project is a separate repo cloned beside the studio, link it instead of using the template:
+A Unity project you already have, cloned beside the studio, is linked, not copied:
 
 ```bash
-npm run engine -- link unity ../my-unity-port --build windows --web "<web runs command> {seeds}" --source game/<slug>/src/game
+npm run engine -- link unity ../my-unity-game --build windows
 ```
 
-- It records `engine/<game>/engine.json` (the port's folder, remote and commit, the gate, the parity commands, the build
-  target). Nothing is copied into the port's repo; porters work in it on its own branches.
-- `--build windows` makes the Windows `.exe` the default and turns the browser export off (the Arcade lists native builds
-  only). Windows is the default for every Unity track (2.48.0, CI's engine-unity-build); `--target web` on
-  `engine:build`, or `link ... --build web`, makes a WebGL build.
-- `--web` is the web side of parity for a game that isn't a cartridge: a command printing one JSON line per seed, like
-  `{"seed":1,"outcome":"won","tick":300,"cash":…}`. Both sides are compared field by field.
-- `--source` names the web folders whose changes count as drift (`npm run engine -- drift`).
-- **Vite game (2.50.0):** Vite-only features (`import.meta.glob`) don't run in plain Node, so the web side is a Vitest run.
-  The harness passes the seeds in `STUDIO_PARITY_SEEDS` (and `{seeds}`), which works in Windows' shell and bash:
-  `--web "cd game/<slug> && npx vitest run tests/sim/replay.test.ts --silent=false"`. The test reads
-  `process.env.STUDIO_PARITY_SEEDS` and prints `console.log(JSON.stringify({ seed, outcome, tick, cash, pax, flights }))`
-  per seed. Only output lines that parse as JSON with a `seed` count.
+It records `engine/<game>/engine.json` with the folder, the gate and the build target, and opens the engine department. Nothing is written
+into the game's repository.
 
 ## Render pipeline: URP or HDRP
 
@@ -119,19 +90,6 @@ an RTX-class card. Builds are Windows only; the sim (`Assets/Sim`) never touches
 moving its rules into `Assets/Sim` is the first port task, because until then nothing outside the editor can test them or
 stop engine time and randomness leaking in.
 
-## Porting a web game to Unity
-
-1. **Make the web sim repeatable first:** seeded RNG and the tick instead of every `Math.random` and `Date.now`, and record
-   goldens. Without that there is nothing to compare with.
-2. **Port one module at a time into `Assets/Sim`** like the template: `uint` for 32-bit maths, `JsRound` for `Math.round`,
-   one `Step` per tick, state as plain data.
-3. **Parity per module:** `npm run parity` compares outcome, tick and any field in `engine.json` `parity.compare`. Add
-   fields as modules land (cash, passengers served, queue lengths); a module is ported only when it matches.
-4. **Art:** `.glb` models import with glTFast (`com.unity.cloud.gltfast`); the approvals and licence checks of
-   `docs/ART-PIPELINE.md` apply unchanged.
-5. **Controls:** the Bible's controls list gets `unity` in its tracks; each control gets a Play Mode test that presses it
-   through the Input System and checks the sim value it must change.
-
 ## Playing it while it's built
 
 - Editor: open `engine/<game>` in Unity Hub and press Play (the game boots itself in any scene).
@@ -139,23 +97,6 @@ stop engine time and randomness leaking in.
 - Browser (only if wanted): `npm run engine:build -- --target web` makes `Build/WebGL`, compressed with the browser-side
   fallback so any static host can serve it.
 - CI, once the licence secrets exist: every push to main builds the Windows game as the `unity-windows` artifact.
-
-## Web and Unity at the same time
-
-The web game can keep growing while it is ported.
-
-- **Separate folders, separate lanes:** web work in `cartridges/<game>` or `game/<slug>`, Unity work in `engine/<game>`;
-  each lane runs only its own checks. The engine gate and parity are optional, so a web change the port hasn't caught up
-  with never fails a web lane.
-- **The port follows a pin.** `npm run engine -- port --from <sha>` pins the web rules the port matches (an adopted game
-  names its rule folders once: `--source game/<name>/src/game`). Parity compares the Unity sim with the pin, not the
-  live web rules.
-- **The lag is work, not a failure.** `npm run engine -- drift` lists the web commits since the pin; `--queue` adds one port
-  task per commit to the porters' lane, each ending by moving the pin forward. The five-line status shows "Unity port N
-  web change(s) behind".
-- **When to stop growing the web version:** keep both while the browser is where you find the fun. Freeze new web features
-  once drift is 0 and the Unity build is the one people play; then fixes only, or a lightweight demo. If drift grows week on
-  week, the porters can't keep up: move feature work to Unity.
 
 ## Landing Unity work: the Unity gate (2.59.0)
 

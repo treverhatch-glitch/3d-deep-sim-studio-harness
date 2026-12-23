@@ -4,7 +4,7 @@
  *   npm run digest [-- --print] [--date YYYY-MM-DD]   write studio/digest/<date>.md now (--print: also show it)
  * The watchdog writes it once a day, on its first pass at or after STUDIO_DIGEST_HOUR (9) local time
  * (STUDIO_DIGEST=off: never automatically), in under 200 words: safety-gate and protected-file changes waiting; Bible
- * and phase decisions (npm run ask); spend over a weekly target (npm run budget); stops; fuzz findings; Unity Play
+ * and phase decisions (npm run ask); spend over a weekly target (npm run budget); stops; Unity Play
  * Mode flakes; the latest build and clip; paused roles and the latest upgrade's verdict; assets awaiting review
  * (harness/asset-review.mjs); autonomous decisions (harness/decisions.mjs); research tasks; workarounds
  * (harness/workaround.mjs); the top 5 blocked commands as allowlist candidates (harness/denials.mjs; never added to
@@ -120,26 +120,9 @@ export async function needsPerson({ now = Date.now(), root = REPO_ROOT, events =
     const p = readJson(path.join((await import('./worktree.mjs')).mainRoot(), pol.PROPOSAL_REL));
     if (p?.autonomous?.agent) out.push({ kind: 'policy', line: `${p.by} proposes autonomous mode for ${p.autonomous.agent} (${(p.autonomous.actions || []).join(', ')}): npm run policy -- confirm --by <you> (or decline)` });
   });
-  out.push(...fuzzSuggestions(ev, now));
   const declined = ev.filter((e) => e.type === 'selftriage.declined' && (Date.parse(e.ts) || 0) >= now - DAY);
   for (const e of declined.slice(-3)) { const why = String(e.meta?.why || e.msg || ''); out.push({ kind: 'halt', line: `self-triage left for you (${e.meta?.fix || 'a fix'}, ${e.meta?.cause || 'a cause'}): ${why.length > 110 ? `${why.slice(0, 109)}…` : why}` }); }
   return out;
-}
-
-/**
- * 2.66.0 (npm run fuzz): fuzz findings of the last 24 h. Suggested ones (the shadow week) need a person to file or
- * ignore them: [{ kind: 'fuzz', line }]. Filed ones are only counted (fuzzFiledLine).
- */
-function fuzzSuggestions(ev, now = Date.now()) {
-  const recent = ev.filter((e) => e.type === 'fuzz.finding' && e.meta?.mode === 'suggest' && (Date.parse(e.ts) || 0) >= now - DAY);
-  if (!recent.length) return [];
-  const ids = [...new Set(recent.map((e) => e.meta?.id).filter(Boolean))];
-  const until = recent.map((e) => e.meta?.until).filter(Boolean).pop();
-  return [{ kind: 'fuzz', line: `fuzz found ${ids.length} new bug${ids.length === 1 ? '' : 's'} (${ids.slice(0, 3).join(', ')}${ids.length > 3 ? ' …' : ''}), suggested, not filed${until ? ` until ${String(until).slice(0, 10)}` : ''}: .studio/fuzz/suggestions.md (npm run fuzz -- file <id> --by <you>, or ignore it with a why in studio/fuzz.ignore.json)` }];
-}
-export function fuzzFiledLine(ev, now = Date.now()) {
-  const filed = ev.filter((e) => e.type === 'fuzz.finding' && e.meta?.mode === 'file' && (Date.parse(e.ts) || 0) >= now - DAY);
-  return filed.length ? `Fuzz filed ${filed.length} bug task${filed.length === 1 ? '' : 's'} in 24 h: ${filed.map((e) => e.meta?.task).filter(Boolean).slice(0, 4).join(', ')}.` : '';
 }
 
 /** 2.67.1 (k): Unity Play Mode tests that failed once and passed on retry in the last 24 h (harness/engines/unity/unity.mjs gate). */
@@ -207,7 +190,6 @@ export async function buildDigest({ now = Date.now(), root = REPO_ROOT, events =
   const d = date || localDate(now);
   const head = `# Studio digest ${d}`;
   const tri = fixes.length ? `Self-triage fixed ${fixes.length} routine stop${fixes.length === 1 ? '' : 's'} in 24 h: ${Object.entries(byFix).map(([k, v]) => `${k} ${v}`).join(', ')}.` : 'Self-triage: nothing to fix in 24 h.';
-  const fuzzLine = fuzzFiledLine(ev, now);
   const flakeLine = unityFlakeLine(ev, now); // 2.67.1 (k)
   let canaryLine = ''; // 2.72.0 (b): the newest must-fail canary run (harness/canaries.mjs): silently green checks
   try { canaryLine = (await import('./canaries.mjs')).canaryDigestLine(ev, now); } catch { canaryLine = ''; }
@@ -240,8 +222,6 @@ export async function buildDigest({ now = Date.now(), root = REPO_ROOT, events =
   try { quarLine = (await import('./flakes.mjs')).quarantineDigestLine(ev, { now, root }); } catch { quarLine = ''; }
   let researchLine = ''; // 2.71.0 (y): research tasks finished in the last 24 h, with their write-ups (harness/research.mjs)
   try { researchLine = (await import('./research.mjs')).researchDigestLine(ev, { now, root }); } catch { researchLine = ''; }
-  let buildLine = ''; // 2.70.0 (t): the latest playable build and clip after a landing in the last 24 h
-  try { const l = (await import('./landing-build.mjs')).landingLine(ev, { since: now - DAY }); buildLine = l ? `${l} (npm run play).` : ''; } catch { buildLine = ''; }
   // 2.71.0 (z): workarounds per day, the top signatures, the trend after the latest upgrade and the open harness tasks
   // (harness/workaround.mjs; the harness maintainer's queue, never a game task).
   let workMod = null; let workPts = []; let workLine = '';
@@ -272,7 +252,7 @@ export async function buildDigest({ now = Date.now(), root = REPO_ROOT, events =
   // 3.40 (p), STUDIO_DOOR_V2: a Play Mode probe that is off (revoked or not shown honoured), one line per engine and one warn a day.
   try { const ut = await import('./unity-train.mjs'); const ug = await import('./unity-gate.mjs'); const po = (await import('./engine-tracks.mjs')).engineNames(root).map((e) => ut.probeOff(root, e, { cfg: ug.unityConfig(root, e) || {}, now, warn: true })).filter(Boolean); if (po.length) doorLine = [doorLine, ...po].filter(Boolean).join('\n'); } catch { /* the status says it */ }
   const usageL = await (await import('./winddown.mjs')).usageLine({ now }); // 3.40 (u2): STUDIO_OPS_BASICS
-  const compose = (items) => [head, ...(usageL ? ['', usageL] : []), '', items.length ? `Needs you (${need.length}):` : 'Nothing needs you today.', ...items.map((x) => `- ${x.line}`), '', ...(candLine ? [candLine] : []), line, tri, ...(fuzzLine ? [fuzzLine] : []), ...(flakeLine ? [flakeLine] : []), ...(canaryLine ? [canaryLine] : []), ...(holdLine ? [holdLine] : []), ...(quarLine ? [quarLine] : []), ...(diskLine ? [diskLine] : []), ...(buildLine ? [buildLine] : []), ...(lanesLine ? [lanesLine] : []), ...(impactLine ? [impactLine] : []), ...(researchLine ? [researchLine] : []), ...(workLine ? [workLine] : []), ...(delegLine ? [delegLine] : []), ...(autoLine ? [autoLine] : []), ...(auditLine ? [auditLine] : []), ...costLines, ...(gapLine ? [gapLine] : []), ...(beatLine ? [beatLine] : []), ...(weakLine ? [weakLine] : []), ...(shadowLine ? [shadowLine] : []), ...(looseLine ? [looseLine] : []), ...(doorLine ? [doorLine] : []), ...sessLines, ''].filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n');
+  const compose = (items) => [head, ...(usageL ? ['', usageL] : []), '', items.length ? `Needs you (${need.length}):` : 'Nothing needs you today.', ...items.map((x) => `- ${x.line}`), '', ...(candLine ? [candLine] : []), line, tri, ...(flakeLine ? [flakeLine] : []), ...(canaryLine ? [canaryLine] : []), ...(holdLine ? [holdLine] : []), ...(quarLine ? [quarLine] : []), ...(diskLine ? [diskLine] : []), ...(lanesLine ? [lanesLine] : []), ...(impactLine ? [impactLine] : []), ...(researchLine ? [researchLine] : []), ...(workLine ? [workLine] : []), ...(delegLine ? [delegLine] : []), ...(autoLine ? [autoLine] : []), ...(auditLine ? [auditLine] : []), ...costLines, ...(gapLine ? [gapLine] : []), ...(beatLine ? [beatLine] : []), ...(weakLine ? [weakLine] : []), ...(shadowLine ? [shadowLine] : []), ...(looseLine ? [looseLine] : []), ...(doorLine ? [doorLine] : []), ...sessLines, ''].filter((x, i, a) => !(x === '' && a[i - 1] === '')).join('\n');
   // Under MAX_WORDS: drop list items from the end, then shorten the scorecard line.
   let items = [...need];
   let text = compose(items);

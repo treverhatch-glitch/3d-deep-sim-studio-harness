@@ -125,7 +125,7 @@ if (isMain(import.meta.url)) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   let dirs = argv.filter((a) => !a.startsWith('--'));
   if (!dirs.length) {
-    const { gameFolder } = await import('./test-rng.mjs');
+    const { gameFolder } = await import('./game.mjs');
     const g = gameFolder(root);
     dirs = [g || '.'];
   }

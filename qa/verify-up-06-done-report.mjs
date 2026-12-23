@@ -34,8 +34,8 @@ const ENV = {
   ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !DROP.test(k))), ...WHO,
   AGENT_EVENTS_FILE: path.join(S, '.studio', 'events.jsonl'), STUDIO_MAIN_ROOT: S,
   STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VERIFY_DETACH: 'off',
-  STUDIO_HOOKS_CHECK: 'off', STUDIO_WORKTREES: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_REACHABILITY: 'off',
-  STUDIO_LANDING_BUILD: 'off', STUDIO_TRAIN: 'off', STUDIO_MACHINE_SCAN: 'off', STUDIO_OWNER_KEY: path.join(TMP, 'no-owner-key.pem'),
+  STUDIO_HOOKS_CHECK: 'off', STUDIO_WORKTREES: 'off', STUDIO_VISUAL_GATE: 'off', 
+  STUDIO_TRAIN: 'off', STUDIO_MACHINE_SCAN: 'off', STUDIO_OWNER_KEY: path.join(TMP, 'no-owner-key.pem'),
   STUDIO_VERIFY_KEY_DIR: path.join(TMP, 'verify-keys'), CI: '', GITHUB_ACTIONS: '',
 };
 const run = (args, env = {}) => spawnSync(process.execPath, args, { cwd: S, env: { ...ENV, ...env }, encoding: 'utf8', windowsHide: true, timeout: 600000 });

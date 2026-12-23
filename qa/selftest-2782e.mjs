@@ -46,7 +46,7 @@ export async function selftest2782E({ dir, report, tmpRoot, root }) {
     return { pub: publicKey.export({ type: 'spki', format: 'pem' }), priv, key: privateKey };
   };
   // 3.40 (g): a protected file that is not on the stand-ins' never-list (qa/*.mjs is: harness/owner-acts.mjs).
-  const PROT = 'cartridges/example-sim/qa.mjs';
+  const PROT = 'engine/_unity/golden.json';
   const touch = (S, text) => fs.appendFileSync(path.join(S, PROT), `\n// ${text}\n`);
 
   // ---- 7a: approve -- protected on the main checkout, judged by the train's base ----
@@ -75,7 +75,7 @@ export async function selftest2782E({ dir, report, tmpRoot, root }) {
     await guard('2.78.2 (e, 7a B-120 again): on the main checkout of a studio that doesn\'t push (origin/main has no owner key, main committed one), `approve -- protected` signs the change set since the key-carrying base (local main: only the re-pinned file), so the train\'s check (base: local main) accepts it; an approval signed with another key says it won\'t verify; STUDIO_KEY_BASE=off keeps origin/main and no key. The main checkout\'s own enforcement stays as on 2.78.1 by default (protected files, weakened tests and task done --force "not enforced"), and STUDIO_MAIN_CHECKOUT_ENFORCE=on (the owner\'s switch) enforces all three there: NEEDS APPROVAL before the owner signs, approved after (fails on 2.78.1: the approval covered the change since origin/main, which also held main\'s own key commit, so its change id never matched and the train said NEEDS APPROVAL; and the switch didn\'t exist)', () => [
       jb.j?.ref === 'main' && jb.j?.moved === 'origin/main' && jb.j?.from === 'main' && jb.j?.offRef === 'origin/main' && jb.j?.offFrom === 'none'
         && showDefault.status === 0 && /aren't enforced/.test(out(showDefault))
-        && showOn.status === 3 && /NEEDS APPROVAL: 1 protected file/.test(out(showOn)) && /cartridges\/example-sim\/qa\.mjs/.test(out(showOn)) && !/studio\/keys/.test(out(showOn))
+        && showOn.status === 3 && /NEEDS APPROVAL: 1 protected file/.test(out(showOn)) && /engine\/_unity\/golden\.json/.test(out(showOn)) && !/studio\/keys/.test(out(showOn))
         && enfDefault.j?.tests === false && enfDefault.j?.force === null && enfOn.j?.tests === true && enfOn.j?.force?.ok === false
         && showOnAfter.status === 0 && /OK: approved by pat/.test(out(showOnAfter))
         && forged.status === 0 && /does not verify with the owner key the checks read/.test(out(forged))

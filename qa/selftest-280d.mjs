@@ -38,32 +38,6 @@ export async function selftest280D({ dir, report, tmpRoot }) {
       && junk.code !== 0 && /Usage:/.test(junk.out) && none.code !== 0, JSON.stringify({ id, before, mid, after, show: show.code, help: help.code, junk: junk.code, none: none.code, junkOut: junk.out.slice(0, 120) })];
   });
 
-  await guard('2.80 (d) #4: the landing build of a studio whose game.json adopts a game builds that game\'s declared tester build (dist), says so honestly when it declares none, and never calls it the template (fails on 2.79.2: "the game is the template cartridge (example-sim)")', async () => {
-    const gf = path.join(dir, 'studio', 'game.json');
-    const had = fs.existsSync(gf) ? fs.readFileSync(gf, 'utf8') : null;
-    const gdir = path.join(dir, 'game', 't280d');
-    const madeGame = !fs.existsSync(gdir);
-    fs.mkdirSync(path.join(gdir, 'dist'), { recursive: true });
-    try {
-      const run = (doc) => {
-        fs.mkdirSync(path.dirname(gf), { recursive: true });
-        fs.writeFileSync(gf, JSON.stringify(doc));
-        const r = probe(`import { gameBrowserBuild } from ${JSON.stringify(u('harness/landing-build.mjs'))};
-const g = await gameBrowserBuild(${JSON.stringify(dir)}, { env: {} });
-console.log('R ' + JSON.stringify({ ok: g.ok, why: g.why, name: g.name, browser: g.cart?.browser }));`, { STUDIO_CARTRIDGE: '', STUDIO_GAME: '' });
-        return JSON.parse((r.out.split('\n').find((l) => l.startsWith('R ')) || 'R {"why":"no output"}').slice(2));
-      };
-      const withBuild = run({ game: 't280d', tester: { build: 'npm run build', dist: 'game/t280d/dist' } });
-      const none = run({ game: 't280d' });
-      return [withBuild.ok === true && withBuild.name === 't280d' && withBuild.browser?.dist === 'game/t280d/dist' && withBuild.browser?.build === 'npm run build'
-        && none.ok === false && /declares no build/.test(none.why) && !/template/.test(none.why), JSON.stringify({ withBuild, none })];
-    } finally {
-      if (had === null) fs.rmSync(gf, { force: true }); else fs.writeFileSync(gf, had);
-      if (madeGame) fs.rmSync(gdir, { recursive: true, force: true });
-      try { fs.rmdirSync(path.join(dir, 'game')); } catch {}
-    }
-  });
-
   await guard('2.80 (d) #6: a dry-run train writes no "build" status (it ends before a verify and never writes "done", so the watcher called it died); a real train still does (fails on 2.79.2: the build status was written for a dry run too)', async () => {
     const src = fs.readFileSync(path.join(dir, 'harness', 'train.mjs'), 'utf8').replace(/\r\n/g, '\n');
     const line = src.split('\n').find((l) => l.includes("writeTrainStatus(root, id, { step: 'build'")) || '';
@@ -104,9 +78,8 @@ console.log('done');`, { AGENT_EVENTS_FILE: evf, STUDIO_TELEMETRY: '' });
   await guard('2.80 (d) #3: studio/game.json saved with a byte-order mark is still read (the studio\'s game, not the template), and a game file that can\'t be parsed is said in one loud line naming it (fails on 2.79.2: both fell back to the template without a word)', async () => {
     const gf = path.join(dir, 'studio', 'game.json');
     const had = fs.existsSync(gf) ? fs.readFileSync(gf) : null;
-    const src = `import { activeGame } from ${JSON.stringify(u('harness/cartridge.mjs'))};
-import { readGameJson } from ${JSON.stringify(u('harness/tester-config.mjs'))};
-console.log('R ' + JSON.stringify({ game: activeGame(), tester: readGameJson().game || null }));`;
+    const src = `import { activeGame, readGameFile } from ${JSON.stringify(u('harness/game.mjs'))};
+console.log('R ' + JSON.stringify({ game: activeGame(), file: readGameFile().game || null }));`;
     try {
       fs.writeFileSync(gf, `﻿${JSON.stringify({ game: 'bom-game' })}\n`);
       const bom = probe(src, { STUDIO_GAME: '', STUDIO_CARTRIDGE: '' });
@@ -114,7 +87,7 @@ console.log('R ' + JSON.stringify({ game: activeGame(), tester: readGameJson().g
       fs.writeFileSync(gf, '{ "game": "broken-game", \n');
       const bad = probe(src, { STUDIO_GAME: '', STUDIO_CARTRIDGE: '' });
       const said = bad.out.split('\n').filter((l) => /studio\/game\.json can't be read as JSON/.test(l)).length;
-      return [j.game?.name === 'bom-game' && j.tester === 'bom-game' && said === 1, JSON.stringify({ j, said, bad: bad.out.slice(-500) })];
+      return [j.game?.name === 'bom-game' && j.file === 'bom-game' && said === 1, JSON.stringify({ j, said, bad: bad.out.slice(-500) })];
     } finally {
       if (had) fs.writeFileSync(gf, had); else fs.rmSync(gf, { force: true });
     }

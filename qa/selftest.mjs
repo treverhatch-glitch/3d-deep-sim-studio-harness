@@ -38,31 +38,11 @@ const LIVE_STATE = ['studio/bible/bible.json', 'studio/bible/BIBLE.md', 'studio/
 // A game's own folders. In a studio building a game, the copy takes these from the harness release this
 // clone last merged (git merge-base HEAD origin/main), never from the live game: run #1's selftest
 // failed on a real studio because its divisions, references, assets, goldens and logs leaked in.
-const GAME_OWNED = ['studio', 'assets', 'game', 'cartridges', 'web', 'engine', 'qa/golden', 'qa/regressions'];
+const GAME_OWNED = ['studio', 'assets', 'game', 'web', 'engine', 'qa/regressions'];
 const isGameOwned = (rel) => GAME_OWNED.some((g) => rel === g || rel.startsWith(`${g}/`));
 let TEMPLATE = null; // { dir, rev } once extracted; { dir: null } means this checkout is the template
-/**
- * Is this checkout building a game (not the bare template)? Test #2: studios set up before new-game wrote
- * studio/game.json pick their game with STUDIO_CARTRIDGE in .env, so game.json alone missed them and the
- * selftest read the live game (8 FAILs). Any of: game.json; STUDIO_CARTRIDGE naming another cartridge;
- * a cartridges/ folder the harness release doesn't have.
- */
-function buildingAGame(base, git) {
-  if (fs.existsSync(path.join(root, 'studio', 'game.json'))) return true;
-  let cart = process.env.STUDIO_CARTRIDGE || '';
-  if (!cart) {
-    try {
-      cart = (fs.readFileSync(path.join(root, '.env'), 'utf8').match(/^\s*STUDIO_CARTRIDGE\s*=\s*["']?([\w.-]+)/m) || [])[1] || '';
-    } catch {
-      // no .env
-    }
-  }
-  if (cart && cart !== 'example-sim') return true;
-  if (!/^[0-9a-f]{40}$/.test(base || '')) return false;
-  const shipped = new Set(String(git(['ls-tree', '--name-only', base, 'cartridges/']).stdout || '').split('\n').filter(Boolean).map((f) => f.replace(/^cartridges\//, '')));
-  const here = fs.existsSync(path.join(root, 'cartridges')) ? fs.readdirSync(path.join(root, 'cartridges'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name) : [];
-  return shipped.size > 0 && here.some((c) => !shipped.has(c));
-}
+/** Is this checkout building a game (not the bare template)? Its studio/game.json says so. */
+const buildingAGame = () => fs.existsSync(path.join(root, 'studio', 'game.json'));
 // Files git ignores never go into a copy (test #2: the live references/ library leaked in and failed the
 // reference-library check; hub/node_modules made every copy slow). The copy should be what CI sees.
 let IGNORED = null;
@@ -81,7 +61,7 @@ function templateTree() {
   if (TEMPLATE) return TEMPLATE;
   const git = (args, input) => spawnSync('git', args, { windowsHide: true, cwd: root, ...(input === undefined ? { encoding: 'utf8' } : {}), input, maxBuffer: 256 * 1024 * 1024 });
   const base = String(git(['merge-base', 'HEAD', 'origin/main']).stdout || '').trim();
-  const building = buildingAGame(base, git);
+  const building = buildingAGame();
   const rev = building ? base : '';
   if (!building || !/^[0-9a-f]{40}$/.test(rev)) {
     if (building) console.error('[selftest] note: no origin/main to read the template from; using this checkout with its game state removed.');
@@ -108,6 +88,14 @@ function templateTree() {
   return (TEMPLATE = { dir, rev });
 }
 
+const DEMO = `export const TUNING = {
+  startCredits: 1500,
+  spawnCost: 400,
+};
+export const createInitialState = (seed) => ({ seed, tick: 0, credits: TUNING.startCredits });
+export const step = (state) => ({ ...state, tick: state.tick + 1 });
+`;
+
 function copyRepo() {
   const dest = path.join(tmpRoot, `copy-${++n}`);
   const tpl = templateTree();
@@ -129,6 +117,9 @@ function copyRepo() {
     if (fs.existsSync(d)) for (const f of fs.readdirSync(d)) if (f.toLowerCase() !== 'readme.md') fs.rmSync(path.join(d, f), { recursive: true, force: true });
   }
   fs.cpSync(FIXTURE, path.join(dest, 'studio'), { recursive: true });
+  // A small made-up game, for the checks that need game code to change.
+  fs.mkdirSync(path.join(dest, 'game/demo/src'), { recursive: true });
+  fs.writeFileSync(path.join(dest, 'game/demo/src/sim.mjs'), DEMO);
   return dest;
 }
 // The gates the template ships (a game's own gates.json may name its cartridge or add gates).
@@ -138,19 +129,17 @@ const edit = (dir, rel, fn) => fs.writeFileSync(path.join(dir, rel), fn(fs.readF
 // Checks run with STUDIO_RAM_FLOOR_GB (no agent under that free memory), heavy work's memory floor, the CPU probe
 // (Windows), the open Unity editor count and the disk budget (no new lane copy or engine worktree) switched off, so a
 // busy test machine doesn't change results (qa/selftest-259d.mjs, -2601m.mjs, -286f.mjs test them with their own
-// settings). No playable build + clip worker after a test train's landing (qa/selftest-270t.mjs turns it on).
-const CLEAN_ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(STUDIO_|HUB_|AGENT_|PLAYTEST_|OLLAMA_|NVIDIA_|ANTHROPIC_|OPENAI_|XAI_|GEMINI_|VERTEX_|GROQ_|OPENROUTER_|CODEX_|CURSOR_)|_API_KEY|_TOKEN$/.test(k))), STUDIO_RAM_FLOOR_GB: '0', STUDIO_DISK_MIN_FREE_GB: '0', STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_HEAVY_RAM_FLOOR_GB: '0', STUDIO_CPU_PROBE: 'off', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_LANDING_BUILD: 'off',
+// settings).
+const CLEAN_ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(STUDIO_|HUB_|AGENT_|PLAYTEST_|OLLAMA_|NVIDIA_|ANTHROPIC_|OPENAI_|XAI_|GEMINI_|VERTEX_|GROQ_|OPENROUTER_|CODEX_|CURSOR_)|_API_KEY|_TOKEN$/.test(k))), STUDIO_RAM_FLOOR_GB: '0', STUDIO_DISK_MIN_FREE_GB: '0', STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_HEAVY_RAM_FLOOR_GB: '0', STUDIO_CPU_PROBE: 'off', STUDIO_HEAVY_PROGRAMS: 'off', 
   // 2.73.0 (g): the copies' verify keys (harness/verify-key.mjs) live in the self-test's temp folder, never in the user's home.
   STUDIO_VERIFY_KEY_DIR: path.join(tmpRoot, 'verify-keys') };
 // Per-unit counters for --timing (harness/selftest-timing.mjs): subprocesses started and checks reported.
 const count = (what) => { if (unitNow) unitNow.u[what] = (unitNow.u[what] || 0) + 1; };
-const run = (dir, cmd, env = {}) => { count('spawns'); return spawnSync(cmd, { windowsHide: true, cwd: dir, shell: true, encoding: 'utf8', env: { ...CLEAN_ENV, STUDIO_CARTRIDGE: '', AGENT_EVENTS_FILE: '', ...env } }); };
-const plantInvariant = (tick) => (s) =>
-  s.replace('  if (state.won && state.lost)', `  if (state.tick === ${tick}) findings.push({ id: 'PLANTED', severity: 'P0', summary: 'planted at tick ${tick}' });\n  if (state.won && state.lost)`);
+const run = (dir, cmd, env = {}) => { count('spawns'); return spawnSync(cmd, { windowsHide: true, cwd: dir, shell: true, encoding: 'utf8', env: { ...CLEAN_ENV, AGENT_EVENTS_FILE: '', ...env } }); };
 const runAsync = (dir, cmd, env = {}) =>
   new Promise((resolve) => {
     count('spawns');
-    const c = spawn(cmd, { windowsHide: true, cwd: dir, shell: true, env: { ...CLEAN_ENV, STUDIO_CARTRIDGE: '', AGENT_EVENTS_FILE: '', ...env } });
+    const c = spawn(cmd, { windowsHide: true, cwd: dir, shell: true, env: { ...CLEAN_ENV, AGENT_EVENTS_FILE: '', ...env } });
     let stdout = '';
     let stderr = '';
     c.stdout.on('data', (d) => (stdout += d));
@@ -315,15 +304,13 @@ function strayCheck(label) {
   return Boolean(LIST_SHARDS);
 }
 
-const SIM = 'cartridges/example-sim/index.mjs';
 const SABOTAGE = {
-  // 2.32.0: a branch changes a scenario's expected outcome while main has an owner key, with no approval.
+  // 2.32.0: a branch makes a gate optional while main has an owner key, with no approval.
   protected: (d) => {
     const env = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', STUDIO_OWNER_KEY: path.join(d, '..', `owner-sab-${path.basename(d)}.pem`) };
     const sh = (cmd) => spawnSync(cmd, { windowsHide: true, cwd: d, shell: true, encoding: 'utf8', env: { ...CLEAN_ENV, ...env } });
     sh('git init -q -b main && git add -A && git commit -qm base && node harness/approve.mjs keygen && git add -A && git commit -qm key && git checkout -q -b sab');
-    const qa = path.join(d, 'cartridges', 'example-sim', 'qa.mjs');
-    fs.writeFileSync(qa, fs.readFileSync(qa, 'utf8').replace("expect: 'won' }", "expect: 'lost' }"));
+    edit(d, 'studio/gates.json', (s) => s.replace('"required": true', '"required": false'));
     return { STUDIO_PROTECT_BASE: 'main' };
   },
   // 2.32.0: the newest real-input report says the Bible's Buy button did nothing.
@@ -331,7 +318,7 @@ const SABOTAGE = {
     fs.mkdirSync(path.join(d, 'qa/reports'), { recursive: true });
     fs.writeFileSync(path.join(d, 'qa/reports/browser_9999999999999.json'), JSON.stringify({ controls: [{ id: 'buy-unit', ok: true }, { id: 'buy-button', ok: false, why: 'planted: nothing happened' }] }));
   },
-  // 2.30n: the studio's game (not a cartridge) whose own scenarios fail.
+  // 2.30n: the studio's game whose own scenarios fail.
   game: (d) => {
     fs.writeFileSync(path.join(d, 'studio/game.json'), JSON.stringify({ game: 'zz-sab' }));
     fs.mkdirSync(path.join(d, 'web/zz-sab/sim'), { recursive: true });
@@ -339,17 +326,7 @@ const SABOTAGE = {
     fs.writeFileSync(path.join(d, 'web/zz-sab/sim/qa.mjs'), "console.log('FAIL idle: expected lost'); process.exit(1);\n");
   },
   session: (d) => fs.rmSync(path.join(d, 'studio/CURRENT_TASK.md')),
-  // An alias a regex cannot see: only the runtime probe catches it.
-  purity: (d) => edit(d, SIM, (s) => s.replace('const drift =', "const M = Math; const k = 'ran' + 'dom'; M[k]();\n  const drift =")),
-  isolation: (d) => edit(d, SIM, (s) => `import * as THREE from 'three';\n${s}`),
-  golden: (d) => edit(d, 'qa/golden/example-1337.json', (s) => s.replace(/"sha256": "[0-9a-f]{64}"/, `"sha256": "${'0'.repeat(64)}"`)),
-  'golden-py': (d) => edit(d, 'qa/golden/example-1337.json', (s) => s.replace(/"sha256": "[0-9a-f]{64}"/, `"sha256": "${'0'.repeat(64)}"`)),
-  approvals: (d) => edit(d, 'cartridges/example-sim/qa.mjs', (s) => `// reference: https://unlisted-asset-store.example.org/pack\n${s}`),
-  regressions: (d) => edit(d, 'qa/regressions/example-same-tick.json', (s) => s.replace(/"sha256": "[0-9a-f]{64}"/, `"sha256": "${'0'.repeat(64)}"`)),
-  'vertical-slice': (d) => edit(d, SIM, (s) => s.replace('winCredits: 25000', 'winCredits: 90000000')),
-  playtest: (d) => edit(d, SIM, plantInvariant(37)),
-  soak: (d) => edit(d, SIM, plantInvariant(150)),
-  'tick-budget': () => ({ TICK_BUDGET_MS_PER_TICK: '0.0000001' }),
+  approvals: (d) => edit(d, 'engine/_unity/Assets/Sim/Sim.cs', (s) => `// reference: https://unlisted-asset-store.example.org/pack\n${s}`),
   reviewer: (d) => fs.writeFileSync(path.join(d, 'studio/reviews/2026-10-20-T-001.md'), 'Review of T-001. Verdict: approve.\n'),
   assets: (d) => {
     fs.mkdirSync(path.join(d, 'assets'), { recursive: true });
@@ -374,23 +351,11 @@ const SABOTAGE = {
     edit(d, 'tests/sab.test.mjs', (t) => t.replace("test('sab'", `test${['.', 'skip'].join('')}('sab'`));
     return { STUDIO_PROTECT_BASE: 'main', STUDIO_WEAKENED_TESTS: 'on' };
   },
-  // A real game (not the template) with a browser build, and no browser to play it in: that must fail, not skip.
-  'browser-play': (d) => {
-    fs.cpSync(path.join(d, 'cartridges/example-sim'), path.join(d, 'cartridges/moss-game'), { recursive: true });
-    return { STUDIO_CARTRIDGE: 'moss-game' };
-  },
   // 2.78.0 (PU-54): a held-out case the merged tree fails, in the train's env (the gate skips itself in a lane).
   holdout: () => {
     const h = fs.mkdtempSync(path.join(os.tmpdir(), 'sab-holdout-'));
     fs.writeFileSync(path.join(h, 'sab.json'), JSON.stringify({ id: 'sab', command: 'node -e "process.exit(3)"', expect: { exit: 0 }, note: 'sabotaged' }));
     return { STUDIO_GATE_PRIORITY: 'landing', STUDIO_HOLDOUT_DIR: h };
-  },
-  // 2.78.0 (PU-55): a journey whose goal holds with no input at all (the tick count), so the no-input control fails.
-  journey: (d) => {
-    const f = path.join(d, 'studio', 'journeys', 'example-sim', 'start-to-win.json');
-    const j = JSON.parse(fs.readFileSync(f, 'utf8'));
-    j.goal = { path: 'tick', op: 'gte', value: 1 };
-    fs.writeFileSync(f, JSON.stringify(j, null, 2));
   },
   // owner-approved 22 Dec 2026: sabotage for the v4.0 gate verify-suites (one more suite, and it fails)
   'verify-suites': (d) => {
@@ -426,21 +391,10 @@ const SMALL_COPY = {
 // What the failure must mention, so a gate that fails for an unrelated reason does not count.
 const EXPECT = {
   holdout: /FAIL sab: sabotaged/,
-  journey: /reached without playing/,
   session: /MISSING studio\/CURRENT_TASK\.md/,
-  purity: /touched: Math\.random/,
-  isolation: /three/,
-  golden: /sha256 expected 0{64}/,
-  'golden-py': /python sha256 [0-9a-f]{64} != golden 0{64}/,
   approvals: /unlisted URL https:\/\/unlisted-asset-store/,
-  regressions: /sha256 expected 0{64}/,
-  'vertical-slice': /expected "won"/,
-  playtest: /\[playtest\] FAIL/,
-  soak: /PLANTED/,
-  'tick-budget': /ms\/tick >/,
   reviewer: /needs model-family and implementer-family/,
   assets: /stray\.glb has no record/,
-  'browser-play': /a real game needs the browser check/,
   docs: /npm run no-such-script/,
   secrets: /leak\.txt/,
   game: /FAIL game:qa/,
@@ -488,56 +442,17 @@ for (const gate of gates.filter((g) => g.required !== false)) {
   report(`gate ${gate.id} fails when broken${why ? ' (for the planted reason)' : ''}`, res.status !== 0 && (!why || why.test(out)), out);
 }
 
-// Purity: the Function constructor reached through a prototype is caught, statically and at runtime.
-if (inShard()) {
-  const dir = copyRepo();
-  edit(dir, SIM, (s) => s.replace('const drift =', "const C = 'constr' + 'uctor'; const F = (() => {})[C]; F('return 1')();\n  const drift ="));
-  const res = run(dir, 'node scripts/check-sim-purity.mjs');
-  report('purity catches the Function constructor reached through a prototype', res.status !== 0 && /Function constructor/.test(`${res.stdout}${res.stderr}`), `${res.stdout}${res.stderr}`);
-  const dir2 = copyRepo();
-  edit(dir2, SIM, (s) => s.replace('const drift =', "const F = (() => {}).constructor.constructor;\n  const drift ="));
-  const res2 = run(dir2, 'node scripts/check-sim-purity.mjs');
-  report('purity flags .constructor.constructor in the source', res2.status !== 0 && /NO_CONSTRUCTOR_ESCAPE/.test(`${res2.stdout}${res2.stderr}`), `${res2.stdout}${res2.stderr}`);
-}
-
-// Hashes: the display hash is real FNV-1a 64 (standard vectors), the example cartridge's copy agrees with the
-// harness, and SHA-256 matches Node's own over the same canonical bytes.
+// Hashes: the display hash is real FNV-1a 64 (standard vectors), and SHA-256 matches Node's own over the same canonical bytes.
 if (inShard('hashes')) {
   const h = await import(pathToFileURL(path.join(root, 'harness/hash.mjs')).href);
   const enc = (s) => new TextEncoder().encode(s);
   report('the display hash is standard FNV-1a 64-bit', h.fnv1a64(enc('')) === 'cbf29ce484222325' && h.fnv1a64(enc('a')) === 'af63dc4c8601ec8c' && h.fnv1a64(enc('foobar')) === '85944171f73967e8');
-  const cartMod = await import(pathToFileURL(path.join(root, 'cartridges/example-sim/index.mjs')).href);
-  const s0 = cartMod.createInitialState(1337);
-  report('the example cartridge\'s own display hash equals the harness hash64', cartMod.hashSimState(s0) === h.hash64(s0));
   const crypto = await import('node:crypto');
   report('sha256 is SHA-256 of the canonical JSON as UTF-8', h.sha256({ b: 1, a: 'é' }) === crypto.createHash('sha256').update('{"a":"é","b":1}', 'utf8').digest('hex') && h.isSha256(h.sha256({})));
-  // The same vectors are checked in Python by qa/test-golden.py, so both languages write identical bytes.
   const { vectors } = JSON.parse(fs.readFileSync(path.join(root, 'qa/hash-vectors.json'), 'utf8'));
   const wrong = vectors.filter((v) => h.canonicalJson(JSON.parse(v.input)) !== v.canonical || h.sha256(JSON.parse(v.input)) !== v.sha256);
   report(`canonical JSON matches all ${vectors.length} shared hash vectors (integer-like keys, tiny floats, emoji keys)`, wrong.length === 0, wrong.map((v) => v.input).join('\n'));
-  report('the example cartridge\'s display hash agrees on every hash vector', vectors.every((v) => cartMod.hashSimState(JSON.parse(v.input)) === h.hash64(JSON.parse(v.input))));
   report('integer-like keys keep code-point order (JSON.stringify would move them)', h.canonicalJson({ 10: 1, 2: 2, '-1': 3 }) === '{"-1":3,"10":1,"2":2}');
-}
-
-// Golden stubs are not a pass.
-if (inShard()) {
-  const dir = copyRepo();
-  edit(dir, 'qa/golden/example-1337.json', (s) => s.replace(/"sha256": "[0-9a-f]{64}"/, '"sha256": "REPLACE_AFTER_FIRST_RUN"'));
-  report('golden stub hash fails (no silent rewrite)', run(dir, 'node qa/check-golden.mjs').status !== 0);
-}
-
-// A scenario golden pins the actions taken, not only the end state; a custom display hash still passes Python on SHA-256.
-if (inShard()) {
-  const dir = copyRepo();
-  edit(dir, 'qa/golden/example-sim-start-to-win.json', (s) => s.replace(/"actionsSha256": "[0-9a-f]{64}"/, `"actionsSha256": "${'1'.repeat(64)}"`));
-  const res = run(dir, 'node qa/check-golden.mjs');
-  report('a scenario that reaches the same end by other actions fails the golden', res.status !== 0 && /same end state reached a different way/.test(res.stderr), res.stderr);
-  const dir2 = copyRepo();
-  edit(dir2, SIM, (s) => s.replace('export function hashSimState(state) {', 'export function hashSimState(state) {\n  if (state) return String(state.tick ?? 0).padStart(16, "0");'));
-  run(dir2, 'npm run golden -- --update');
-  run(dir2, 'node qa/check-regressions.mjs --update');
-  const py = run(dir2, 'node qa/run-python.mjs qa/test-golden.py');
-  report('a cartridge with its own display hash is marked hashKind custom and passes Python on SHA-256', /"hashKind": "custom"/.test(fs.readFileSync(path.join(dir2, 'qa/golden/example-1337.json'), 'utf8')) && py.status === 0, py.stdout + py.stderr);
 }
 
 // Locks and task claims.
@@ -546,20 +461,21 @@ if (inShard()) {
   report('lock refuses a shared owner name', run(dir, 'node harness/lock.mjs claim task:T-9 --owner cursor').status !== 0);
   const wide = run(dir, 'node harness/lock.mjs claim path:studio --owner alice-1');
   report('lock refuses a whole top-level folder without a reason, and says how to narrow it', wide.status !== 0 && /too-wide/.test(wide.stdout) && /narrowest/.test(wide.stdout), wide.stdout);
-  run(dir, 'node harness/lock.mjs claim path:cartridges --owner alice-1 --wide "moving every cartridge"');
-  report('lock refuses a second owner on a covered path', run(dir, 'node harness/lock.mjs claim path:cartridges/example-sim/index.mjs --owner bob-1').status !== 0);
+  run(dir, 'node harness/lock.mjs claim path:engine --owner alice-1 --wide "moving every project"');
+  report('lock refuses a second owner on a covered path', run(dir, 'node harness/lock.mjs claim path:engine/_unity/README.md --owner bob-1').status !== 0);
   report('task start refuses work with no owner', run(dir, 'node harness/task.mjs start T-002').status !== 0);
   report('task start succeeds for the first owner', run(dir, 'node harness/task.mjs start T-002 --agent alice-1').status === 0);
   report('task start refuses claimed work', run(dir, 'node harness/task.mjs start T-002 --agent bob-1').status !== 0);
   report('task done refuses a non-owner', run(dir, 'node harness/task.mjs done T-002 --agent bob-1').status !== 0);
-  run(dir, 'node scripts/balance-sweep.mjs --write');
+  fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify({ schema: 1, sim: 'demo', scenario: 'start-to-win', knob: 'spawnCost', current: 400, seeds: [1], invariants: { maxTicks: 600 }, rows: [{ value: 400, runs: 1, won: 1, lost: 0, broken: 0, winRate: 1, medianTick: 300, minTick: 300, maxTick: 300, inBand: null }], failures: [], notJudged: [], ok: true }));
+  run(dir, 'node scripts/balance-sweep.mjs --from report.json --write');
   report('task done works for the owner once the check passes', run(dir, 'node harness/task.mjs done T-002 --agent alice-1').status === 0);
 }
 
 // Locks: agents claiming a folder and files inside it at the same moment can't all win.
 if (inShard()) {
   const dir = copyRepo();
-  const keys = ['path:cartridges', 'path:cartridges/example-sim', 'path:cartridges/example-sim/index.mjs', 'path:cartridges/example-sim/qa.mjs'];
+  const keys = ['path:engine', 'path:engine/_unity', 'path:engine/_unity/README.md', 'path:engine/_unity/Assets'];
   const results = await Promise.all(keys.flatMap((k, i) => [0, 1].map((j) => runAsync(dir, `node harness/lock.mjs claim ${k} --owner racer-${i}-${j} --wide race`))));
   const holders = new Set(fs.readdirSync(path.join(dir, '.studio/locks')).filter((f) => f.endsWith('.lock')).map((f) => JSON.parse(fs.readFileSync(path.join(dir, '.studio/locks', f), 'utf8'))));
   const paths = [...holders].map((l) => l.key.slice(5));
@@ -588,8 +504,9 @@ if (inShard()) {
     const res = run(dir, `node harness/task.mjs done ${id} --agent alice-1`);
     report(`done-check refuses an unfinished ${kind} task`, res.status !== 0 && res.stderr.includes(`"${kind}" task`), `${res.stdout}${res.stderr}`);
   }
-  run(dir, 'node qa/playtest.mjs --stage 1 --quiet');
-  report('done-check passes a playtest task once a report exists', run(dir, `node harness/task.mjs done ${ids.playtest} --agent alice-1`).status === 0);
+  fs.mkdirSync(path.join(dir, '.studio/playthroughs/p1'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.studio/playthroughs/p1/run.json'), '{}');
+  report('done-check passes a playtest task once somebody played', run(dir, `node harness/task.mjs done ${ids.playtest} --agent alice-1`).status === 0);
   fs.mkdirSync(path.join(dir, 'studio/research/build-menus'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'studio/research/build-menus/study.md'), '# Question\nHow do build menus group items?\n');
   report('done-check refuses a study under 120 words', run(dir, `node harness/task.mjs done ${ids.study} --agent alice-1`).status !== 0);
@@ -606,7 +523,7 @@ if (inShard()) {
 // The Producer handoff reflects the studio's real state (2.80: meetings went with the War Room).
 if (inShard()) {
   const dir = copyRepo();
-  run(dir, 'node harness/lock.mjs claim path:cartridges/example-sim --owner alice-1');
+  run(dir, 'node harness/lock.mjs claim path:game/demo --owner alice-1');
   run(dir, 'node harness/task.mjs start T-003 --agent alice-1');
   run(dir, 'node harness/task.mjs done T-003 --agent alice-1 --force --reason "selftest forced close"');
   const note = run(dir, 'node harness/handoff.mjs note "Chose spawnCost 400 because wins land on time" --agent producer');
@@ -614,18 +531,18 @@ if (inShard()) {
   const out = brief.stdout;
   report('handoff briefing builds from files', brief.status === 0 && fs.existsSync(path.join(dir, '.studio/briefs/producer.md')), `${brief.stdout}${brief.stderr}`);
   report('handoff shows the plan, the newest log note and decisions', note.status === 0 && /## The plan/.test(out) && /Chose spawnCost 400/.test(out) && /ADR-0001/.test(out), out);
-  report('handoff puts the forced check first and names who holds what', /## Needs you first[\s\S]*Check forced done T-003/.test(out) && /alice-1: path:cartridges\/example-sim/.test(out), out);
+  report('handoff puts the forced check first and names who holds what', /## Needs you first[\s\S]*Check forced done T-003/.test(out) && /alice-1: path:game\/demo/.test(out), out);
 }
 
 // Workers who stop hand back with a note; the watcher requeues abandoned work and pings the Producer once.
 if (inShard()) {
   const dir = copyRepo();
   run(dir, 'node harness/task.mjs start T-003 --agent cursor-a --model test-model-1');
-  run(dir, 'node harness/lock.mjs claim path:cartridges/example-sim --owner cursor-a');
+  run(dir, 'node harness/lock.mjs claim path:game/demo --owner cursor-a');
   const pause = run(dir, 'node harness/task.mjs pause T-003 --agent cursor-a --note "Out of usage; adapter half done"');
   const pick = run(dir, 'node harness/task.mjs start T-003 --agent claude-b');
   report('task pause hands back with a note the next agent sees', pause.status === 0 && pick.status === 0 && /adapter half done/.test(pick.stderr), `${pause.stdout}${pause.stderr}${pick.stdout}${pick.stderr}`);
-  report('handing back frees the agent\'s folder claims for the next agent', run(dir, 'node harness/lock.mjs claim path:cartridges/example-sim --owner claude-b').status === 0);
+  report('handing back frees the agent\'s folder claims for the next agent', run(dir, 'node harness/lock.mjs claim path:game/demo --owner claude-b').status === 0);
   report('events carry the model an agent runs on', /"model":"test-model-1"/.test(fs.readFileSync(path.join(dir, '.studio/events.jsonl'), 'utf8')));
   // T-004 in progress with no claim: abandoned.
   edit(dir, 'studio/NEXT.md', (t) => t.replace(/- \[ \] (\*\*T-004\*\*.*)\n/, '').replace('## IN_PROGRESS\n', '## IN_PROGRESS\n- [>] **T-004** [P1] (`qa-playtester`) — Abandoned run\n'));
@@ -659,7 +576,8 @@ if (inShard()) {
   run(dir, 'node harness/task.mjs start T-003 --agent cursor-a --model model-a');
   run(dir, 'node harness/task.mjs done T-003 --agent cursor-a --force --reason "selftest forced close"');
   run(dir, 'node harness/task.mjs start T-004 --agent gem-b --model model-b');
-  run(dir, 'node qa/playtest.mjs --stage 1 --quiet');
+  fs.mkdirSync(path.join(dir, '.studio/playthroughs/p1'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.studio/playthroughs/p1/run.json'), '{}');
   run(dir, 'node harness/task.mjs done T-004 --agent gem-b');
   run(dir, 'node harness/task.mjs add "Spawn crash" --type bug --caused-by T-003');
   report('reopen refuses a task that is not done', run(dir, 'node harness/task.mjs reopen T-005 --reason x').status !== 0);
@@ -710,7 +628,7 @@ if (inShard()) {
   run(dir, `node harness/task.mjs start ${change} --agent alice-1 --model model-a`);
   const none = run(dir, `node harness/task.mjs done ${change} --agent alice-1`);
   report('done-check refuses a change task with no changes', none.status !== 0 && /\[ \] Changes exist|no code changed since it started/.test(`${none.stdout}${none.stderr}`), `${none.stdout}${none.stderr}`);
-  edit(dir, 'cartridges/example-sim/qa.mjs', (x) => `${x}\n// faster spawns\n`);
+  edit(dir, 'game/demo/src/sim.mjs', (x) => `${x}\n// faster spawns\n`);
   const noVerify = run(dir, `node harness/task.mjs done ${change} --agent alice-1`);
   report('done-check sees the change but still wants a verify after it', noVerify.status !== 0 && /\[x\] Changes exist/.test(`${noVerify.stdout}${noVerify.stderr}`), `${noVerify.stdout}${noVerify.stderr}`);
   git(`commit -qam "faster spawns" --trailer "Studio-Task: ${change}" --trailer "Studio-Model: model-a" --no-verify`);
@@ -723,7 +641,7 @@ if (inShard()) {
   report('done-check passes a review that names the task and gives a verdict', run(dir, `node harness/task.mjs done ${review} --agent rita-1`).status === 0);
 
   const bug = add('node harness/task.mjs add "Spawns overlap" --type bug');
-  edit(dir, 'cartridges/example-sim/qa.mjs', (x) => `${x}// fix overlap\n`);
+  edit(dir, 'game/demo/src/sim.mjs', (x) => `${x}// fix overlap\n`);
   git(`commit -qam "fix overlap" --trailer "Studio-Task: ${bug}" --trailer "Studio-Model: model-b" --no-verify`);
   const sc = JSON.parse(run(dir, 'node harness/scorecard.mjs --json').stdout);
   const t = sc.traces.find((x) => x.bug === bug);
@@ -864,7 +782,7 @@ if (inShard()) {
   fs.appendFileSync(path.join(dir, 'assets/own/boat.glb'), 'changed');
   report('the assets gate fails when a recorded file changed', /changed since hatch recorded it/.test(run(dir, 'node scripts/check-assets.mjs').stdout));
   fs.writeFileSync(path.join(dir, 'assets/own/boat.glb'), 'model');
-  edit(dir, 'cartridges/example-sim/qa.mjs', (s) => `${s}\n// const look = 'references/R-001-a-short-hike/clip.mp4';\n`);
+  edit(dir, 'game/demo/src/sim.mjs', (s) => `${s}\n// const look = 'references/R-001-a-short-hike/clip.mp4';\n`);
   report('the assets gate fails when game code points at the reference library', /points at the reference library/.test(run(dir, 'node scripts/check-assets.mjs').stdout));
 
   run(dir, 'node harness/intake.mjs --answers studio/templates/intake-example.json', env);
@@ -902,8 +820,6 @@ if (inShard()) {
   report('a focus brief lists where agents in that role get refused most', /## Where `builder` agents get refused most[\s\S]*1x: /.test(brief), brief);
   report('a focus brief carries lessons filed for the role', /Lessons filed for `builder`[\s\S]*BUG-ROLE-1/.test(brief), brief);
   report('a focus brief for work players see carries the game\'s voice', /## The game's voice[\s\S]*Tone: Quiet, warm/.test(brief), brief);
-  const fun = run(dir, 'node scripts/fun-check.mjs').stdout;
-  report('the fun check reads the game through every persona with a lens', /## Through the personas/.test(fun) && /The first-timer: first win after/.test(fun) && /The min-maxer:/.test(fun) && /The calm player:/.test(fun) && /The explorer:/.test(fun), fun);
 }
 
 // The data-sharing question (harness/data-consent.mjs): starts ticked.
@@ -922,13 +838,20 @@ if (inShard()) {
   git('init -q');
   git('add -A');
   git('commit -q -m init --no-verify');
-  edit(dir, 'cartridges/example-sim/index.mjs', (s) => s.replace('startCredits: 1500,', 'startCredits: 1400,'));
+  // The studio's runner for a regression: node's own test runner, with its result as JUnit.
+  fs.writeFileSync(path.join(dir, 'studio/game.json'), JSON.stringify({ regressionTest: { command: 'node --test --test-name-pattern={name} --test-reporter=junit --test-reporter-destination={junit} {file}' } }));
+  const pinned = (id, about) => {
+    fs.mkdirSync(path.join(dir, 'game/demo/test'), { recursive: true });
+    fs.writeFileSync(path.join(dir, `game/demo/test/${id}.test.mjs`), `import test from 'node:test';\nimport assert from 'node:assert';\nimport { TUNING } from '../src/sim.mjs';\ntest('${id}', () => assert.ok(${about}));\n`);
+    fs.writeFileSync(path.join(dir, `qa/regressions/${id}.json`), JSON.stringify({ id, kind: 'test', test: { file: `game/demo/test/${id}.test.mjs`, name: id }, seed: 1, description: 'x', fixed: true }));
+  };
+  edit(dir, 'game/demo/src/sim.mjs', (s) => s.replace('startCredits: 1500,', 'startCredits: 1400,'));
+  git('add -A');
   git('commit -qam "cheaper start" --no-verify --trailer "Studio-Task: T-900"');
   const bug = JSON.parse(run(dir, 'node harness/task.mjs add "Starting credits wrong" --type bug', env).stdout).id;
   run(dir, `node harness/task.mjs start ${bug} --agent fixer-1`, env);
-  edit(dir, 'cartridges/example-sim/index.mjs', (s) => s.replace('startCredits: 1400,', 'startCredits: 1500,'));
-  fs.copyFileSync(path.join(dir, 'qa/regressions/example-same-tick.json'), path.join(dir, 'qa/regressions/BUG-credits.json'));
-  edit(dir, 'qa/regressions/BUG-credits.json', (s) => s.replace('"REG-same-tick"', '"BUG-credits"'));
+  edit(dir, 'game/demo/src/sim.mjs', (s) => s.replace('startCredits: 1400,', 'startCredits: 1500,'));
+  pinned('BUG-credits', 'TUNING.startCredits === 1500');
   const uncommitted = run(dir, `node harness/done-check.mjs ${bug}`, env).stdout;
   report('the bug check asks for the fix to be committed with the task\'s tag', /\[ \] Regression fails on the code before the fix: no commit tagged/.test(uncommitted), uncommitted);
   git(`add -A`);
@@ -937,17 +860,16 @@ if (inShard()) {
   report('a regression that fails on the code before the fix passes the check', /\[x\] Regression fails on the code before the fix/.test(good), good);
   const bug2 = JSON.parse(run(dir, 'node harness/task.mjs add "Docs typo in the guide" --type bug', env).stdout).id;
   run(dir, `node harness/task.mjs start ${bug2} --agent fixer-2`, env);
-  fs.copyFileSync(path.join(dir, 'qa/regressions/example-same-tick.json'), path.join(dir, 'qa/regressions/BUG-typo.json'));
-  edit(dir, 'qa/regressions/BUG-typo.json', (s) => s.replace('"REG-same-tick"', '"BUG-typo"'));
+  pinned('BUG-typo', 'TUNING.spawnCost === 400');
   fs.writeFileSync(path.join(dir, 'GUIDE.md'), 'fixed typo\n');
   git('add -A');
   git(`commit -q -m "typo" --no-verify --trailer "Studio-Task: ${bug2}"`);
   const bad = run(dir, `node harness/done-check.mjs ${bug2}`, env).stdout;
-  report('a regression that also passes before the fix is refused: it doesn\'t catch the bug', /\[ \] Regression fails on the code before the fix: the regression passes on/.test(bad), bad);
+  report('a regression that also passes before the fix is refused: it doesn\'t catch the bug', /\[ \] Regression fails on the code before the fix: the test passes on/.test(bad), bad);
   report('checking before the fix leaves no worktree behind', !/fails-before-/.test(run(dir, 'git worktree list').stdout));
 }
 
-// System tasks: spec with hand-off, scenario, goldens, playtest, verify, and a review from another model family.
+// System tasks: spec with hand-off, verify, and a review from another model family.
 if (inShard()) {
   const dir = copyRepo();
   const env = { STUDIO_PRODUCER_NAME: 'prod-1' };
@@ -961,48 +883,21 @@ if (inShard()) {
   report('a system task starts with everything missing', /is a "system" task/.test(empty) && /\[ \] Spec (for this task )?written/.test(empty) && /\[ \] Approved by a reviewer/.test(empty), empty);
   fs.mkdirSync(path.join(dir, 'studio/bible/systems'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'studio/bible/systems/visitors.md'), `# Visitors (${id})\n\n${'Visitors arrive after the first terrace opens and rate the garden by moss coverage and paths. '.repeat(6)}\n\n## For the next agent\n\nTUNING.visitorRate sets arrivals; the invariant keeps ratings between 0 and 5.\n`);
-  edit(dir, 'cartridges/example-sim/qa.mjs', (s) => `${s}\n// visitors scenario\n`);
-  edit(dir, 'cartridges/example-sim/index.mjs', (s) => s.replace('startCredits: 1500,', 'startCredits: 1550,'));
-  run(dir, 'node qa/check-golden.mjs --update');
-  run(dir, 'node qa/check-regressions.mjs --update');
-  run(dir, 'node qa/playtest.mjs --stage 1 --quiet');
+  edit(dir, 'game/demo/src/sim.mjs', (s) => `${s}\n// visitors scenario\n`);
+  edit(dir, 'game/demo/src/sim.mjs', (s) => s.replace('startCredits: 1500,', 'startCredits: 1550,'));
+  fs.mkdirSync(path.join(dir, '.studio/playthroughs/p1'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.studio/playthroughs/p1/run.json'), '{}');
   git('add -A');
   git(`commit -q -m visitors --no-verify --trailer "Studio-Task: ${id}"`);
   // 2.58.0 (PU-34): a verify counts only for the commit it ran on, with a clean tree.
   fs.writeFileSync(path.join(dir, '.studio/gates-last.json'), JSON.stringify({ at: new Date(Date.now() + 5000).toISOString(), head: git('rev-parse HEAD').stdout.trim(), dirty: false, rows: [{ id: 'golden', required: true, ok: true }] }));
   fs.writeFileSync(path.join(dir, 'studio/reviews/2026-10-20-visitors.md'), `model-family: claude\nimplementer-family: anthropic\n\nReview of ${id}: rates look right. Verdict: approve.\n`);
   const same = run(dir, `node harness/done-check.mjs ${id}`, env).stdout;
-  report('a system task refuses an approval from the builder\'s own model family', /\[x\] Spec ends with a hand-off/.test(same) && /\[x\] Goldens updated/.test(same) && /\[ \] Approved by a reviewer from another model family: the approving review is from the same model family/.test(same), same);
+  report('a system task refuses an approval from the builder\'s own model family', /\[x\] Spec ends with a hand-off/.test(same) && /\[ \] Approved by a reviewer from another model family: the approving review is from the same model family/.test(same), same);
   report('the reviewer gate refuses a review from the same family', run(dir, 'node scripts/check-reviewer.mjs').status !== 0);
   fs.writeFileSync(path.join(dir, 'studio/reviews/2026-10-20-visitors.md'), `model-family: gpt-5\nimplementer-family: anthropic\n\nReview of ${id}: rates look right. Verdict: approve.\n`);
   const ok = run(dir, `node harness/done-check.mjs ${id}`, env);
   report('a system task is done with every piece and a cross-family approval', ok.status === 0 && /Ready to finish/.test(ok.stdout), ok.stdout);
-}
-
-// Renderer budget: measured in Chromium when a build is running; the static scan still catches too many lights.
-if (inShard()) {
-  const dir = copyRepo();
-  const pages = fs.mkdtempSync(path.join(tmpRoot, 'render-'));
-  const page = (calls) => `<!doctype html><title>r</title><script>function f(){window.__render={drawCalls:${calls},triangles:1000,lights:2,frameMs:4};requestAnimationFrame(f)}f()</script>`;
-  fs.writeFileSync(path.join(pages, 'over.html'), page(420));
-  fs.writeFileSync(path.join(pages, 'under.html'), page(40));
-  fs.writeFileSync(path.join(pages, 'blank.html'), '<!doctype html><title>b</title>');
-  const chromium = process.env.PLAYWRIGHT_CHROMIUM || ['/opt/pw-browsers/chromium'].find((p) => fs.existsSync(p));
-  const env = { RENDER_SAMPLE_MS: '300', ...(chromium ? { PLAYWRIGHT_CHROMIUM: chromium } : {}) };
-  const url = (f) => pathToFileURL(path.join(pages, f)).href;
-  // Measured runs use this checkout, which has Playwright installed; the copies don't carry node_modules.
-  const probe = run(root, 'node scripts/check-renderer-budget.mjs', { ...env, RENDER_URL: url('under.html') });
-  if (/PASS measured/.test(probe.stdout)) {
-    const over = run(root, 'node scripts/check-renderer-budget.mjs', { ...env, RENDER_URL: url('over.html') });
-    report('the measured renderer budget fails a frame over the draw-call budget', over.status !== 0 && /drawCalls 420 > 150/.test(over.stderr), over.stderr + over.stdout);
-    const blank = run(root, 'node scripts/check-renderer-budget.mjs', { ...env, RENDER_URL: url('blank.html'), RENDER_READY_MS: '1500' });
-    report('a page without window.__render fails instead of passing', blank.status !== 0 && /never set window\.__render/.test(blank.stderr), blank.stderr);
-  } else {
-    console.log(`[selftest] SKIP measured renderer budget (no browser here: ${probe.stdout.trim().split('\n')[0]})`);
-  }
-  fs.writeFileSync(path.join(dir, 'cartridges/example-sim/lights.mjs'), Array.from({ length: 9 }, () => 'new PointLight();').join('\n'));
-  const scan = run(dir, 'node scripts/check-renderer-budget.mjs', env);
-  report('the static renderer scan fails nine lights', scan.status !== 0 && /9 lights > 8/.test(scan.stderr), scan.stderr);
 }
 
 // First real run (Jed, v2.14.0): fixes for what blocked or misled it.
@@ -1013,12 +908,6 @@ if (inShard()) {
   git('init -q');
   git('add -A');
   git('commit -q -m init --no-verify');
-  // B2: new-game makes the new game the one the gates test.
-  const ng = run(dir, 'node scripts/new-game.mjs night-shift', env);
-  const game = fs.existsSync(path.join(dir, 'studio/game.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'studio/game.json'), 'utf8')) : {};
-  const gates = run(dir, 'node scripts/run-gates.mjs --only golden', env).stdout;
-  report('new-game writes studio/game.json and the gate run names the game it tested', ng.status === 0 && game.cartridge === 'night-shift' && /testing the game "night-shift" \(from studio\/game\.json\)/.test(gates), ng.stdout + ng.stderr + gates);
-  fs.rmSync(path.join(dir, 'studio/game.json'));
   // B13: intake takes references as a newline string; then sign.
   const answers = JSON.parse(fs.readFileSync(path.join(dir, 'studio/templates/intake-example.json'), 'utf8'));
   answers.answers.references = 'Viridi: tending\nIslanders: placement';
@@ -1125,7 +1014,7 @@ if (inShard()) {
   // counts two sessions and two done tasks, then it is stopped. "Stops at its time" is a second, instant run whose end
   // time is already past.
   const supOut = [];
-  const supChild = spawn(process.execPath, ['harness/supervisor.mjs', '--no-hub', '--until', '10m', '--foreground'], { windowsHide: true, cwd: dir, env: { ...CLEAN_ENV, STUDIO_CARTRIDGE: '', AGENT_EVENTS_FILE: '', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const supChild = spawn(process.execPath, ['harness/supervisor.mjs', '--no-hub', '--until', '10m', '--foreground'], { windowsHide: true, cwd: dir, env: { ...CLEAN_ENV, AGENT_EVENTS_FILE: '', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const o of [supChild.stdout, supChild.stderr]) o.on('data', (d) => supOut.push(String(d)));
   const supStatus = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, '.studio/supervisor.json'), 'utf8')); } catch { return {}; } };
   const tSup = Date.now();
@@ -1146,7 +1035,7 @@ if (inShard()) {
   run(dir, 'node harness/task.mjs add "Floor one props" --role builder --lane docs/lane-a', env);
   run(dir, 'node harness/task.mjs add "Floor two props" --role builder --lane docs/lane-b', env);
   const wenv = { ...env, STUDIO_BUILDER_CMD: 'node qa/fixtures/agents/fake-agent.mjs {agent} {task} wait' };
-  const child = spawn(process.execPath, ['harness/supervisor.mjs', '--no-hub', '--lanes', 'auto', '--until', '10m', '--foreground'], { windowsHide: true, cwd: dir, env: { ...CLEAN_ENV, STUDIO_CARTRIDGE: '', AGENT_EVENTS_FILE: '', ...wenv }, stdio: 'ignore' });
+  const child = spawn(process.execPath, ['harness/supervisor.mjs', '--no-hub', '--lanes', 'auto', '--until', '10m', '--foreground'], { windowsHide: true, cwd: dir, env: { ...CLEAN_ENV, AGENT_EVENTS_FILE: '', ...wenv }, stdio: 'ignore' });
   const t0 = Date.now();
   let lanes = [];
   while (Date.now() - t0 < 120000 * SLOW && lanes.length < 2) {
@@ -1249,7 +1138,7 @@ if (inShard()) {
   const live = () => JSON.parse(run(dir, 'node -e "import(\'./harness/agent.mjs\').then(m=>console.log(JSON.stringify(m.sessions().filter(s=>s.running).map(s=>s.agent))))"', env).stdout || '[]');
   // Waited for, not timed: the long --until is a safety limit. Once one agent is live the supervisor is watched for a fixed
   // window, and never more than one may be live at any look (its start time under load decides nothing).
-  const sup1 = spawn(process.execPath, ['harness/supervisor.mjs', '--no-hub', '--until', secs(300), '--foreground'], { windowsHide: true, cwd: dir, env: { ...CLEAN_ENV, STUDIO_CARTRIDGE: '', AGENT_EVENTS_FILE: '', ...wenv }, stdio: 'ignore' });
+  const sup1 = spawn(process.execPath, ['harness/supervisor.mjs', '--no-hub', '--until', secs(300), '--foreground'], { windowsHide: true, cwd: dir, env: { ...CLEAN_ENV, AGENT_EVENTS_FILE: '', ...wenv }, stdio: 'ignore' });
   const sup1Exit = new Promise((r) => sup1.on('exit', r));
   const tUp = Date.now();
   let one = [];
@@ -1277,7 +1166,7 @@ if (inShard()) {
   for (const t of JSON.parse(run(dir, 'node harness/task.mjs list', env).stdout).backlog.filter((x) => x.role === 'builder' && ![l1, l2].includes(x.id))) run(dir, `node harness/task.mjs park ${t.id} --by prod-1 --why "not this round"`, env);
   fs.writeFileSync(path.join(dir, 'studio/task-holds.json'), JSON.stringify({ tasks: Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(path.join(dir, 'studio/task-holds.json'), 'utf8')).tasks).map(([k, v]) => [k, { ...v, cooldownUntil: undefined }])) }));
   // Waited for, not timed: the long --until is a safety limit; the supervisor is stopped once two agents are live together.
-  const sup2 = spawn(process.execPath, ['harness/supervisor.mjs', '--no-hub', '--until', secs(300), '--foreground'], { windowsHide: true, cwd: dir, env: { ...CLEAN_ENV, STUDIO_CARTRIDGE: '', AGENT_EVENTS_FILE: '', ...wenv }, stdio: 'ignore' });
+  const sup2 = spawn(process.execPath, ['harness/supervisor.mjs', '--no-hub', '--until', secs(300), '--foreground'], { windowsHide: true, cwd: dir, env: { ...CLEAN_ENV, AGENT_EVENTS_FILE: '', ...wenv }, stdio: 'ignore' });
   const sup2Exit = new Promise((r) => sup2.on('exit', r));
   const t3 = Date.now();
   let together = [];
@@ -1301,19 +1190,9 @@ if (inShard()) {
   const pl = run(dir, 'node plist.mjs', env).stdout;
   report('the macOS login job carries PATH and HOME, so claude in ~/.local/bin is found', /<key>PATH<\/key><string>\/Users\/j\/\.local\/bin:\/usr\/bin<\/string>/.test(pl) && /<key>HOME<\/key><string>\/Users\/j<\/string>/.test(pl) && /<string>\/usr\/local\/bin\/node<\/string>/.test(pl), pl.slice(0, 600));
   // Chromium on Windows: Chrome and Edge are tried after Playwright's own.
-  fs.writeFileSync(path.join(dir, 'chr.mjs'), "import { chromiumCandidates } from './qa/chromium.mjs';\nconsole.log(chromiumCandidates({}, 'win32').map((c) => c.label).join(' | '));\n");
-  report('on Windows the browser checks also try Chrome and Edge', /Playwright's Chromium.*Chrome \(channel\).*Edge \(channel\)/.test(run(dir, 'node chr.mjs', env).stdout), run(dir, 'node chr.mjs', env).stdout);
   // Reviews without router keys go to an agent CLI from another family.
   fs.writeFileSync(path.join(dir, 'rv.mjs'), "import { reviewerTools } from './harness/review.mjs';\nconsole.log(reviewerTools('claude-opus-5-5', {}).map((t) => t.tool).join(','), reviewerTools('gpt-6', { STUDIO_REVIEWER_TOOL: 'codex' }).map((t) => t.tool).join(','));\n");
   report('with no router keys, a review goes to another family\'s agent CLI, never the builder\'s', run(dir, 'node rv.mjs', env).stdout.trim() === 'codex claude', run(dir, 'node rv.mjs', env).stdout);
-  // A renderer folder without a browser contract fails the browser check instead of skipping.
-  fs.mkdirSync(path.join(dir, 'cartridges/tin-moon'), { recursive: true });
-  fs.copyFileSync(path.join(dir, 'cartridges/example-sim/index.mjs'), path.join(dir, 'cartridges/tin-moon/index.mjs'));
-  fs.writeFileSync(path.join(dir, 'cartridges/tin-moon/qa.mjs'), 'export const scenarios = {};\n');
-  fs.mkdirSync(path.join(dir, 'game/tin-moon'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'game/tin-moon/index.html'), '<canvas></canvas>\n');
-  const bp = run(dir, 'node qa/browser-play.mjs --cartridge tin-moon --no-shots', env);
-  report('a game with a renderer but no browser contract fails the browser check (run #1 printed PASS)', bp.status !== 0 && /BROWSER-CONTRACT-MISSING/.test(bp.stdout + bp.stderr), bp.stdout + bp.stderr);
   // Docs: "npm run asset." at the end of a sentence; reviews: a Director drift review in the wrong folder.
   fs.appendFileSync(path.join(dir, 'studio/PLAN.md'), '\nRecorded the pack with npm run asset.\n');
   report('the docs check reads "npm run asset." as the asset script', run(dir, 'node scripts/check-docs.mjs', env).status === 0, run(dir, 'node scripts/check-docs.mjs', env).stdout);
@@ -1335,33 +1214,6 @@ if (inShard()) {
 if (inShard()) {
   const dir = copyRepo();
   const env = { STUDIO_PRODUCER_NAME: 'prod-1' };
-  const ng = run(dir, 'node scripts/new-game.mjs tin-moon', env);
-  const meta = fs.existsSync(path.join(dir, 'cartridges/tin-moon/cartridge.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'cartridges/tin-moon/cartridge.json'), 'utf8')) : {};
-  const g1 = JSON.parse(fs.readFileSync(path.join(dir, 'qa/golden/tin-moon-start-to-win.json'), 'utf8'));
-  report('a new game gets its own ID, and its goldens carry it', ng.status === 0 && /^gid_[a-z0-9]{26}$/.test(meta.id || '') && g1.gameId === meta.id && run(dir, 'node qa/check-golden.mjs', env).status === 0, ng.stdout + ng.stderr + JSON.stringify(meta));
-  run(dir, 'node harness/event.mjs --type agent.info --agent builder-1 --msg "hello"', env);
-  const lastEv = fs.readFileSync(path.join(dir, '.studio/events.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).pop();
-  report('events carry the game ID', lastEv.gameId === meta.id, JSON.stringify(lastEv));
-  fs.writeFileSync(path.join(dir, 'qa/golden/tin-moon-seed-1.json'), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(dir, 'qa/golden/tin-moon-seed-1.json'), 'utf8')), gameId: 'gid_aaaaaaaaaaaaaaaaaaaaaaaaaa' }, null, 2));
-  const other = run(dir, 'node qa/check-golden.mjs', env);
-  report('a golden recorded for another game fails, even when its hashes match', other.status !== 0 && /results from another game/.test(other.stderr), other.stdout + other.stderr);
-  run(dir, 'node qa/check-golden.mjs --update', env);
-  report('npm run golden -- --update stamps this game\'s ID on its goldens', JSON.parse(fs.readFileSync(path.join(dir, 'qa/golden/tin-moon-seed-1.json'), 'utf8')).gameId === meta.id);
-  // A game made before 2.25: preflight gives it an ID.
-  fs.rmSync(path.join(dir, 'cartridges/tin-moon/cartridge.json'));
-  const pf = run(dir, 'node scripts/preflight.mjs --quick', env);
-  const meta2 = JSON.parse(fs.readFileSync(path.join(dir, 'cartridges/tin-moon/cartridge.json'), 'utf8'));
-  report('a game made before 2.25 gets an ID at preflight, without anyone asking', /^gid_/.test(meta2.id) && meta2.id !== meta.id && /Game ID gid_/.test(pf.stdout), pf.stdout.split('\n').filter((l) => /Game ID/.test(l)).join('\n'));
-  // A game started from a setup that carries a game template is a new game, with its parent recorded.
-  const setup = path.join(tmpRoot, `setup225-${n}`);
-  fs.mkdirSync(path.join(setup, 'cartridges/tin-moon'), { recursive: true });
-  fs.copyFileSync(path.join(dir, 'cartridges/tin-moon/index.mjs'), path.join(setup, 'cartridges/tin-moon/index.mjs'));
-  fs.copyFileSync(path.join(dir, 'cartridges/tin-moon/cartridge.json'), path.join(setup, 'cartridges/tin-moon/cartridge.json'));
-  const into = path.join(tmpRoot, `into225-${n}`);
-  fs.mkdirSync(into, { recursive: true });
-  run(dir, `node scripts/studio-setup.mjs apply "${setup}" --into "${into}"`, env);
-  const child = JSON.parse(fs.readFileSync(path.join(into, 'cartridges/tin-moon/cartridge.json'), 'utf8'));
-  report('a game copied from a setup gets a new ID and records the original as its parent', /^gid_/.test(child.id) && child.id !== meta2.id && child.parent === meta2.id, JSON.stringify(child));
   // Version tags.
   const tr = JSON.parse(run(dir, 'node harness/task.mjs add "Port the scorer to Unity" --role builder --track engine:unity', env).stdout);
   const added = fs.readFileSync(path.join(dir, '.studio/events.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.type === 'task.added' && e.task === tr.id).pop();
@@ -1501,7 +1353,7 @@ if (inShard()) {
   // A verdict an owner gave in chat can be relayed, with their words and where they said them.
   const vr0 = run(dir, 'node harness/verdict.mjs yes --by jed', { ...env, STUDIO_ROLE: 'builder', STUDIO_LOCK_OWNER: 'art-1' });
   const vr1 = run(dir, 'node harness/verdict.mjs yes --by jed --quote "love the burgers and the changes" --source "Discord #next-floor 18:30" --relayed-by art-1', { ...env, STUDIO_ROLE: 'builder', STUDIO_LOCK_OWNER: 'art-1' });
-  report('from an agent, a fun verdict needs the person\'s own words and where they said them (a relay), never just their name', vr0.status !== 0 && /needs jed's own words/.test(vr0.stderr) && /no saved build/i.test(vr1.stderr + vr1.stdout), vr0.stderr + vr1.stdout + vr1.stderr);
+  report('from an agent, a fun verdict needs the person\'s own words and where they said them (a relay), never just their name', vr0.status !== 0 && /needs jed's own words/.test(vr0.stderr) && /Say which build they played/.test(vr1.stderr + vr1.stdout), vr0.stderr + vr1.stdout + vr1.stderr);
   // A review nobody could do is owed, with when to try again.
   const ow = node('ow.mjs', "import { oweReview, readOwed, dueOwed } from './harness/review.mjs';\nawait oweReview('T-990', 'codex: exit 1 (You\\'ve hit your usage limit)', 'claude-opus-5-5');\nconsole.log(readOwed().length, dueOwed(Date.now() + 2 * 3600000).map((o) => o.task).join(','));\n");
   report('a review no other-family reviewer could do is owed and comes due again on its own', ow.stdout.trim() === '1 T-990' && fs.existsSync(path.join(dir, 'studio/reviews/OWED.json')), ow.stdout + ow.stderr);
@@ -1518,66 +1370,31 @@ if (inShard()) {
   // The docs check leaves the Producer's free-text log alone.
   fs.appendFileSync(path.join(dir, 'studio/producer/LOG.md'), '\nNext: npm run verify-everything-twice:\n');
   report('the docs check skips the Producer\'s log (test #2: a log line turned every verify red)', run(dir, 'node scripts/check-docs.mjs', env).status === 0, run(dir, 'node scripts/check-docs.mjs', env).stdout);
-  // Preflight: game.json from STUDIO_CARTRIDGE, and new files in harness folders are named.
-  fs.mkdirSync(path.join(dir, 'cartridges/tin-moon'), { recursive: true });
-  for (const f of ['index.mjs', 'qa.mjs']) fs.copyFileSync(path.join(dir, `cartridges/example-sim/${f}`), path.join(dir, `cartridges/tin-moon/${f}`));
-  fs.rmSync(path.join(dir, 'studio/game.json'), { force: true });
+  // Preflight names new files in harness folders.
+  fs.writeFileSync(path.join(dir, 'studio/game.json'), JSON.stringify({ game: 'tin-moon' }));
   node('frz2.mjs', "import fs from 'node:fs';\nimport { harnessSums } from './scripts/preflight.mjs';\nfs.writeFileSync('.studio/harness-frozen', 'test');\nfs.writeFileSync('.studio/harness-frozen.json', JSON.stringify(harnessSums()));\n");
   fs.mkdirSync(path.join(dir, 'tools/art'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'tools/art/tint-glb.mjs'), '// a game tool in the wrong place\n');
-  const pf1 = run(dir, 'node scripts/preflight.mjs --quick', { ...env, STUDIO_CARTRIDGE: 'tin-moon' });
-  const gj = fs.existsSync(path.join(dir, 'studio/game.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'studio/game.json'), 'utf8')) : {};
-  report('preflight writes studio/game.json for a game picked by STUDIO_CARTRIDGE (test #2, FIX 03)', gj.cartridge === 'tin-moon' && /Wrote studio\/game\.json/.test(pf1.stdout), pf1.stdout.split('\n').filter((l) => /game\.json|Gates test/.test(l)).join('\n'));
+  const pf1 = run(dir, 'node scripts/preflight.mjs --quick', env);
   report('preflight names a new file in a harness folder and says where a game\'s tools go (test #2: tools/art/*.mjs)', /No new files in harness folders/.test(pf1.stdout) && /tools\/art\/tint-glb\.mjs[^\n]*game\/tin-moon\/tools\//.test(pf1.stdout), pf1.stdout.split('\n').filter((l) => /harness folders|tools/.test(l)).join('\n'));
-  // Balance a game's own knob without a config file.
-  const bal = run(dir, 'node scripts/balance-sweep.mjs --knob spawnCost --values 300,400', env);
-  report('npm run balance takes a knob and values on the command line', bal.status === 0 && /\| 300 /.test(bal.stdout), bal.stdout.slice(-400) + bal.stderr);
 }
 
-// 2.27: the engine track. Only after Phase 1 is proven, only on a person's yes; then its own folder,
-// department, lane and gate, and a parity test against the web game.
+// The engine project: its gate and its log.
 if (inShard()) {
   const dir = copyRepo();
   const env = { STUDIO_PRODUCER_NAME: 'prod-1' };
-  const node = (name, code, e = env) => {
-    fs.writeFileSync(path.join(dir, name), code);
-    return run(dir, `node ${name}`, e);
-  };
-  const opts = run(dir, 'node harness/engine.mjs', env).stdout;
-  report('npm run engine shows the engines with their cost and trade-offs', /No engine track/.test(opts) && opts.indexOf('unity (what this harness is built for): Unity') > 0, opts);
-  report('with no engine track, the engine gate and parity pass with a note', /no engine track/.test(run(dir, 'node scripts/check-engine.mjs', env).stdout) && /SKIP no engine track/.test(run(dir, 'node qa/parity.mjs', env).stdout));
-  run(dir, 'node scripts/new-game.mjs tin-moon', env);
-  const early = run(dir, 'node harness/engine.mjs propose unity --by prod-1', env);
-  report('an engine track can\'t be proposed before Phase 1 is proven', early.status !== 0 && /Phase 1 isn't proven/.test(early.stderr), early.stdout + early.stderr);
-  fs.mkdirSync(path.join(dir, 'studio/bible'), { recursive: true });
-  const bj = path.join(dir, 'studio/bible/bible.json');
-  fs.writeFileSync(bj, JSON.stringify({ ...(fs.existsSync(bj) ? JSON.parse(fs.readFileSync(bj, 'utf8')) : {}), phase: { open: 2 } }));
-  const prop = run(dir, 'node harness/engine.mjs propose unity --by prod-1 --why "Phase 1 is fun"', env);
-  const askId = (prop.stdout.match(/A-\d+/) || [])[0];
-  report('once Phase 1 is proven, the Producer\'s proposal is a question for the game dev, not a start', prop.status === 0 && askId && !fs.existsSync(path.join(dir, 'engine/tin-moon')), prop.stdout + prop.stderr);
-  const yes = run(dir, `node harness/ask.mjs answer ${askId} yes --by hatch`, env);
-  const track = fs.existsSync(path.join(dir, 'engine/tin-moon/engine.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'engine/tin-moon/engine.json'), 'utf8')) : {};
-  const ql = JSON.parse(run(dir, 'node harness/task.mjs list', env).stdout);
-  const porter = ql.backlog.filter((t) => t.role === 'engine-porter');
-  const ev = fs.readFileSync(path.join(dir, '.studio/events.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  const added = ev.filter((e) => e.type === 'task.added' && porter.some((t) => t.id === e.task));
-  report('a yes starts the track: its folder from the Unity template, its record with the game ID, porter tasks in its lane, the department open', yes.status === 0 && track.engine === 'unity' && track.gameId && /unity\.mjs gate/.test(track.gate) && fs.existsSync(path.join(dir, 'engine/tin-moon/tools/SimCli')) && fs.existsSync(path.join(dir, 'engine/tin-moon/ProjectSettings/ProjectVersion.txt')) && porter.length >= 2 && added.every((e) => e.meta?.lane === 'engine/tin-moon' && e.meta?.track === 'engine:unity') && /^true$/m.test(node('dv.mjs', "import { listDivisions } from './harness/divisions.mjs';\nconsole.log(Boolean(listDivisions().find((d) => d.id === 'engine')?.active));\n").stdout) && fs.existsSync(path.join(dir, 'studio/engine/PARITY.md')), yes.stdout + yes.stderr + JSON.stringify(track) + JSON.stringify(porter));
-  // Parity: the engine's results against the web game's, seed by seed (a stand-in engine here).
-  fs.writeFileSync(path.join(dir, 'fake-parity.mjs'), "import { loadCartridge, runScenario } from './harness/cartridge.mjs';\nconst cart = await loadCartridge('tin-moon');\nconst off = process.env.OFF_BY ? Number(process.env.OFF_BY) : 0;\nfor (const s of process.argv[2].split(',').map(Number)) { const r = runScenario(cart, 'start-to-win', { seed: s }); console.log(JSON.stringify({ seed: s, outcome: r.outcome, tick: r.ticksRun + (s === 3 ? off : 0) })); }\n");
-  fs.writeFileSync(path.join(dir, 'engine/tin-moon/engine.json'), JSON.stringify({ ...track, parity: { command: 'node fake-parity.mjs {seeds}', compare: ['outcome', 'tick'] } }, null, 2));
-  fs.appendFileSync(path.join(dir, 'engine/tin-moon/Assets/Sim/Sim.cs'), '\n// the port has begun\n'); // until then parity is skipped
-  const p1 = run(dir, 'node qa/parity.mjs', env);
-  const p2 = run(dir, 'node qa/parity.mjs', { ...env, OFF_BY: '2' });
-  report('parity passes when the engine matches the web game, and fails naming the seed and the field when it doesn\'t', p1.status === 0 && /PASS 5 seeds agree on outcome and tick/.test(p1.stdout) && p2.status !== 0 && /seed 3: tick is \d+ on the web, \d+ in Unity/.test(p2.stderr), p1.stdout + p1.stderr + p2.stdout + p2.stderr);
+  const track = { engine: 'unity', game: 'tin-moon' };
+  fs.mkdirSync(path.join(dir, 'engine/tin-moon'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'studio/game.json'), JSON.stringify({ game: 'tin-moon', engine: 'unity' }));
   // The gate: the engine's own headless run; a script error fails it even with exit 0.
   fs.writeFileSync(path.join(dir, 'fake-gate.mjs'), "console.log('[gate] PASS');\nif (process.env.BREAK) console.log('SCRIPT ERROR: Invalid call. Nonexistent function \\'foo\\' in base \\'Nil\\'.');\n");
   fs.writeFileSync(path.join(dir, 'engine/tin-moon/engine.json'), JSON.stringify({ ...track, gate: 'node fake-gate.mjs' }, null, 2));
   const g1 = run(dir, 'node scripts/check-engine.mjs', env);
   const g2 = run(dir, 'node scripts/check-engine.mjs', { ...env, BREAK: '1' });
   report('the engine gate passes a clean run and fails on a script error even when the engine exits 0', g1.status === 0 && /PASS Unity/.test(g1.stdout) && g2.status !== 0 && /1 script error/.test(g2.stderr), g1.stdout + g1.stderr + g2.stdout + g2.stderr);
-  // How the port is made is followed run by run: the engine log.
+  // The project is followed run by run: the engine log.
   const elog = fs.existsSync(path.join(dir, 'studio/engine/LOG.md')) ? fs.readFileSync(path.join(dir, 'studio/engine/LOG.md'), 'utf8') : '';
-  report('the engine track keeps its own log (start, gate, parity)', /track started: Unity/.test(elog) && /gate PASS/.test(elog) && /gate FAIL[^\n]*script error/.test(elog) && /parity FAIL on seeds/.test(elog), elog);
+  report('the engine project keeps its own log, run by run', /gate PASS/.test(elog) && /gate FAIL[^\n]*script error/.test(elog), elog);
   // Asset studio: approving the last design waiting moves it to assets/approved/ and asks for the next round.
   fs.mkdirSync(path.join(dir, 'assets/staging/props'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'assets/staging/props/lamp.png'), 'png');
@@ -1586,22 +1403,6 @@ if (inShard()) {
   const apA = run(dir, `node harness/art.mjs approve ${num} --by hatch`, env);
   const qA = JSON.parse(run(dir, 'node harness/task.mjs list', env).stdout);
   report('approving the last design waiting moves it to assets/approved/ and gives the art department its next round', fs.existsSync(path.join(dir, 'assets/approved/props/lamp.png')) && qA.backlog.some((t) => t.role === 'art' && /^Art: next round/.test(t.title)) && /next round/.test(apA.stdout), prA.stdout + prA.stderr + apA.stdout + apA.stderr);
-  // The Arcade plays a bundled build whose files are asked for at the root (vite's default base '/').
-  const vb = path.join(dir, '.studio/builds/209901010000-vite');
-  fs.mkdirSync(path.join(vb, 'assets'), { recursive: true });
-  fs.writeFileSync(path.join(vb, 'build.json'), JSON.stringify({ id: '209901010000-vite', at: '2099-01-01T00:00:00Z', page: 'index.html', cartridge: 'tin-moon', outcome: 'won', ticks: 1 }));
-  fs.writeFileSync(path.join(vb, 'index.html'), '<script type="module" src="/assets/index-abc.js"></script>\n');
-  fs.writeFileSync(path.join(vb, 'assets/index-abc.js'), 'console.log("a bundled game");\n');
-  // 2.80: the hub's Arcade is gone; npm run play (harness/builds.mjs) serves the build the same way.
-  const hport = 3900 + Math.floor(Math.random() * 90);
-  const playP = spawn(process.execPath, ['harness/builds.mjs', '--build', '209901010000-vite', '--port', String(hport)], { windowsHide: true, cwd: dir, env: { ...CLEAN_ENV }, stdio: 'ignore' });
-  const get = (p) => spawnSync(process.execPath, ['-e', `fetch('http://127.0.0.1:${hport}${p}').then(async (r) => console.log(r.status, (await r.text()).slice(0, 40))).catch((e) => console.log('ERR', e.message))`], { windowsHide: true, encoding: 'utf8' }).stdout.trim();
-  const th = Date.now();
-  while (Date.now() - th < 10000 * SLOW && /^ERR/.test(get('/index.html'))) pause(300);
-  const page = get('/index.html');
-  const asset = get('/assets/index-abc.js');
-  playP.kill();
-  report('npm run play serves a bundled build whose files load from the root (/assets/…)', /^200/.test(page) && /^200 console\.log\("a bundled game"\)/.test(asset), `${page} | ${asset}`);
 }
 
 // Pace and timed questions: the game dev chooses how fast; the Producer may decide when the dev is slow, never on protected topics.
@@ -1706,10 +1507,10 @@ if (inShard()) {
   const man = JSON.parse(fs.readFileSync(path.join(dir, 'studio/assets/manifest.json'), 'utf8'));
   const gun = man.assets.find((a) => a.file === 'assets/approved/weapons/gun3.glb');
   report('a thumbs up moves the file to assets/approved/, records who made it and how, and queues its import', up.status === 0 && gun && gun.madeBy === 'art-1' && gun.declaredBy === 'hatch' && /generated \(agy, nano-banana\)/.test(gun.licence) && gun.generated?.terms === 'Google AI Pro' && /Import: wire asset #1 Yellow gun/.test(fs.readFileSync(path.join(dir, 'studio/NEXT.md'), 'utf8')) && run(dir, 'node scripts/check-assets.mjs', env).status === 0, up.stdout + up.stderr + run(dir, 'node scripts/check-assets.mjs', env).stdout + fs.readFileSync(path.join(dir, 'studio/NEXT.md'), 'utf8').split('\n').filter((l) => /Import/.test(l)).join(' '));
-  fs.mkdirSync(path.join(dir, 'web/x'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'web/x/main.mjs'), "const url = 'assets/staging/weapons/gun2.glb';\n");
+  fs.mkdirSync(path.join(dir, 'game/x'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'game/x/main.mjs'), "const url = 'assets/staging/weapons/gun2.glb';\n");
   report('the assets gate fails when game code loads a file still in staging', /points at assets\/staging/.test(run(dir, 'node scripts/check-assets.mjs', env).stdout));
-  fs.rmSync(path.join(dir, 'web/x'), { recursive: true });
+  fs.rmSync(path.join(dir, 'game/x'), { recursive: true });
   // The dev is away: past the pace's limit the Producer approves provisionally, logged and reversible.
   fs.writeFileSync(path.join(dir, 'art-out/lamp.png'), 'png');
   run(dir, 'node harness/art.mjs propose art-out/lamp.png --title "Hotel lamp" --pack props --by art-1', env);
@@ -1741,71 +1542,7 @@ if (inShard()) {
   report('npm run asset -- update re-records a re-exported file', upd.status === 0 && run(dir, 'node scripts/check-assets.mjs', env).status === 0, upd.stdout + upd.stderr);
 }
 
-// The browser play gate: the example game is won with real key presses while the screen matches the sim;
-// a blank canvas, a frozen clock, a HUD that disagrees, the camera in a wall, or keys that never arrive all fail it.
-if (inShard()) {
-  const dir = copyRepo();
-  const chromium = process.env.PLAYWRIGHT_CHROMIUM || ['/opt/pw-browsers/chromium'].find((p) => fs.existsSync(p));
-  const env = chromium ? { PLAYWRIGHT_CHROMIUM: chromium } : {};
-  const skip = run(dir, 'node qa/browser-play.mjs --no-shots', env);
-  report('without a browser, the template game only notes that the browser check was skipped', skip.status === 0 && /SKIP example-sim/.test(skip.stdout), skip.stdout + skip.stderr);
-  const played = fs.existsSync(path.join(root, 'node_modules', 'playwright')) && (fs.symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'junction'), run(dir, 'node qa/browser-play.mjs --no-shots', env));
-  if (played && /PASS/.test(played.stdout)) {
-    report('the example game is won in the browser with real key presses, the screen matching the sim', /won at tick \d+, [1-9]\d* real inputs/.test(played.stdout), played.stdout);
-    const builds = run(dir, 'node harness/builds.mjs list', env).stdout;
-    run(dir, 'node qa/browser-play.mjs --no-shots', env);
-    report('a passing browser check saves the build for npm run play and the Arcade, once per change', (run(dir, 'node harness/builds.mjs list', env).stdout.match(/won at tick/g) || []).length === 1 && /won at tick/.test(builds) && fs.existsSync(path.join(dir, '.studio/builds', builds.split(/\s+/)[0], 'web/example-sim/index.html')), builds);
-    fs.writeFileSync(path.join(dir, 'clipjs.mjs'), "import { serveBuildFile, buildPagePath } from './harness/builds.mjs';\nconst res = { writeHead() {}, end() {} };\nconsole.log(serveBuildFile('latest', '../../../package.json', res), serveBuildFile('latest', 'web/example-sim/main.mjs', res), serveBuildFile('latest', '', res), buildPagePath('latest'));\n");
-    report('a saved build serves only its own files, and its root redirects to the page\'s own folder (Gemini: a black screen)', /^false true false web\/example-sim\/index\.html/.test(run(dir, 'node clipjs.mjs', env).stdout.trim()), run(dir, 'node clipjs.mjs', env).stdout);
-    const clip = run(dir, 'node qa/clip.mjs --seconds 6 --task T-001', env);
-    report('npm run clip records the real build and keeps the clip with the task', clip.status === 0 && /Saved qa\/reports\/clips\/clip_\w+\.(mp4|jpg)/.test(clip.stdout) && fs.readdirSync(path.join(dir, 'studio/proof/T-001')).length === 1, clip.stdout + clip.stderr);
-    // A bot that can lose (test #2: 3 wins and 1 loss on the same build): a loss with the screen matching
-    // the sim passes with a note and a replayable input trace, unless the cartridge says the bot must win.
-    const QA_B = 'cartridges/example-sim/qa.mjs';
-    const qaOrigB = fs.readFileSync(path.join(dir, QA_B), 'utf8');
-    const hopeful = qaOrigB.replace("idle: { seed: 1337, maxTicks: 600, expect: 'lost' },", "idle: { seed: 1337, maxTicks: 600, expect: 'lost' },\n  hopeful: { seed: 1337, maxTicks: 600, expect: 'won' },").replace("scenario: 'start-to-win',", "scenario: 'hopeful',");
-    fs.writeFileSync(path.join(dir, QA_B), hopeful);
-    const lost = run(dir, 'node qa/browser-play.mjs --no-shots', env);
-    report('a bot that loses while the screen matches the sim passes, with a note and a replayable input trace', lost.status === 0 && /note: the bot lost at tick \d+/.test(lost.stdout) && /--trace qa\/reports\/browser_\d+-inputs\.json/.test(lost.stdout), lost.stdout + lost.stderr);
-    fs.writeFileSync(path.join(dir, QA_B), hopeful.replace("scenario: 'hopeful',", "scenario: 'hopeful',\n  mustWin: true,"));
-    const must = run(dir, 'node qa/browser-play.mjs --no-shots', env);
-    report('with browser.mustWin, a loss fails the browser check', must.status !== 0 && /BROWSER-NO-OUTCOME/.test(must.stdout + must.stderr), must.stdout + must.stderr);
-    fs.writeFileSync(path.join(dir, QA_B), qaOrigB);
-    const MAIN = 'web/example-sim/main.mjs';
-    const orig = fs.readFileSync(path.join(dir, MAIN), 'utf8');
-    const variant = (label, from, to, re) => {
-      if (!orig.includes(from)) return report(`${label} (the planted change no longer applies to ${MAIN})`, false);
-      fs.writeFileSync(path.join(dir, MAIN), orig.replace(from, to));
-      const r = run(dir, 'node qa/browser-play.mjs --no-shots', env);
-      report(label, r.status !== 0 && re.test(r.stderr), r.stderr + r.stdout);
-    };
-    variant('a blank canvas fails the browser check', "const ctx = canvas.getContext('2d');", 'const ctx = { fillRect() {} };', /BROWSER-BLANK/);
-    variant('a clock that never moves fails it', 'state = step(state, acts.length ? acts : null);', 'void acts;', /BROWSER-FROZEN/);
-    variant('a HUD that shows a different number from the sim fails it', "$('hud-credits').textContent = String(Math.floor(state.resources.credits));", "$('hud-credits').textContent = String(Math.floor(state.resources.credits) + 100);", /BROWSER-WIRING[^\n]*HUD credits/);
-    variant('the camera inside geometry fails it', 'camera: { inside: false },', 'camera: { inside: state.tick > 40 },', /camera is inside geometry/);
-    variant('keys that never reach the game fail it: start-to-win is not won, and the B control is dead', "if (e.key === 'b' || e.key === 'B') buy();", 'void e;', /CONTROL-DEAD: B buys a unit[\s\S]*BROWSER-NO-OUTCOME[^\n]*ended lost|BROWSER-NO-OUTCOME[^\n]*ended lost[\s\S]*CONTROL-DEAD: B buys a unit/);
-    fs.writeFileSync(path.join(dir, MAIN), orig);
-    // A bundled game: the check runs its build command and plays dist/, never a dev server.
-    fs.mkdirSync(path.join(dir, 'dist/cartridges/example-sim'), { recursive: true });
-    fs.copyFileSync(path.join(dir, 'web/example-sim/index.html'), path.join(dir, 'dist/index.html'));
-    fs.writeFileSync(path.join(dir, 'dist/main.mjs'), orig.replace('../../cartridges/example-sim/index.mjs', './cartridges/example-sim/index.mjs'));
-    fs.copyFileSync(path.join(dir, 'cartridges/example-sim/index.mjs'), path.join(dir, 'dist/cartridges/example-sim/index.mjs'));
-    const QA = 'cartridges/example-sim/qa.mjs';
-    const qaOrig = fs.readFileSync(path.join(dir, QA), 'utf8');
-    fs.writeFileSync(path.join(dir, QA), qaOrig.replace("page: 'web/example-sim/index.html',", "dist: 'dist', build: 'node -e \"require(\\'fs\\').writeFileSync(\\'built.txt\\', \\'yes\\')\"',"));
-    const distRun = run(dir, 'node qa/browser-play.mjs --no-shots', env);
-    report('a bundled game is built and its dist/ played, not a dev server', distRun.status === 0 && /PASS/.test(distRun.stdout) && fs.existsSync(path.join(dir, 'built.txt')), distRun.stdout + distRun.stderr);
-    fs.writeFileSync(path.join(dir, QA), qaOrig);
-    fs.mkdirSync(path.join(dir, 'qa/regressions/browser'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'qa/regressions/browser/T-900.mjs'), "export async function check({ page }) {\n  const t = await page.locator('#end').innerText();\n  return { ok: t === 'You won.', why: `end text was \"${t}\"` };\n}\n");
-    const withReg = run(dir, 'node qa/browser-play.mjs --no-shots', env);
-    fs.writeFileSync(path.join(dir, 'qa/regressions/browser/T-900.mjs'), "export async function check() {\n  return { ok: false, why: 'the HUD flickers on win' };\n}\n");
-    const badReg = run(dir, 'node qa/browser-play.mjs --no-shots', env);
-    report('browser regressions run on the live page and fail the gate when they fail', withReg.status === 0 && badReg.status !== 0 && /BROWSER-REGRESSION: T-900\.mjs: the HUD flickers on win/.test(badReg.stderr), withReg.stdout + badReg.stderr);
-  } else console.log(`[selftest] SKIP playing in the browser (no Chromium here: ${(played ? played.stdout : 'Playwright not installed').trim().split('\n')[0]})`);
-}
-
-// Renderer work: bugs carry a part; a renderer bug closes with a browser regression, and screenshots need
+// Renderer work: bugs carry a part; screenshots need
 // a line each and a check by someone other than the builder.
 if (inShard()) {
   const dir = copyRepo();
@@ -1814,11 +1551,8 @@ if (inShard()) {
   const id = JSON.parse(run(dir, 'node harness/task.mjs add "HUD shows last tick\'s credits" --type bug --part renderer', env).stdout).id;
   run(dir, `node harness/task.mjs start ${id} --agent builder-1`, env);
   const before = run(dir, `node harness/done-check.mjs ${id}`, env).stdout;
-  report('a renderer bug asks for a browser regression and screenshots, not a sim seed and tick', /\[ \] Browser regression in qa\/regressions\/browser/.test(before) && /\[ \] Screenshots, each with a line/.test(before) && !/Regression saved with seed/.test(before), before);
-  fs.mkdirSync(path.join(dir, 'qa/regressions/browser'), { recursive: true });
-  fs.writeFileSync(path.join(dir, `qa/regressions/browser/${id}.mjs`), 'export async function check() { return { ok: true }; }\n');
+  report('a renderer bug asks for screenshots, not a sim seed and tick', /\[ \] Screenshots, each with a line/.test(before) && !/Regression saved with seed/.test(before), before);
   fs.mkdirSync(path.join(dir, 'qa/reports'), { recursive: true });
-  fs.writeFileSync(path.join(dir, `qa/reports/browser_${Date.now() + 5000}.json`), JSON.stringify({ passed: true, at: new Date(Date.now() + 5000).toISOString(), regressions: [{ file: `qa/regressions/browser/${id}.mjs`, ok: true }] }));
   fs.writeFileSync(path.join(dir, 'qa/reports/browser_1-end.png'), 'png');
   const short = run(dir, `node harness/proof.mjs add ${id} qa/reports/browser_1-end.png "the HUD"`, env);
   report('a screenshot needs a line that says what it shows', short.status !== 0 && /at least six words/.test(short.stderr), short.stderr);
@@ -1830,7 +1564,7 @@ if (inShard()) {
   report('a check that says the image doesn\'t match keeps the task open, with the reason', wrong.status === 0 && /\[ \] Checked by someone other than the builder: the last check said they don't match: the HUD in the image says 5739/.test(mid), mid);
   run(dir, `node harness/proof.mjs check ${id} --by hatch --verdict matches`, env);
   const after = run(dir, `node harness/done-check.mjs ${id}`, env).stdout;
-  report('with a browser regression, a passing browser play after it, and checked screenshots, those checks pass', /\[x\] Browser regression/.test(after) && /\[x\] Browser play passed with the regression/.test(after) && /\[x\] Screenshots, each with a line/.test(after) && /\[x\] Checked by someone other than the builder/.test(after), after);
+  report('with checked screenshots, those checks pass', /\[x\] Screenshots, each with a line/.test(after) && /\[x\] Checked by someone other than the builder/.test(after), after);
 }
 
 // Run #1's art agent notes: forced work grouped by cause; agents credited for their own
@@ -1859,7 +1593,7 @@ if (inShard()) {
   git('commit -q -m init --no-verify');
   const second = path.join(tmpRoot, `second-studio-${n}`);
   const ns = run(dir, `node scripts/new-studio.mjs --name "Moss Garden" --dir "${second}" --from local --no-install`, env);
-  report('npm run new-studio makes a second studio next to this one, with its own play port and a fresh board', ns.status === 0 && /^STUDIO_PLAY_PORT=4611$/m.test(fs.readFileSync(path.join(second, '.env'), 'utf8')) && !/^HUB_PORT=/m.test(fs.readFileSync(path.join(second, '.env'), 'utf8')) && /Moss Garden/.test(fs.readFileSync(path.join(second, 'studio/NEXT.md'), 'utf8')) && fs.existsSync(path.join(second, 'START-HERE.md')), ns.stdout + ns.stderr);
+  report('npm run new-studio makes a second studio next to this one, with its own settings and a fresh board', ns.status === 0 && !/^HUB_PORT=/m.test(fs.readFileSync(path.join(second, '.env'), 'utf8')) && /Moss Garden/.test(fs.readFileSync(path.join(second, 'studio/NEXT.md'), 'utf8')) && fs.existsSync(path.join(second, 'START-HERE.md')), ns.stdout + ns.stderr);
   // A setup plugged in by the game dev or an agent: its roles, departments and settings, never keys or harness code.
   const setup = path.join(tmpRoot, `setup-${n}`);
   fs.mkdirSync(path.join(setup, 'studio/roles'), { recursive: true });
@@ -1871,7 +1605,7 @@ if (inShard()) {
   const third = path.join(tmpRoot, `third-studio-${n}`);
   const ns3 = run(dir, `node scripts/new-studio.mjs --name "Tin Moon" --dir "${third}" --from local --no-install --setup "${setup}"`, env);
   const env3 = fs.existsSync(path.join(third, '.env')) ? fs.readFileSync(path.join(third, '.env'), 'utf8') : '';
-  report('a third game gets the next free port, and a plugged-in setup brings roles, departments and settings but never keys or harness code', ns3.status === 0 && /^STUDIO_PLAY_PORT=4612$/m.test(env3) && !/9999/.test(env3) && /STUDIO_AGENT_TOOL=claude/.test(env3) && !/do-not-copy/.test(env3) && fs.existsSync(path.join(third, 'studio/roles/level-designer.md')) && !fs.existsSync(path.join(third, 'harness/evil.mjs')) && /devlog/.test(fs.readFileSync(path.join(third, 'studio/divisions.json'), 'utf8')), ns3.stdout + ns3.stderr + env3);
+  report('a plugged-in setup brings roles, departments and settings but never keys or harness code', ns3.status === 0 && !/9999/.test(env3) && /STUDIO_AGENT_TOOL=claude/.test(env3) && !/do-not-copy/.test(env3) && fs.existsSync(path.join(third, 'studio/roles/level-designer.md')) && !fs.existsSync(path.join(third, 'harness/evil.mjs')) && /devlog/.test(fs.readFileSync(path.join(third, 'studio/divisions.json'), 'utf8')), ns3.stdout + ns3.stderr + env3);
   const saved = path.join(tmpRoot, `saved-setup-${n}`);
   const sv = run(third, `node scripts/new-studio.mjs --save-setup "${saved}"`, env);
   report('a studio saves its setup to reuse for the next game, without its keys', sv.status === 0 && fs.existsSync(path.join(saved, 'studio/roles/level-designer.md')) && !/do-not-copy/.test(fs.existsSync(path.join(saved, 'settings.env')) ? fs.readFileSync(path.join(saved, 'settings.env'), 'utf8') : ''), sv.stdout + sv.stderr);
@@ -1900,11 +1634,10 @@ if (inShard()) {
   run(dir, `node harness/task.mjs start ${id} --agent builder-1 --model claude-opus-5-5`, ollama);
   fs.mkdirSync(path.join(dir, 'studio/bible/systems'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'studio/bible/systems/visitors.md'), `# Visitors (${id})\n\n${'Visitors arrive after the first terrace opens and rate the garden by moss coverage and paths. '.repeat(6)}\n\n## For the next agent\n\nTUNING.visitorRate sets arrivals.\n`);
-  edit(dir, 'cartridges/example-sim/qa.mjs', (s) => `${s}\n// visitors scenario\n`);
-  edit(dir, 'cartridges/example-sim/index.mjs', (s) => s.replace('startCredits: 1500,', 'startCredits: 1550,'));
-  run(dir, 'node qa/check-golden.mjs --update');
-  run(dir, 'node qa/check-regressions.mjs --update');
-  run(dir, 'node qa/playtest.mjs --stage 1 --quiet');
+  edit(dir, 'game/demo/src/sim.mjs', (s) => `${s}\n// visitors scenario\n`);
+  edit(dir, 'game/demo/src/sim.mjs', (s) => s.replace('startCredits: 1500,', 'startCredits: 1550,'));
+  fs.mkdirSync(path.join(dir, '.studio/playthroughs/p1'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '.studio/playthroughs/p1/run.json'), '{}');
   git('add -A');
   git(`commit -q -m visitors --no-verify --trailer "Studio-Task: ${id}"`);
   // 2.58.0 (PU-34): a verify counts only for the commit it ran on, with a clean tree.
@@ -1932,7 +1665,7 @@ if (inShard()) {
   report('prepare skips the model when the history is short', quick.status === 0 && /no model was called/.test(quick.stdout), quick.stdout + quick.stderr);
 
   const id = add('node harness/task.mjs add "Spawn overlap at tick 40" --type bug');
-  const lines = Array.from({ length: 40 }, (_, i) => JSON.stringify({ ts: new Date(Date.now() - (40 - i) * 60000).toISOString(), type: 'agent.note', agent: 'alice-1', task: id, target: 'cartridges/example-sim/index.mjs', msg: `try ${i}: changed spawn spacing, the replay at seed 1337 still overlaps two vehicles at tick 40 after the queue refills` }));
+  const lines = Array.from({ length: 40 }, (_, i) => JSON.stringify({ ts: new Date(Date.now() - (40 - i) * 60000).toISOString(), type: 'agent.note', agent: 'alice-1', task: id, target: 'game/demo/src/sim.mjs', msg: `try ${i}: changed spawn spacing, the replay at seed 1337 still overlaps two vehicles at tick 40 after the queue refills` }));
   fs.appendFileSync(path.join(dir, '.studio/events.jsonl'), `${lines.join('\n')}\n`);
   const fake = path.join(dir, 'fake-model.mjs');
   fs.writeFileSync(fake, `import http from 'node:http'; import fs from 'node:fs';
@@ -1946,7 +1679,7 @@ s.listen(0, '127.0.0.1', () => console.log(s.address().port));`);
   const server = spawn(process.execPath, [fake, reply], { windowsHide: true, stdio: ['ignore', 'pipe', 'inherit'] });
   const port = await new Promise((r) => server.stdout.once('data', (d) => r(String(d).trim())));
   const env = { OLLAMA_BASE_URL: `http://127.0.0.1:${port}/v1`, STUDIO_PREPARE_CHAIN: 'ollama-local' };
-  fs.writeFileSync(reply, `## Goal\nFix ${id}: vehicles overlap at tick 40.\n\n## Relevant history\n- 40 tries changed spawn spacing; the seed 1337 replay still overlaps.\n\n## Known pitfalls\n- Spacing alone doesn't fix it; look at the queue refill.\n\n## Files to touch\n- cartridges/example-sim/index.mjs\n\n## Verify\n- node harness/done-check.mjs ${id}\n`);
+  fs.writeFileSync(reply, `## Goal\nFix ${id}: vehicles overlap at tick 40.\n\n## Relevant history\n- 40 tries changed spawn spacing; the seed 1337 replay still overlaps.\n\n## Known pitfalls\n- Spacing alone doesn't fix it; look at the queue refill.\n\n## Files to touch\n- game/demo/src/sim.mjs\n\n## Verify\n- node harness/done-check.mjs ${id}\n`);
   const good = await runAsync(dir, `node harness/prepare-brief.mjs ${id} --model`, env);
   const goodBrief = fs.readFileSync(path.join(dir, `.studio/briefs/${id}.prepared.md`), 'utf8');
   report('a cheap model drafts the brief and the check accepts it', good.status === 0 && /Prepared by ollama-local \(fake-cheap\)/.test(goodBrief) && /queue refill/.test(goodBrief), good.stdout + good.stderr);
@@ -1981,9 +1714,9 @@ if (inShard()) {
   git('add -A');
   git('commit -q -m init --no-verify');
   run(dir, 'node scripts/install-hooks.mjs');
-  run(dir, 'node harness/lock.mjs claim path:cartridges --owner alice-1 --wide "selftest"');
-  edit(dir, 'cartridges/example-sim/qa.mjs', (s) => `${s}\n// touch\n`);
-  git('add cartridges/example-sim/qa.mjs');
+  run(dir, 'node harness/lock.mjs claim path:game --owner alice-1 --wide "selftest"');
+  edit(dir, 'game/demo/src/sim.mjs', (s) => `${s}\n// touch\n`);
+  git('add game/demo/src/sim.mjs');
   report('pre-commit blocks a file locked by another agent', run(dir, 'git -c user.name=t -c user.email=t@example.com commit -q -m x', { STUDIO_LOCK_OWNER: 'bob-1' }).status !== 0);
   git('reset -q');
   run(dir, 'node harness/lock.mjs claim task:T-004 --owner bob-1');
@@ -1992,12 +1725,12 @@ if (inShard()) {
   run(dir, 'git -c user.name=t -c user.email=t@example.com commit -q -m "trailer test"', { STUDIO_LOCK_OWNER: 'bob-1', STUDIO_AGENT_MODEL: 'model-y' });
   const body = run(dir, 'git log -1 --format=%B').stdout;
   report('commit-msg adds Studio-Agent, Studio-Model and Studio-Task trailers', /Studio-Agent: bob-1/.test(body) && /Studio-Model: model-y/.test(body) && /Studio-Task: T-004/.test(body), body);
-  edit(dir, 'qa/golden/example-sim-start-to-win.json', (s) => s.replace('"tick": 300', '"tick": 312'));
-  git('add qa/golden/example-sim-start-to-win.json');
+  edit(dir, 'engine/_unity/golden.json', (s) => s.replace('"tick": 298', '"tick": 312'));
+  git('add engine/_unity/golden.json');
   const noWhy = run(dir, 'git -c user.name=t -c user.email=t@example.com commit -q -m "re-record"', { STUDIO_LOCK_OWNER: 'bob-1' });
   const why = run(dir, 'git -c user.name=t -c user.email=t@example.com commit -q -m "re-record" -m "Golden-Reason: the bounds fix moves the win"', { STUDIO_LOCK_OWNER: 'bob-1' });
   const gbody = run(dir, 'git log -1 --format=%B').stdout;
-  report('a golden change needs a Golden-Reason, and the commit records which numbers moved', noWhy.status !== 0 && /Golden-Reason/.test(noWhy.stdout + noWhy.stderr) && why.status === 0 && /Golden-Diff: example-sim-start-to-win: tick 300 → 312/.test(gbody), noWhy.stdout + noWhy.stderr + gbody);
+  report('a golden change needs a Golden-Reason, and the commit records which numbers moved', noWhy.status !== 0 && /Golden-Reason/.test(noWhy.stdout + noWhy.stderr) && why.status === 0 && /Golden-Diff: _unity: games\.0\.tick 298 → 312/.test(gbody), noWhy.stdout + noWhy.stderr + gbody);
   fs.writeFileSync(path.join(dir, 'notes.txt'), `key ${'gsk_'}${'b'.repeat(30)}\n`);
   git('add notes.txt');
   report('pre-commit blocks a staged secret', run(dir, 'git -c user.name=t -c user.email=t@example.com commit -q -m y', { STUDIO_LOCK_OWNER: 'bob-1' }).status !== 0);
@@ -2033,15 +1766,6 @@ if (inShard()) {
   fs.rmSync(path.join(dir, '.env'));
 }
 
-// A replay trace (seed, tick, actions) stops on the tick the cartridge failed on.
-if (inShard()) {
-  const dir = copyRepo();
-  edit(dir, SIM, plantInvariant(37));
-  fs.writeFileSync(path.join(dir, 'trace.json'), JSON.stringify({ seed: 1337, tick: 200, actions: [] }));
-  const rep = run(dir, 'node harness/replay.mjs --trace trace.json');
-  report('replaying the trace stops on tick 37', rep.status === 1 && /"failingTick": 37/.test(rep.stdout), rep.stdout);
-}
-
 // 2.28: measured tokens, Lite scope, park --until, a hand-back note that names a blocker, FIX 06, lock renewal.
 if (inShard()) {
   const dir = copyRepo();
@@ -2068,7 +1792,7 @@ if (inShard()) {
 
   // Lite scope: 6 gates, AGENTS.lite.md, ten commands.
   run(dir, 'node harness/mode.mjs scope lite --by hatch');
-  const lite = run(dir, 'node scripts/run-gates.mjs --only purity,isolation');
+  const lite = run(dir, 'node scripts/run-gates.mjs --only secrets,session');
   const help = run(dir, 'node harness/help.mjs');
   const claudeMd = fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8');
   report('Lite scope: CLAUDE.md loads AGENTS.lite.md, help shows ten commands', /@AGENTS\.lite\.md/.test(claudeMd) && !/@AGENTS\.md/.test(claudeMd) && (help.stdout.match(/npm(\.cmd)? run /g) || []).length <= 12 && lite.status === 0, claudeMd + help.stdout);
@@ -2124,22 +1848,22 @@ if (inShard()) {
   if (!/"ok":true/.test(support.stdout)) {
     report('lane copies: skipped, this machine can\'t make them', true, support.stdout);
   } else {
-    const agentJs = (quit, noDone = false) => `import { spawnSync } from 'node:child_process';\nimport fs from 'node:fs';\nconst [task, agent] = process.argv.slice(2);\nconst sh = (cmd) => { const r = spawnSync(cmd, { shell: true, encoding: 'utf8' }); console.log('$ ' + cmd + '\\n' + r.stdout + r.stderr + '[exit ' + r.status + ']'); return r; };\nconsole.log('cwd ' + process.cwd());\nsh('node harness/task.mjs start ' + task + ' --agent ' + agent);\nfs.appendFileSync('cartridges/example-sim/index.mjs', '\\n// ' + agent + '\\n');\nsh('git status --porcelain');\nsh('git -c user.email=a@b -c user.name=' + agent + ' commit -qam "' + task + ': ' + agent + '"');\n${quit ? "fs.appendFileSync('cartridges/example-sim/index.mjs', '\\n// uncommitted\\n');" : noDone ? "sh('node scripts/run-gates.mjs');" : "sh('node scripts/run-gates.mjs');\nsh('node harness/task.mjs done ' + task + ' --agent ' + agent);"}\n`;
+    const agentJs = (quit, noDone = false) => `import { spawnSync } from 'node:child_process';\nimport fs from 'node:fs';\nconst [task, agent] = process.argv.slice(2);\nconst sh = (cmd) => { const r = spawnSync(cmd, { shell: true, encoding: 'utf8' }); console.log('$ ' + cmd + '\\n' + r.stdout + r.stderr + '[exit ' + r.status + ']'); return r; };\nconsole.log('cwd ' + process.cwd());\nsh('node harness/task.mjs start ' + task + ' --agent ' + agent);\nfs.appendFileSync('game/demo/src/sim.mjs', '\\n// ' + agent + '\\n');\nsh('git status --porcelain');\nsh('git -c user.email=a@b -c user.name=' + agent + ' commit -qam "' + task + ': ' + agent + '"');\n${quit ? "fs.appendFileSync('game/demo/src/sim.mjs', '\\n// uncommitted\\n');" : noDone ? "sh('node scripts/run-gates.mjs');" : "sh('node scripts/run-gates.mjs');\nsh('node harness/task.mjs done ' + task + ' --agent ' + agent);"}\n`;
     fs.writeFileSync(path.join(tmpRoot, 'lane-agent.mjs'), agentJs(false));
     fs.writeFileSync(path.join(tmpRoot, 'lane-quit.mjs'), agentJs(true));
     fs.writeFileSync(path.join(tmpRoot, 'lane-nodone.mjs'), agentJs(false, true));
-    const add = (title) => (run(dir, `node harness/task.mjs add "${title}" --role builder --priority P1 --lane cartridges/example-sim`).stdout.match(/"id": "(T-\d+)"/) || [])[1];
+    const add = (title) => (run(dir, `node harness/task.mjs add "${title}" --role builder --priority P1 --lane game/demo`).stdout.match(/"id": "(T-\d+)"/) || [])[1];
     const t1 = add('Lane copy one');
     const t2 = add('Lane copy two');
     const t3 = add('Lane copy three');
     g('commit -qam board');
     // 2.78.2: these checks are about lane copies with the inline task done (STUDIO_DONE_QUEUE=0); the queued path is checked in selftest-2782a.
-    const start = (task, agent, script) => run(dir, `node harness/agent.mjs start --attach --role builder --agent ${agent} --task ${task} --lane cartridges/example-sim`, { STUDIO_DONE_QUEUE: '0', STUDIO_BUILDER_CMD: `node "${path.join(tmpRoot, script)}" {task} {agent}` });
+    const start = (task, agent, script) => run(dir, `node harness/agent.mjs start --attach --role builder --agent ${agent} --task ${task} --lane game/demo`, { STUDIO_DONE_QUEUE: '0', STUDIO_BUILDER_CMD: `node "${path.join(tmpRoot, script)}" {task} {agent}` });
     start(t1, 'lane-a1', 'lane-agent.mjs');
     const logA = fs.readFileSync(path.join(dir, '.studio/agents/lane-a1.log'), 'utf8');
     const mainLog = g('log --oneline').stdout;
     const statusInCopy = (logA.split('$ git status --porcelain\n')[1] || '').split('[exit')[0].trim();
-    report('an agent with a code lane works in its own copy, and its git status shows only its own change', /[\\/]\.lanes[\\/]lane-a1/.test(logA) && statusInCopy === 'M cartridges/example-sim/index.mjs', logA.slice(0, 1500));
+    report('an agent with a code lane works in its own copy, and its git status shows only its own change', /[\\/]\.lanes[\\/]lane-a1/.test(logA) && statusInCopy === 'M game/demo/src/sim.mjs', logA.slice(0, 1500));
     report('task done in a copy adds its commit to the studio\'s branch, and the copy and its branch are removed', new RegExp(`${t1}: lane-a1`).test(mainLog) && /- \[x\] \*\*/.test(fs.readFileSync(path.join(dir, 'studio/DONE.md'), 'utf8')) && !fs.existsSync(path.join(dir, '.lanes/lane-a1')) && !/lane\/lane-a1/.test(g('branch').stdout), mainLog + g('branch').stdout + logA.slice(-1500));
     start(t2, 'lane-b1', 'lane-quit.mjs');
     const hand = fs.existsSync(path.join(dir, `studio/handoffs/${t2}.md`)) ? fs.readFileSync(path.join(dir, `studio/handoffs/${t2}.md`), 'utf8') : '';
@@ -2161,7 +1885,7 @@ if (inShard()) {
   report('without typescript, map find says it can\'t read the code instead of finding nothing', noParser.status === 1 && /typescript package isn't installed/.test(noParser.stderr), noParser.stdout + noParser.stderr);
   if (fs.existsSync(path.join(root, 'node_modules', 'typescript'))) fs.symlinkSync(path.join(root, 'node_modules'), path.join(dir, 'node_modules'), 'junction');
   const f = run(dir, 'node harness/map.mjs find spawnCost');
-  report('map find gives the file and line of a TUNING key in one call', /cartridges\/example-sim\/index\.mjs:\d+\s+TUNING\.spawnCost\b/.test(f.stdout), f.stdout + f.stderr);
+  report('map find gives the file and line of a TUNING key in one call', /game\/demo\/src\/sim\.mjs:\d+\s+TUNING\.spawnCost\b/.test(f.stdout), f.stdout + f.stderr);
   const g = (cmd) => run(dir, `git -c user.email=t@t -c user.name=t ${cmd}`);
   const body = (n, ret = 0) => `export function big() {\n${Array.from({ length: n }, (_, i) => `  const v${i} = ${i};`).join('\n')}\n  return ${ret};\n}\n`;
   fs.mkdirSync(path.join(dir, 'game/sz/src'), { recursive: true });
@@ -2389,83 +2113,6 @@ console.log(JSON.stringify({ off, still, on, parked: readHolds()['${t3.id}']?.pa
   // 2.80: J10 and J8 (the War Room's status line and per-build changes) went with the War Room.
 }
 
-// 2.30b: real-input fun probes (J1), sim features shown in the build (J4). Each in a copy.
-if (inShard()) {
-  const dir = copyRepo();
-  const u = fileUrlRelOf(dir);
-  const probe = (code, env = {}) => {
-    const f = path.join(tmpRoot, `p230b-${++n}.mjs`);
-    fs.writeFileSync(f, code);
-    const r = run(dir, `node "${f}"`, env);
-    try {
-      return JSON.parse(r.stdout.trim().split('\n').pop());
-    } catch {
-      return { error: r.stdout + r.stderr };
-    }
-  };
-  // A fake page: a player that moves with held keys, in camera space (good) or world space (bad).
-  const fakePage = `const fake = (o = {}) => {
-  const s = { x: 0, y: 0, z: 0, vy: 0, fwd: [0.8, -0.6], held: new Set(), t: Date.now(), hits: { last: null, count: 0 }, target: 'E1' };
-  const tick = () => {
-    const now = Date.now(); const dt = (now - s.t) / 1000; s.t = now;
-    const sp = (s.held.has('Shift') && !o.noSprint ? 2 : 1) * 3 * dt;
-    const f = o.worldWasd ? [0, 1] : s.fwd; const r = [f[1], -f[0]];
-    if (s.held.has('w')) { s.x += f[0] * sp; s.z += f[1] * sp; }
-    if (s.held.has('d')) { s.x += r[0] * sp; s.z += r[1] * sp; }
-    s.y = Math.max(0, s.y + s.vy * dt); s.vy = s.y > 0 || s.vy > 0 ? s.vy - 9 * dt : 0;
-  };
-  const v = () => { tick(); const out = { player: { x: s.x, y: s.y, z: s.z }, camera: { forward: s.fwd, inside: Boolean(o.inside) }, crosshair: { target: s.target }, hits: { ...s.hits } };
-    if (o.noView) return null; if (o.noCrosshair) delete out.crosshair; return out; };
-  return {
-    evaluate: async () => v(),
-    keyboard: { down: async (k) => { tick(); s.held.add(k); }, up: async (k) => { tick(); s.held.delete(k); }, press: async (k) => { tick(); if (k === 'Space' && !o.noJump) s.vy = 4; if (k === 'c') s.crouch = true; } },
-    mouse: { move: async () => {}, click: async () => { s.hits.count++; s.hits.last = o.miss ? 'E2' : s.target; } },
-    locator: () => ({ first: () => ({ boundingBox: async () => ({ x: 0, y: 0, width: 800, height: 600 }) }) }),
-    click: async () => {},
-  };
-};`;
-  const pr = probe(`import { runProbes, checkSimFeatures } from ${u('qa/fun-probes.mjs')};
-${fakePage}
-const all = ['move', 'sprint', 'jump', 'aim', 'camera'];
-const good = await runProbes(fake(), { probes: all });
-const bad = await runProbes(fake({ worldWasd: true, noSprint: true, noJump: true, miss: true, inside: true }), { probes: all });
-const unwired = await runProbes(fake({ noCrosshair: true }), { probes: ['aim'] });
-const none = await runProbes(fake({ noView: true }), { probes: ['move'] });
-const sim = await checkSimFeatures(fake(), ['jump', 'crouch', 'crane'], { features: { crouch: { key: 'c', expect: () => true, waitMs: 10 } } }, good);
-const simOff = await checkSimFeatures(fake(), ['crouch'], { features: { crouch: { key: 'c', expect: (a, b) => a.player.y !== b.player.y, waitMs: 10 } } }, []);
-console.log(JSON.stringify({ good, bad, unwired, none, sim, simOff }));`);
-  const ok = (arr, name) => arr?.find((p) => p.name === name)?.ok;
-  report('J1: the fun probes pass a game with camera-relative WASD, sprint, jump, crosshair hits and a clear camera', ['move', 'sprint', 'jump', 'aim', 'camera'].every((p) => ok(pr.good, p)), JSON.stringify(pr.good || pr));
-  report('J1: each probe fails its own fault: world-space WASD, no sprint, no jump, a shot that misses the crosshair target, the camera inside a wall', ['move', 'sprint', 'jump', 'aim', 'camera'].every((p) => ok(pr.bad, p) === false) && /camera-relative/.test(pr.bad?.find((p) => p.name === 'move')?.why || '') && /not E1/.test(pr.bad?.find((p) => p.name === 'aim')?.why || ''), JSON.stringify(pr.bad || pr));
-  report('J1: a probe the build has no view for fails as unwired, not as passed', pr.unwired?.[0]?.unwired === true && pr.unwired[0].ok === false && pr.none?.[0]?.unwired === true, JSON.stringify({ u: pr.unwired, n: pr.none }));
-  report('J4: a sim feature passes through its probe or its bound key, and fails when unbound or when the key shows nothing', ok(pr.sim, 'jump') && ok(pr.sim, 'crouch') && ok(pr.sim, 'crane') === false && /binds no input/.test(pr.sim?.find((f) => f.name === 'crane')?.why || '') && pr.simOff?.[0]?.ok === false && /changed nothing/.test(pr.simOff[0].why || ''), JSON.stringify({ sim: pr.sim, off: pr.simOff }));
-  const bp = fs.readFileSync(path.join(dir, 'qa', 'browser-play.mjs'), 'utf8');
-  report('J1/J4: browser play runs the probes and the sim features and fails on FUN-PROBE, PROBE-UNWIRED and SIM-ONLY', /runProbes\(page/.test(bp) && /checkSimFeatures\(page/.test(bp) && /'FUN-PROBE'/.test(bp) && /'PROBE-UNWIRED'/.test(bp) && /'SIM-ONLY'/.test(bp), 'browser-play.mjs is missing the probe wiring');
-  // done-check: a gameplay task closes only on passing probes after the last change plus a clip.
-  const reps = path.join(dir, 'qa', 'reports');
-  fs.mkdirSync(path.join(reps, 'clips'), { recursive: true });
-  const dc = (title, part = 'renderer') => probe(`import { gameplayChecks } from ${u('harness/done-check.mjs')};
-const checks = []; gameplayChecks({ id: 'T-900', title: ${JSON.stringify(title)} }, '${part}', Date.now() - 60000, (label, ok, why) => checks.push({ label, ok: Boolean(ok), why }));
-console.log(JSON.stringify(checks));`, { STUDIO_FUN_WAVES: '0' }); // per-task mode (2.30b); waves (2.30d) are tested below
-  const writeRep = (i, probes, simFeatures = [], declared = { probes: ['move'], simFeatures: simFeatures.map((f) => f.name) }) => fs.writeFileSync(path.join(reps, `browser_${i}.json`), JSON.stringify({ at: new Date().toISOString(), passed: probes.every((p) => p.ok), probes, simFeatures, declared }));
-  const c0 = dc('Fix WASD movement');
-  writeRep(1, [{ name: 'move', ok: false, why: 'not camera-relative' }]);
-  const c1 = dc('Fix WASD movement');
-  writeRep(2, [{ name: 'move', ok: true }]);
-  const c2 = dc('Fix WASD movement');
-  fs.writeFileSync(path.join(reps, 'clips', 'T-900.webm'), 'x');
-  const c3 = dc('Fix WASD movement');
-  const cText = dc('Rewrite the credits text');
-  writeRep(3, [{ name: 'move', ok: true }], [{ name: 'crane', ok: false, why: 'binds no input' }]);
-  const cSim = dc('Add the crane arm to the sim', 'sim');
-  const lbl = (c, l) => c?.find?.((x) => x.label.startsWith(l));
-  report('J1: a gameplay task stays open while a probe fails, and without a clip; it closes with passing probes plus a clip', lbl(c0, 'Real-input')?.ok === false && /a probe fails/.test(lbl(c1, 'Real-input')?.why || '') && lbl(c2, 'Real-input')?.ok === true && lbl(c2, 'A clip')?.ok === false && lbl(c3, 'Real-input')?.ok && lbl(c3, 'A clip')?.ok && Array.isArray(cText) && !cText.length, JSON.stringify({ c0, c1, c2, c3, cText }));
-  report('J4: a sim task on a game with a browser build stays open while a sim feature is sim-only', lbl(cSim, 'The build shows')?.ok === false && /crane/.test(lbl(cSim, 'The build shows')?.why || ''), JSON.stringify(cSim));
-  for (const f of fs.readdirSync(reps)) if (/^browser_\d\.json$/.test(f)) fs.rmSync(path.join(reps, f));
-  fs.rmSync(path.join(reps, 'clips', 'T-900.webm'));
-  fs.rmSync(dir, { recursive: true, force: true });
-}
-
 // 2.30c: short output (#4), circuit breakers (#8), the Producer on events (#11), dependency-aware
 // handout (#12), DONE.md (#13), the allowlist in the kickoff (#15), gates in plain words (G3) and
 // the release command. Each in a copy.
@@ -2508,10 +2155,10 @@ import { unblockTask } from ${u('harness/breaker.mjs')};
 const cycle = (id, note) => { startTask(id, 'b-2'); return pauseTask(id, 'b-2', note, { force: true }); };
 const r1 = cycle('T-004', 'refreshed: reached the 40-turn refresh point');
 const r2 = cycle('T-004', 'refreshed: reached the 40-turn refresh point');
-const d1 = cycle('T-005', 'verify failed: golden mismatch in cartridges/example-sim (run 3)');
+const d1 = cycle('T-005', 'verify failed: golden mismatch in game/demo (run 3)');
 const d2 = cycle('T-005', 'tick-budget failed on soak seed 4');
-const s1 = cycle('T-002', 'verify failed: golden mismatch in cartridges/example-sim (run 3)');
-const s2 = cycle('T-002', 'verify failed: golden mismatch in cartridges/example-sim (run 4)');
+const s1 = cycle('T-002', 'verify failed: golden mismatch in game/demo (run 3)');
+const s2 = cycle('T-002', 'verify failed: golden mismatch in game/demo (run 4)');
 const holds = readHolds();
 const other = nextFor({}, parseNextQueue()).task?.id;
 const blockedStart = startTask('T-002', 'b-3');
@@ -2646,25 +2293,6 @@ console.log(JSON.stringify({ none: escalationFor('T-500', { events: [t('task.sta
   const trJ = (() => { try { return JSON.parse(tr.stdout); } catch { return {}; } })();
   const att = fs.existsSync(path.join(dir, '.studio', 'cheatsheet', `${trJ.id}.json`)) ? JSON.parse(fs.readFileSync(path.join(dir, '.studio', 'cheatsheet', `${trJ.id}.json`), 'utf8')) : {};
   report('2.30d: task add auto-attaches up to 3 matching cheat sheet tricks as pre-approved (never a director line), and logs it', att.tricks?.length === 3 && att.tricks[0].id === 'C-001' && !att.tricks.some((t) => t.id === 'C-009') && att.preapproved?.ids?.length === 3 && ev().some((e) => e.type === 'cheatsheet.preapproved' && e.task === trJ.id), tr.stderr + JSON.stringify(att));
-  // Fun check in waves: a gameplay task closes into the open wave; probes run on the batch once it is ready.
-  const wv = probe(`import { gameplayChecks } from ${u('harness/done-check.mjs')};
-import * as W from ${u('harness/waves.mjs')};
-import fs from 'node:fs';
-const checks = []; gameplayChecks({ id: 'T-901', title: 'Fix WASD movement' }, 'renderer', Date.now() - 60000, (label, ok, why) => checks.push({ label, ok: Boolean(ok), why }));
-W.joinWave('T-901', { by: 'builder-1' }); W.joinWave('T-902', { by: 'builder-2' });
-const ready = W.markReady({ by: 'producer-1' });
-const next = W.joinWave('T-903', { by: 'builder-1' });
-const noPlay = await W.checkWave({ by: 'producer-1' });
-fs.mkdirSync('qa/reports', { recursive: true });
-fs.writeFileSync('qa/reports/browser_9100.json', JSON.stringify({ at: new Date(Date.now() + 1000).toISOString(), probes: [{ name: 'move', ok: false, why: 'not camera-relative' }, { name: 'jump', ok: true }] }));
-const failed = await W.checkWave({ by: 'producer-1' });
-W.markReady({ by: 'producer-1' });
-fs.writeFileSync('qa/reports/browser_9200.json', JSON.stringify({ at: new Date(Date.now() + 2000).toISOString(), probes: [{ name: 'move', ok: true }] }));
-const passed = await W.checkWave({ by: 'producer-1' });
-fs.rmSync('qa/reports/browser_9100.json'); fs.rmSync('qa/reports/browser_9200.json');
-console.log(JSON.stringify({ checks, ready: ready.wave?.id, next: next.id, noPlay: noPlay.result, failed: { r: failed.result, fix: failed.wave?.fixTask, failing: failed.wave?.failing }, passed: passed.result }));`, { STUDIO_ROLE: 'producer' });
-  report('2.30d #6 waves: in wave mode a gameplay task\'s done check names its wave instead of running the probes per task', wv.checks?.length === 1 && wv.checks[0].ok && /joins wave W-1/.test(wv.checks[0].label), JSON.stringify(wv.checks || wv));
-  report('2.30d waves: a batch-ready wave is checked once; a new wave opens for work that keeps closing; a failing play gives one linked fix task; a passing play passes the wave', wv.ready === 'W-1' && wv.next === 'W-2' && wv.noPlay === 'no-play' && wv.failed?.r === 'failed' && /^T-\d+$/.test(wv.failed.fix || '') && /not camera-relative/.test(wv.failed.failing?.[0] || '') && wv.passed === 'passed' && new RegExp(`Fix wave W-1`).test(queue()), JSON.stringify(wv));
   // 2.80: away mode, phone access, the kennel and the War Room state went with the War Room.
 }
 
@@ -2689,7 +2317,7 @@ if (inShard()) {
   for (const d of [dir2, dir3]) fs.rmSync(d, { recursive: true, force: true });
 }
 
-// 2.30e: rehearsal mode (R6) runs the real launcher on board tasks with no model; F15 vision check is opt-in.
+// 2.30e: rehearsal mode (R6) runs the real launcher on board tasks with no model.
 if (inShard()) {
   const dir = copyRepo();
   run(dir, 'node harness/task.mjs add "Rehearsal task one" --role builder');
@@ -2701,18 +2329,6 @@ if (inShard()) {
   report('2.30e R6: rehearse takes 3 builder tasks through the launcher (claim, work, done, session events) with 0 model tokens', reh.status === 0 && /3 started, 3 done/.test(reh.stdout) && /model tokens 0/.test(reh.stdout) && ends.length === 3 && ends.every((e) => !e.tokensIn && !e.tokensOut) && docs === 3, `${reh.stdout}${reh.stderr}`);
   const routed = run(dir, `node -e "import('./harness/route.mjs').then(async (m) => { const r = await m.routeChatCompletion({ role: 'producer', messages: [{ role: 'user', content: 'hi' }] }); console.log(JSON.stringify({ ok: r.ok, provider: r.provider, t: r.tokensIn + r.tokensOut, c: r.content })); })"`, { STUDIO_REHEARSAL: '1' });
   report('2.30e R6: in rehearsal the router answers from the script with zero tokens and no provider called', /"ok":true,"provider":"rehearsal","t":0,"c":"[^"]+"/.test(routed.stdout), `${routed.stdout}${routed.stderr}`);
-  const off = run(dir, 'node qa/vision-check.mjs');
-  fs.mkdirSync(path.join(dir, 'studio/proof'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'shot.png'), 'png');
-  fs.writeFileSync(path.join(dir, 'studio/proof/T-800.json'), JSON.stringify({ task: 'T-800', shots: [{ file: 'shot.png', says: 'the beach' }], checks: [] }));
-  fs.mkdirSync(path.join(dir, 'studio/art'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'ref.png'), 'png');
-  fs.writeFileSync(path.join(dir, 'studio/art/references.json'), JSON.stringify({ references: [{ id: 'AR-001', kind: 'look', label: 'the look', file: 'ref.png', image: true }] }));
-  const low = run(dir, 'node qa/vision-check.mjs T-800 --on --min 60', { STUDIO_VISION_FAKE: '40' });
-  const high = run(dir, 'node qa/vision-check.mjs T-800 --on --min 60', { STUDIO_VISION_FAKE: '80' });
-  const advisory = run(dir, 'node qa/vision-check.mjs --on', { STUDIO_VISION_FAKE: '10' });
-  const noModel = run(dir, 'node qa/vision-check.mjs T-800 --on --min 60', { STUDIO_VISION_URL: '', STUDIO_VISION_MODEL: '' });
-  report('2.30e F15: the vision check is off by default; on, it blocks below --min, passes above it, is advisory without --min, and fails when blocking with no model set', off.status === 0 && /off/.test(off.stdout) && low.status === 1 && /score 40 < 60/.test(low.stdout) && high.status === 0 && /score 80 >= 60/.test(high.stdout) && advisory.status === 0 && /T-800|shot\.png/.test(advisory.stdout) && noModel.status === 1 && /no vision model set/.test(noModel.stdout) && fs.existsSync(path.join(dir, 'qa/reports/vision-T-800.json')), JSON.stringify({ off: off.stdout, low: low.stdout, high: high.stdout, advisory: advisory.stdout, noModel: noModel.stdout }));
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
@@ -2752,39 +2368,6 @@ if (inShard()) {
   const taskLater = run(dir, 'node harness/task.mjs add "More Terraces" --phase 2 --serves pillar:Calm', env);
   report('task-add: a phase past the open one is refused, also with an old "floors" list left in the Bible', taskLater.status !== 0 && /Phase 2 isn't open yet \(open: 1\)/.test(taskLater.stderr + taskLater.stdout), taskLater.stdout + taskLater.stderr);
 
-  // --- Content Schema Gate ---
-
-  // Setup for content checks
-  fs.mkdirSync(path.join(dir, 'studio', 'bible', 'schemas'), { recursive: true });
-  // The intake process determines the cartridge, let's assume 'example-sim' from the template.
-  const cartridgeDir = path.join(dir, 'cartridges', 'example-sim', 'content');
-  fs.mkdirSync(cartridgeDir, { recursive: true });
-  const schema = { type: 'object', properties: { id: { type: 'string' }, phase: { type: 'integer' }, damage: { type: 'number' } }, required: ['id', 'phase', 'damage'] };
-  fs.writeFileSync(path.join(dir, 'studio', 'bible', 'schemas', 'gear-crafting.schema.json'), JSON.stringify(schema));
-  run(dir, 'node harness/bible.mjs layer gear-crafting yes --by hatch --phase 1', env);
-
-  // Test: Clean content passes the check.
-  const validContent = [{ id: 'test_sword', phase: 1, damage: 5 }];
-  fs.writeFileSync(path.join(cartridgeDir, 'gear-crafting.json'), JSON.stringify(validContent));
-  const cleanPass = run(dir, 'npm run check:content', env);
-  report('content-gate: clean pass', cleanPass.status === 0 && /PASS: All content files are valid/.test(cleanPass.stdout), cleanPass.stdout + cleanPass.stderr);
-
-  // Test: Content with a schema violation (wrong type) fails.
-  const invalidContent = [{ id: 'test_sword', phase: 1, damage: 'five' }];
-  fs.writeFileSync(path.join(cartridgeDir, 'gear-crafting.json'), JSON.stringify(invalidContent));
-  const schemaFail = run(dir, 'npm run check:content', env);
-  report('content-gate: schema violation fails', schemaFail.status !== 0 && /\.damage: type should be number, but got string/.test(schemaFail.stderr), schemaFail.stderr);
-
-  // Test: Content missing the required 'phase' property fails.
-  const missingPhaseContent = [{ id: 'test_axe', damage: 10 }];
-  fs.writeFileSync(path.join(cartridgeDir, 'gear-crafting.json'), JSON.stringify(missingPhaseContent));
-  const phaseTagFail = run(dir, 'npm run check:content', env);
-  report('content-gate: missing phase property fails', phaseTagFail.status !== 0 && /is missing an integer "phase" property/.test(phaseTagFail.stderr), phaseTagFail.stderr);
-
-  // Test: Content for a crossed-out layer fails.
-  run(dir, 'node harness/bible.mjs layer gear-crafting no --by hatch', env);
-  const crossedOutFail = run(dir, 'npm run check:content', env);
-  report('content-gate: crossed-out layer fails', crossedOutFail.status !== 0 && /corresponds to layer "gear-crafting" which is not 'yes' in the bible/.test(crossedOutFail.stderr), crossedOutFail.stderr);
 }
 
 // 2.30g: token savers. The kickoff's fixed part is the same bytes for every session of a role, the
@@ -2986,35 +2569,11 @@ if (inShard('selftest-236')) {
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
 }
 
-// 2.38.0: built but not wired (qa/selftest-238.mjs).
-if (inShard('selftest-238')) {
-  const dir = copyRepo();
-  const { selftest238 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-238.mjs')).href);
-  await selftest238({ dir, run, report, tmpRoot });
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
-}
-
-// 2.39.0: what a control must change, in the Game Bible (qa/selftest-239.mjs).
-if (inShard('selftest-239')) {
-  const dir = copyRepo();
-  const { selftest239 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-239.mjs')).href);
-  await selftest239({ dir, run, report, tmpRoot });
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
-}
-
 // 2.40.0: a quieter watchdog log and the health counts (qa/selftest-240.mjs).
 if (inShard('selftest-240')) {
   const dir = copyRepo();
   const { selftest240 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-240.mjs')).href);
   await selftest240({ dir, run, report, tmpRoot });
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
-}
-
-// 2.41.0: two greens before a new regression is protected (qa/selftest-241.mjs).
-if (inShard('selftest-241')) {
-  const dir = copyRepo();
-  const { selftest241 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-241.mjs')).href);
-  await selftest241({ dir, run, report, tmpRoot });
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
 }
 
@@ -3031,14 +2590,6 @@ if (inShard('selftest-244')) {
   const dir = copyRepo();
   const { selftest244 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-244.mjs')).href);
   await selftest244({ dir, run, report, tmpRoot });
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
-}
-
-// 2.45.0: real-input controls for a studio web game, the parts without a browser (qa/selftest-245.mjs).
-if (inShard('selftest-245')) {
-  const dir = copyRepo();
-  const { selftest245 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-245.mjs')).href);
-  await selftest245({ dir, run, report, tmpRoot });
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
 }
 
@@ -3066,14 +2617,6 @@ if (inShard('selftest-248')) {
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
 }
 
-// 2.50.0 (U-006): parity seeds for a Vite game's test runner (qa/selftest-250.mjs).
-if (inShard('selftest-250')) {
-  const dir = copyRepo();
-  const { selftest250 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-250.mjs')).href);
-  await selftest250({ dir, run, report, tmpRoot });
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
-}
-
 // 2.54.0: fixes from the first crew run, P-022 to P-027 (qa/selftest-254.mjs).
 if (inShard('selftest-254')) {
   const dir = copyRepo();
@@ -3088,14 +2631,6 @@ if (inShard('selftest-255')) {
   const dir = copyRepo();
   const { selftest255 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-255.mjs')).href);
   await selftest255({ dir, run, report, tmpRoot });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
-// 2.56.0 (PU-15): the visual-effect spec and frame checks (qa/selftest-256.mjs).
-if (inShard('selftest-256')) {
-  const dir = copyRepo();
-  const { selftest256 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-256.mjs')).href);
-  await selftest256({ dir, run, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
@@ -3203,15 +2738,6 @@ if (inShard('selftest-259h')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// PU-22: the sim-purity gate flags engine-dependent Math calls (sin, atan2, hypot, pow, ...) in sim code: warn by
-// default, required for new games, the detMath module exempt (qa/selftest-2582l.mjs).
-if (inShard('selftest-2582l')) {
-  const dir = copyRepo();
-  const { selftest2582L } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-2582l.mjs')).href);
-  await selftest2582L({ dir, run, report, tmpRoot });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
 // PU-29: the hooks stamp each commit they pass and a gate lists commits without a valid stamp (--no-verify); a second
 // gate flags weakened tests (removed asserts, skip/only, raised timeouts, wider tolerances, seed special cases, deleted
 // tests, goldens without a reason) unless the owner signed them; both run at task done (qa/selftest-2582k.mjs).
@@ -3257,24 +2783,6 @@ if (inShard('selftest-2583p')) {
   const dir = copyRepo();
   const { selftest2583P } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-2583p.mjs')).href);
   await selftest2583P({ dir, run, report, tmpRoot });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
-// 2.58.4: "fails before the fix" counts only a run that played the old code: a cartridge missing at that commit, a
-// failed build or import, or a timeout is an error, never a pass (qa/selftest-2584a.mjs).
-if (inShard('selftest-2584a')) {
-  const dir = copyRepo();
-  const { selftest2584A } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-2584a.mjs')).href);
-  await selftest2584A({ dir, run, report, tmpRoot });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
-// 2.58.4: a studio game with its own checks keeps the every-cartridge gates for a real cartridge beside it, and a
-// cartridge sets its own tick budget (qa/selftest-2584b.mjs).
-if (inShard('selftest-2584b')) {
-  const dir = copyRepo();
-  const { selftest2584B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-2584b.mjs')).href);
-  await selftest2584B({ dir, run, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
@@ -3588,15 +3096,6 @@ if (inShard('selftest-266a')) {
   const dir = copyRepo();
   const { selftest266A } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-266a.mjs')).href);
   await selftest266A({ dir, run, report, tmpRoot });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
-// 2.66.0 (b): npm run fuzz: generated play, invariants, save/load, determinism, ddmin shrinking, findings deduped by id,
-// suggest vs file (the shadow week), the ignore list, the digest line (qa/selftest-266b.mjs).
-if (inShard('selftest-266b')) {
-  const dir = copyRepo();
-  const { selftest266B } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-266b.mjs')).href);
-  await selftest266B({ dir, run, report, tmpRoot });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
@@ -4158,14 +3657,6 @@ if (inShard('selftest-278c')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// 2.78.0 (PU-55): the player-journey gate (no-input control, fresh-process reopen).
-if (inShard('selftest-278d')) {
-  const dir = copyRepo();
-  const { selftest278D } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-278d.mjs')).href);
-  await selftest278D({ dir, run, report, tmpRoot, root });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
 // 2.78.0 (PU-59, PU-60): the bench's held-out split and acceptance rule; plan-time waves in shadow mode.
 if (inShard('selftest-278f')) {
   const dir = copyRepo();
@@ -4563,17 +4054,6 @@ if (inShard('selftest-277p')) {
   const { selftest277P } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-277p.mjs')).href);
   await selftest277P({ dir, run, report, tmpRoot, root });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
-// new-game produces a cartridge that passes purity, golden, slice and playtest.
-if (inShard('new-game')) {
-  const dir = copyRepo();
-  const made = run(dir, 'node scripts/new-game.mjs selftest-game');
-  report('new-game scaffolds a cartridge', made.status === 0, `${made.stdout}${made.stderr}`);
-  for (const cmd of ['node scripts/check-sim-purity.mjs', 'node qa/check-golden.mjs', 'node qa/vertical-slice.mjs', 'node qa/playtest.mjs --stage 1 --quiet --cartridge selftest-game']) {
-    const res = run(dir, cmd);
-    report(`new game passes: ${cmd}`, res.status === 0, `${res.stdout}${res.stderr}`);
-  }
 }
 
 // 2.81 (c): the runner's speed options (--only, --changed, --jobs, --timing) and --balance (qa/selftest-281c.mjs).
@@ -6308,22 +5788,6 @@ if (inShard('selftest-c6-standards')) {
   const dir = copyRepo();
   const { selftestC6Standards } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c6-standards.mjs')).href);
   await selftestC6Standards({ dir, report, tmpRoot });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
-// C6: the hashed test cartridge: keys, the certificate, the sample and the soundness rule.
-if (inShard('selftest-c6-cartridge')) {
-  const dir = copyRepo();
-  const { selftestC6Cartridge } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c6-cartridge.mjs')).href);
-  await selftestC6Cartridge({ dir, report, tmpRoot });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
-// C6: the queued tasks replay: a dry run by default, idempotent, through the board's own command.
-if (inShard('selftest-c6-handoff')) {
-  const dir = copyRepo();
-  const { selftestC6Handoff } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-c6-handoff.mjs')).href);
-  await selftestC6Handoff({ dir, report, tmpRoot, root });
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 

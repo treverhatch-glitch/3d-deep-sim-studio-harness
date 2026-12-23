@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { REPO_ROOT, STUDIO_STATE_DIR } from './event.mjs';
 import { readJson } from './fsafe.mjs';
-import { activeGame } from './cartridge.mjs';
+import { activeGame } from './game.mjs';
 
 // A task's visual proof folder (before/ and after/). Here so visual-check and visual-proof share it without an import cycle.
 export const proofDir = (task) => path.join(STUDIO_STATE_DIR, 'proof', task, 'visual');
@@ -43,7 +43,7 @@ export function captureHint(task, t = {}) {
 
 /**
  * Is the render-task visual gate on? STUDIO_VISUAL_GATE=off turns it off and =on keeps it on whatever the game has.
- * Unset (the default): on, unless the studio's game is a web or engine game with its own folder that has no capture command
+ * Unset (the default): on, unless the studio's game has its own folder and no capture command
  * (no "visual": { "capture" } in its studio.gates.json): then the gate is off, with `note` saying so
  * (task done prints it once). { on, auto, note }.
  */

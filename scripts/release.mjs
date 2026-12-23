@@ -42,12 +42,12 @@ const step = (label, ok, detail = '') => {
 const walk = (dir, re) => walkFiles(dir, (n) => re.test(n), (n) => ['node_modules', 'dist', '.git', '__pycache__'].includes(n));
 
 // 1. Syntax
-const js = ['harness', 'qa', 'scripts', 'cartridges', 'tools'].flatMap((d) => walk(path.join(root, d), /\.(mjs|js)$/));
+const js = ['harness', 'qa', 'scripts', 'tools'].flatMap((d) => walk(path.join(root, d), /\.(mjs|js)$/));
 const bad = js.filter((f) => run(process.execPath, ['--check', f]).status !== 0);
 step(`syntax: ${js.length} JS module(s)`, bad.length === 0, bad.map((f) => `  ${path.relative(root, f)}`).join('\n'));
-const py = ['tools', 'qa'].flatMap((d) => walk(path.join(root, d), /\.py$/));
-const python = findPython();
-const pyRes = python ? run(python.cmd, [...python.pre, '-m', 'py_compile', ...py], { env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } }) : { status: 1, stderr: 'no Python 3 found (tried python3, python, py -3)' };
+const py = ['tools', 'scripts'].flatMap((d) => walk(path.join(root, d), /\.py$/));
+const python = py.length ? findPython() : null;
+const pyRes = !py.length ? { status: 0 } : python ? run(python.cmd, [...python.pre, '-m', 'py_compile', ...py], { env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } }) : { status: 1, stderr: 'no Python 3 found (tried python3, python, py -3)' };
 step(`syntax: ${py.length} Python file(s)`, pyRes.status === 0, pyRes.stderr);
 
 // 3 (before): what git sees now

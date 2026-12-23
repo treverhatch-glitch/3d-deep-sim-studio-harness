@@ -27,12 +27,11 @@ rules, with their reasons, are in `AGENTS.md`.
 - Stopping early: `npm run task -- pause <ID> --agent <you> --note "where you stopped"`.
 - A task that contradicts itself or can't be done without bending a check: `npm run task -- impossible <ID> --why "<what contradicts what>" --agent <you>` instead of changing the check; it isn't counted as a failure.
 
-## The game's sim (`cartridges/<name>/`)
+## The game's rules (`engine/<name>/Assets/Sim`)
 
-- No DOM, `window`, WebGL or `three`. Fixed ticks. Seeded RNG only (no `Math.random`, no `Date.now`).
-- State is plain JSON.
-- A change that changes behaviour changes hashes: `npm run golden -- --update`, committed with the change.
-- A fixed bug gets a replay in `qa/regressions/`.
+- Plain C#, no `UnityEngine`. Fixed ticks, seeded RNG, no clock.
+- New behaviour, new hashes: `node harness/sim-gates.mjs golden engine/<name> --update`, committed with a `Golden-Reason:` line.
+- A fixed bug leaves a seeded test, named in `qa/regressions/<bug-id>.json`.
 
 ## Never
 

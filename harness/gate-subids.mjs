@@ -30,16 +30,6 @@ export function repoRel(p, roots = []) {
   return s;
 }
 
-/** The golden files a check-golden output names as red. */
-export function goldenFails(text) {
-  const out = [];
-  for (const l of clean(text).split(/\r?\n/)) {
-    const m = l.match(/^\[golden\] FAIL (\S+?\.json):/);
-    if (m && !out.includes(m[1])) out.push(m[1]);
-  }
-  return out;
-}
-
 /** Sub-ids from the game checks' own lines (game-gates' FAIL and "failing test files in" lines). */
 export function gameSubIds(text, roots = []) {
   const f = focusFromLog(clean(text));
@@ -58,8 +48,6 @@ export function subIdsFor(gateId, text, { cap = SUB_CAP, roots = [] } = {}) {
   let out = [];
   const game = gameSubIds(text, roots);
   if (game.length) out = game;
-  const gold = goldenFails(text).map((f) => `golden:${f}`);
-  if (gold.length) out = [...out, ...gold];
   if (!out.length) {
     const files = failingTestFiles(clean(text));
     out = files.length ? files.map((f) => `${id}:${repoRel(f, roots)}`) : [];
@@ -70,7 +58,7 @@ export function subIdsFor(gateId, text, { cap = SUB_CAP, roots = [] } = {}) {
 
 /**
  * The sub-ids a whole verify log names: each "[gates] FAIL <id>" gate's part of the log (the lines since the previous
- * gate's verdict) read by subIdsFor; a log with game-gates or golden lines but no run-gates verdict (a game check run
+ * gate's verdict) read by subIdsFor; a log with game-gates lines but no run-gates verdict (a game check run
  * on its own) is read whole.
  */
 export function subIdsFromLog(text, { cap = SUB_CAP, roots = [] } = {}) {
@@ -91,7 +79,7 @@ export function subIdsFromLog(text, { cap = SUB_CAP, roots = [] } = {}) {
     }
     from = i + 1;
   });
-  if (!any) { const s = [...gameSubIds(text, roots), ...goldenFails(text).map((f) => `golden:${f}`)]; for (const x of s) if (!out.includes(x)) out.push(x); }
+  if (!any) { const s = gameSubIds(text, roots); for (const x of s) if (!out.includes(x)) out.push(x); }
   return out.slice(0, cap);
 }
 

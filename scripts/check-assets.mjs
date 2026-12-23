@@ -2,7 +2,7 @@
 /**
  * scripts/check-assets.mjs — every file the game ships has a record of who may use it.
  *
- * Fails when a file in assets/, public/assets/ or cartridges/<name>/assets/ has no record in
+ * Fails when a file in assets/ or public/assets/ has no record in
  * studio/assets/manifest.json, changed since it was recorded, or when game code points at the
  * reference library (references/ or STUDIO_REFERENCE_DIR) or at the art department's staging folder
  * (assets/staging/, not approved yet). Record files with `npm run asset -- add`. A file whose record says intake read it
@@ -32,8 +32,6 @@ const walk = (dir) => walkFiles(dir, (n) => n !== 'README.md' && n !== '.gitkeep
 
 // assets/staging/ is the art department's work in progress: not shipped, so not recorded yet.
 const shipped = [...walk(path.join(root, 'assets')).filter((f) => !rel(f).startsWith('assets/staging/')), ...walk(path.join(root, 'public', 'assets'))];
-const carts = path.join(root, 'cartridges');
-if (fs.existsSync(carts)) for (const c of fs.readdirSync(carts)) shipped.push(...walk(path.join(carts, c, 'assets')));
 
 const waivers = loadAssetWaivers(root);
 const problems = [];
@@ -59,7 +57,7 @@ if (unchecked.length) {
 }
 
 const refDir = process.env.STUDIO_REFERENCE_DIR ? rel(path.resolve(root, process.env.STUDIO_REFERENCE_DIR)) : 'references';
-const code = ['cartridges', 'src', 'public', 'web'].flatMap((d) => walk(path.join(root, d))).filter((f) => /\.(mjs|js|ts|tsx|jsx|json|html|css)$/.test(f));
+const code = ['src', 'public', 'game', 'engine'].flatMap((d) => walk(path.join(root, d))).filter((f) => /\.(cs|mjs|js|ts|tsx|jsx|json|html|css)$/.test(f));
 for (const f of code) {
   const text = fs.readFileSync(f, 'utf8');
   if (new RegExp(`['"\`(/]${refDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`).test(text)) problems.push(`${rel(f)} points at the reference library (${refDir}/): references are for designing from, never shipped`);

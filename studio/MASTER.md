@@ -34,13 +34,11 @@ in a chat.
 | Document | What it holds |
 | --- | --- |
 | `AGENTS.md` | Operating rules for every agent: locks, gates, sim purity. |
-| `docs/BEST-PRACTICES.md` | Recommendations, not rules. |
 | `studio/skills/` | How each kind of task gets finished, and what done means. |
 | `studio/roles/` | Who each agent is. |
 | `studio/balance/latest.md`, `studio/fun/latest.md` | The latest sweep and fun report, waiting on a person's sign-off. |
 | `studio/research/` | Studies of other games and of our own build. |
 | `studio/divisions.json`, `studio/plugins.json` | Which divisions and outside tools are switched on. |
-| `studio/llms.txt` | Every harness command on one page. |
 | `qa/reports/`, `qa/regressions/` | Playtest reports, bug reports and the replays that keep bugs fixed. |
 
 ## Taking over as Producer

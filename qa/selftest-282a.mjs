@@ -27,7 +27,7 @@ export async function selftest282A({ dir, root, run, report, tmpRoot }) {
   const base = {
     ...clean, ...ident, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VERIFY_DETACH: 'off', STUDIO_HOOKS_CHECK: 'off',
     STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_HEAVY_POLL_MS: '100', STUDIO_HEAVY_WAIT_MIN: '0.03', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off',
-    STUDIO_HEAVY_SLOTS: '1', STUDIO_UNITY_TRAIN_RETRIES: '0', STUDIO_UNITY_TRAIN_RETRY_MIN: '0', STUDIO_VISUAL_GATE: 'off', STUDIO_REACHABILITY: 'off',
+    STUDIO_HEAVY_SLOTS: '1', STUDIO_UNITY_TRAIN_RETRIES: '0', STUDIO_UNITY_TRAIN_RETRY_MIN: '0', STUDIO_VISUAL_GATE: 'off', 
     STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-282a-${process.pid}.pem`), CI: '', GITHUB_ACTIONS: '', NODE_OPTIONS: '', npm_lifecycle_event: '',
   };
 
@@ -298,17 +298,13 @@ console.log(JSON.stringify({ v, envOff: nativeEngine(roots.only, { STUDIO_NATIVE
     const k = run(S, 'node harness/kickoff.mjs --role producer --agent prod-1 --model m', envOf()).stdout;
     const kq = run(S, 'node harness/kickoff.mjs --role qa-playtester --agent qa-1 --model m', envOf()).stdout;
     const off = probe(`import { twinPass } from ${u('harness/line-producer.mjs')};
-import { queueLandingBuild } from ${u('harness/landing-build.mjs')};
-import { queueDrift } from ${u('harness/engine.mjs')};
 const tw = await twinPass({ act: false, deps: { root: process.cwd() } });
-const lb = await queueLandingBuild({ root: process.cwd(), tasks: ['T-1'], spawn: () => { throw new Error('a worker was started'); } });
-const d = await queueDrift({ by: 'producer-1' });
-console.log(JSON.stringify({ tw: { on: tw.on, why: tw.why }, lb: { queued: lb.queued, why: lb.why }, d: { ok: d.ok, message: d.message } }));`);
+console.log(JSON.stringify({ tw: { on: tw.on, why: tw.why } }));`);
     const cli = run(S, 'node harness/engine.mjs native', envOf());
     await guard('2.82 native mode, what changes: a builder task with no --track goes on the engine track (said once), --track web stays a web task and a docs task gets no track; the Producer\'s kickoff says one build per feature and no port tasks (the QA playtester\'s doesn\'t); engine twins, the web landing build and the port queue each say they are off because the studio is native; npm run engine -- native prints the verdict (fails on 2.81.0: the task gets a web lane, a twin task is added, the web build is queued)', () => [
       a1.status === 0 && /this studio is native unity, so a builder task goes on engine:unity/.test(out(a1)) && trackOf(/fuel pricing/) === 'engine:unity' && trackOf(/fee rounding/) === 'web' && !/native unity/.test(out(a3)) && !/^engine:/.test(String(trackOf(/pricing decisions/) || ''))
         && /This studio is native unity/.test(k) && /no port tasks/.test(k) && !/native unity/.test(kq)
-        && off.tw?.on === false && /native unity/.test(off.tw.why) && off.lb?.queued === false && /native unity/.test(off.lb.why) && off.d?.ok === false && /native unity/.test(off.d.message)
+        && off.tw?.on === false && /native unity/.test(off.tw.why)
         && cli.status === 0 && /this studio is native unity/.test(out(cli)),
       JSON.stringify({ a1: out(a1).slice(-300), a2: out(a2).slice(-200), a3: out(a3).slice(-200), tracks: added.map((e) => e.meta?.track ?? null), off, cli: out(cli).slice(-300), k: k.slice(-500) }).slice(0, 2800)]);
     // The same studio without "native": nothing changes (a guard for studios that upgrade).

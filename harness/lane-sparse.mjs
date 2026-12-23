@@ -21,7 +21,7 @@ export const BASE_SPARSE = ['/*', '!/studio/', '!/.studio/'];
 /** Never left out of a lane: the harness that runs its checks, the package files, the shared links. */
 const NEVER_EXCLUDED = ['harness/x.mjs', 'scripts/x.mjs', 'qa/x.mjs', 'tools/x.mjs', 'package.json', 'package-lock.json', 'node_modules/x', 'studio/x', '.studio/x'];
 /** What the harness's own folders are, for checks with no list of their own. */
-export const HARNESS_CODE = ['harness/**', 'scripts/**', 'qa/**', 'tools/**', 'engine/**', 'cartridges/**', 'skills/**', 'web/**', '*'];
+export const HARNESS_CODE = ['harness/**', 'scripts/**', 'qa/**', 'tools/**', 'engine/**', 'skills/**', 'web/**', '*'];
 /**
  * What each harness check reads beyond its own folders (studio/gates.json ids). A check not named here reads
  * HARNESS_CODE; "**" means the whole tree. secrets: the lane's commits are read from git, and a left-out file can't
@@ -29,8 +29,7 @@ export const HARNESS_CODE = ['harness/**', 'scripts/**', 'qa/**', 'tools/**', 'e
  */
 export const CHECK_NEEDS = {
   docs: ['**/*.md', 'docs/**'],
-  assets: ['assets/**', 'public/**', 'src/**', 'web/**', 'cartridges/**'],
-  'content-schema': ['cartridges/**', 'content/**'],
+  assets: ['assets/**', 'public/**', 'src/**', 'web/**'],
   selftest: ['**'],
   secrets: [],
 };

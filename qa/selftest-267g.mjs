@@ -190,11 +190,11 @@ export async function selftest267G({ dir, run, report, tmpRoot }) {
     ...['train', 'add', 'done', 'type', 'yes', 'hold'].map((c) => `node harness/task.mjs ${c} -h`),
     `node harness/task.mjs train release ${tD} --by opus-bot --help`, 'node harness/task.mjs train --now --help', 'node harness/task.mjs --help',
     'node harness/delegation.mjs --help', `node harness/delegation.mjs ${grantArgs} --help`, 'node harness/delegation.mjs revoke -h',
-    'node harness/lanes.mjs --help', 'node harness/lanes.mjs refresh --all --by Dana --help', 'node qa/fuzz.mjs --help', 'node harness/denials.mjs --help', 'node harness/denials.mjs -h',
+    'node harness/lanes.mjs --help', 'node harness/lanes.mjs refresh --all --by Dana --help', 'node harness/denials.mjs --help', 'node harness/denials.mjs -h',
   ];
   for (const c of calls) {
     const r = run(dir, c, person);
-    if (r.status !== 0 || !/usage|fuzz/i.test(out(r))) bad.push(`${c}: exit ${r.status}: ${out(r).slice(0, 300)}`);
+    if (r.status !== 0 || !/usage/i.test(out(r))) bad.push(`${c}: exit ${r.status}: ${out(r).slice(0, 300)}`);
   }
   const changed = diff(s0, snap());
   const newEv = evs().slice(nEv);

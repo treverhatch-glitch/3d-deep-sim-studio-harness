@@ -94,26 +94,4 @@ console.log(JSON.stringify({ ok: res.ok, lines: res.lines, commit: res.commit })
     const ct = (c.lines || []).join('\n');
     report('QW-D9: --continue does not run the local-edit check', c.ok === false && /no merge in progress/.test(ct) && !/collide|stay exactly/.test(ct), (c.raw || ct).slice(-800));
   }
-  // 5. copy-compress
-  const cc = await import(pathToFileURL(path.join(dir, 'harness', 'copy-compress.mjs')).href);
-  const D = path.join(tmpRoot, `qwup-cc-${process.pid}`);
-  fs.mkdirSync(path.join(D, 'tools', 'rules-port'), { recursive: true });
-  fs.mkdirSync(path.join(D, 'tools', 'other'), { recursive: true });
-  const cfg = { sparse: { compress: ['tools/rules-port', 'tools/other', 'tools/missing'] } };
-  report('QW-D9: compressCopy returns null off Windows and with the list unset',
-    cc.compressCopy(D, cfg, { platform: 'linux', launch: () => { throw new Error('no'); } }) === null && cc.compressCopy(D, {}, { platform: 'win32' }) === null);
-  const jobs = [];
-  const launch = (cmd, args, opts) => { jobs.push({ cmd, args, opts }); return { on() {}, unref() {} }; };
-  const ok = cc.compressCopy(D, cfg, { platform: 'win32', launch, log: () => {} });
-  report('QW-D9: on win32 it starts one hidden background job per existing folder', jobs.length === 2 && ok?.folders?.length === 2 && jobs.every((j) => j.opts.windowsHide === true && j.cmd === 'compact.exe') && ok.failed.length === 0, JSON.stringify(ok));
-  const logs = [];
-  const bad = cc.compressCopy(D, { sparse: { compress: ['../x', '/abs', 'C:\\x', 'tools/rules-port', 'a/../../b'] } }, { platform: 'win32', launch, log: (m) => logs.push(m) });
-  report('QW-D9: it refuses .. and absolute paths and says so', bad?.refused?.length === 4 && bad.folders.length === 1 && logs.length === 4, JSON.stringify({ bad, logs }));
-  const logs2 = [];
-  let handler = null;
-  const thrower = cc.compressCopy(D, cfg, { platform: 'win32', launch: () => { throw new Error('spawn denied'); }, log: (m) => logs2.push(m) });
-  report('QW-D9: a launcher that throws is logged and listed in failed', thrower?.failed?.length === 2 && /spawn denied/.test(thrower.failed[0].why) && logs2.length === 2, JSON.stringify(thrower));
-  const emitter = cc.compressCopy(D, { sparse: { compress: ['tools/other'] } }, { platform: 'win32', launch: () => ({ on: (ev, f) => { if (ev === 'error') handler = f; }, unref() {} }), log: (m) => logs2.push(m) });
-  handler?.(new Error('ENOENT compact'));
-  report('QW-D9: a job that emits error is reported through log and failed', emitter?.failed?.length === 1 && /ENOENT compact/.test(emitter.failed[0].why) && logs2.some((m) => /ENOENT compact/.test(m)), JSON.stringify(emitter));
 }

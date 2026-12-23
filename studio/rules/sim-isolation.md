@@ -1,13 +1,17 @@
-# Rule: Simulation Isolation (`studio/rules/sim-isolation.md`)
+---
+scope: ["engine/**/Assets/Sim/**"]
+enforcedBy: harness/engines/unity/unity.mjs purity
+---
 
-**Applies to:** `src/sim*`, `src/game/sim*`, `src/game/pathfinding*`, `src/game/economy*`, `cartridges/*/sim*`
+# Rule: the game's rules stand alone (`studio/rules/sim-isolation.md`)
 
-The core simulation must remain 100% pure TypeScript:
+`Assets/Sim` is an assembly with `noEngineReferences`. The editor, .NET and the build run that one copy, so a check in .NET says what the
+game does. The purity check and the stop hook read every changed file.
 
-- Do **not** import Three.js, React, or any DOM APIs (`window`, `document`, `localStorage`, `requestAnimationFrame`).
-- Do **not** depend on frame-rate (`dt`). Use a fixed-timestep integer tick clock only.
-- Do **not** call `Math.random()` or `Date.now()`. Use the seeded RNG stored inside `SimState`.
-- State must be fully serializable (plain JSON objects/arrays/primitives; no class instances, `Map`, or `Set` that break `JSON.stringify`).
-- Headless tests (`node qa/playtest.mjs`) must be able to run the simulation without a browser or renderer.
-
-Violations break the Unity build and make programmatic playtesting impossible. Enforced by `node scripts/check-sim-isolation.mjs` and `node scripts/check-sim-purity.mjs`.
+- **Nothing of Unity**: no `UnityEngine`, no scene, no `MonoBehaviour`. The scene reads the state and sends actions back.
+- **Whole ticks only**: advance by one tick at a time, never by `Time.deltaTime`. The scene blends between two ticks.
+- **Seeded dice in the state**: no `UnityEngine.Random`, `System.Random` or `Guid.NewGuid()`, no `DateTime.Now`. The same seed and
+  actions give the same SHA-256 of the state on every machine.
+- **Plain state**: numbers, strings, lists and small classes that save and load without loss. Refer to things by id.
+- **Exact maths**: `Math.Sin`, `Pow`, `Log` and the like differ between runtimes. Keep them out of the rules or go through the game's own
+  table; `Sqrt`, `Floor`, `Abs`, `Min`, `Max` and plain arithmetic are exact.

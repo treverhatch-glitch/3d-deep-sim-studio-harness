@@ -69,25 +69,6 @@ if (process.argv.includes('--install') || !fs.existsSync(path.join(rootDir, 'nod
   execSync(ci ? 'npm ci --no-audit --no-fund' : 'npm install', { windowsHide: true, cwd: rootDir, stdio: 'inherit' });
 }
 
-// The browser checks (play:browser, the HUD check, Stage 2 playtests) need Playwright's Chromium.
-// Install it once unless it's already there (--no-browsers skips this).
-if (!process.argv.includes('--no-browsers') && fs.existsSync(path.join(rootDir, 'node_modules', 'playwright'))) {
-  let present = false;
-  try {
-    const { chromium } = await import('playwright');
-    present = fs.existsSync(chromium.executablePath());
-  } catch {}
-  if (present) console.log('[setup] Playwright Chromium is installed.');
-  else {
-    console.log('[setup] Installing Playwright Chromium (npx playwright install chromium)...');
-    try {
-      execSync('npx playwright install chromium', { windowsHide: true, cwd: rootDir, stdio: 'inherit' });
-    } catch {
-      console.warn('[setup] Could not install Chromium; the browser checks will fail until you run: npx playwright install chromium');
-    }
-  }
-}
-
 const lineCount = fs
   .readFileSync(eventsFile, 'utf8')
   .split(/\r?\n/)

@@ -2,7 +2,7 @@
  * harness/track-guess.mjs — a task with no track or no lane (3.51 (e)).
  * - trackGuess: `task add` with no --track takes the track from the files the task names when they all sit under one
  *   engine's folders (studio/game.json engines.<x> folder, cwd or gateWorktree, or a path of the engine's own repository)
- *   or under the web game's (game|web|cartridges/<game>/, or a .ts, .tsx, .js or .mjs file); when they disagree it
+ *   or under the web game's (game|web/<game>/, or a .ts, .tsx, .js or .mjs file); when they disagree it
  *   guesses web and says why.
  * - noLaneHold: an engine-track builder task with no lane (and not the whole game on purpose) is not startable by a
  *   builder; a builder's start raises one ask to the Producer ("give <ID> a lane").
@@ -38,7 +38,7 @@ function trackOfPath(p, { engines, game, trees }) {
     const tree = trees.get(name);
     if (dirs.some((d) => under(p, d)) || tree?.files.has(p) || tree?.dirs.has(p)) return `engine:${name}`;
   }
-  if (game && ['game', 'web', 'cartridges'].some((top) => under(p, `${top}/${game}`))) return 'web';
+  if (game && ['game', 'web'].some((top) => under(p, `${top}/${game}`))) return 'web';
   return WEB_FILE.test(p) && !/^(node|next|vue|react|three|d3|express)\.js$/i.test(p) ? 'web' : null;
 }
 

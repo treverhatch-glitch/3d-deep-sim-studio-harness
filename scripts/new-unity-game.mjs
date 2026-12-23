@@ -6,7 +6,7 @@
  *                                   (engine.json), recorded games (golden.json) and .meta files, in a git repository of its own
  *   game/<name>/studio.gates.json   the required checks of the rules: the C# sim, played with .NET (harness/sim-gates.mjs)
  *   studio/playthrough.json         how the built game starts, for playtesters and live tuning (left alone when there is one)
- * There is no cartridge and no JavaScript sim: Assets/Sim is the game's only one, in the editor, in .NET and in the build.
+ * Assets/Sim is the game's only one, in the editor, in .NET and in the build.
  */
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
@@ -33,7 +33,7 @@ export const landSettings = (name) => ({
   target: TARGET, folder: `engine/${name}`, cwd: `engine/${name}`, timeoutMin: 120,
 });
 
-/** The rules checks of the game (harness/game-gates.mjs runs them in place of the cartridge ones). */
+/** The rules checks of the game (harness/game-gates.mjs runs them). */
 export const ruleGates = (name) => ({
   gates: ['golden', 'playtest', 'soak'].map((id) => ({ id, command: `node harness/sim-gates.mjs ${id} engine/${name}`, required: true,
     paths: [`engine/${name}/`] })),
@@ -102,14 +102,13 @@ function ignoreProject(root, name) {
 export async function newUnityGame({ root, name, keepActive = false, env = process.env, now = () => new Date() } = {}) {
   const dir = path.join(root, 'engine', name);
   const own = path.join(root, 'game', name);
-  const taken = [dir, own, path.join(root, 'cartridges', name)].find((d) => fs.existsSync(d));
+  const taken = [dir, own].find((d) => fs.existsSync(d));
   const say = (text) => `[new-game] ${text}`;
   if (taken) return { ok: false, lines: [say(`${path.relative(root, taken)} already exists`)] };
   const made = newGameConfig({ root, name, engine: 'unity', now });
   if (made.error) return { ok: false, lines: [say(`studio/game.json not written: ${made.error}`)] };
-  const { cartridge: _none, ...rest } = made.config;
-  const config = { ...rest, game: name, native: 'unity',
-    engines: { ...rest.engines, unity: { ...landSettings(name), ...rest.engines?.unity } } };
+  const config = { ...made.config, native: 'unity',
+    engines: { ...made.config.engines, unity: { ...landSettings(name), ...made.config.engines?.unity } } };
   const gameFile = path.join(root, 'studio', 'game.json');
   const before = fs.existsSync(gameFile) ? fs.readFileSync(gameFile) : null;
   const ignored = fs.existsSync(path.join(root, '.gitignore')) ? fs.readFileSync(path.join(root, '.gitignore')) : null;

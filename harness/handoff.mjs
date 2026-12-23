@@ -215,7 +215,7 @@ export function renderHandoff(h) {
   if (h.game) {
     const blank = (v) => !v || /^_.*_$/.test(v.trim());
     add(`${h.game.name}: ${blank(h.game.pitch) ? 'no pitch yet' : h.game.pitch}`, `- State: ${blank(h.game.state) ? 'not filled in' : h.game.state}`, `- Engine: ${h.game.engine || '?'}`, `- Off-limits: ${blank(h.game.offLimits) ? 'not filled in' : h.game.offLimits}`);
-  } else add('No game onboarded yet (the example cartridge only). Bring one in with npm run onboard -- --path <folder> --name "<name>".');
+  } else add('No game yet: npm run new-game <name> makes one, npm run onboard -- --path <folder> brings one in.');
 
   head('Last notes from the Producer (studio/producer/LOG.md)');
   if (h.log.length) for (const e of h.log) add(`- ${e.heading}: ${e.body.replace(/\n+/g, ' ')}`);

@@ -7,13 +7,13 @@
  *   npm run task -- hold T-020 --by <name> --why "…" | unhold T-020 --by <name>   held for landing: no claim clock
  *   npm run agent -- stop|pause <agent>                      the task can't restart for 15 min
  * The supervisor, `task next` and `task start` ask holdReason() first. Holds live in studio/task-holds.json. A task's
- * lane: `task lane`, else `--lane` at add, else its part (sim → cartridges/<game>, renderer → game/<game> or
+ * lane: `task lane`, else `--lane` at add, else its part (sim → game/<game>/sim, renderer → game/<game> or
  * web/<game>); a builder with no lane works on the whole game, so no other builder runs beside it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent, readRecentEvents } from './event.mjs';
-import { activeGame, isTemplateCartridge } from './cartridge.mjs';
+import { activeGame, isTemplateGame } from './game.mjs';
 import { isFixTask, trunkState } from './baseline.mjs';
 import { withFileLock, pidAlive, writeJson, readJson } from './fsafe.mjs';
 import { OUTSIDE_ROLE, OUTSIDE_HOLD } from './outside.mjs';
@@ -432,11 +432,10 @@ export function holdOwner(taskId, q, now = Date.now(), holds = readHolds(), hold
 /** The game's folders, for lanes inferred from --part. */
 export function gameFolders() {
   const name = activeGame().name;
-  if (!name || isTemplateCartridge(name)) return { sim: null, renderer: null, name };
+  if (!name || isTemplateGame(name)) return { sim: null, renderer: null, name };
   const rel = (p) => (fs.existsSync(path.join(REPO_ROOT, p)) ? p : null);
   const renderer = rel(`game/${name}`) || rel(`web/${name}`);
-  // 2.30l: a web game keeps its sim beside the renderer (web/<game>/sim) when it has no cartridge.
-  return { name, sim: rel(`cartridges/${name}`) || (renderer ? rel(`${renderer}/sim`) : null), renderer };
+  return { name, sim: renderer ? rel(`${renderer}/sim`) : null, renderer };
 }
 
 /**

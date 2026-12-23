@@ -8,7 +8,7 @@
  *   2. A "kind": "test" regression: qa/fails-before.mjs runs the studio's own test command (studio/game.json
  *      "regressionTest") and proves the test fails on the parent and passes on the fix; the HEAD control fails; a
  *      test file that can't load at the old commit is an error (known: false), never a pass.
- *   3. done-check accepts that regression for a bug task; qa/check-regressions.mjs runs it.
+ *   3. done-check accepts that regression for a bug task.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -130,14 +130,10 @@ export const tests = { 'bonus doubles': (seed) => { if (bonus(seed) !== seed * 2
   report('2.59.0 (item 5): a test command with no JUnit result ({junit}) is refused: a test that never ran can\'t count as failing',
     noJunit.ok === false && noJunit.known === false && /\{junit\}/.test(noJunit.why || ''), JSON.stringify(noJunit));
 
-  // ---- 3. done-check and the regressions gate accept it ----
+  // ---- 3. done-check accepts it ----
   const dc = doneCheck(bug);
   report('2.59.0 (item 5): done-check accepts the seeded game test as the bug\'s regression (saved, and fails on the code before the fix)',
     /is a "bug" task/.test(dc) && /\[x\] Regression saved/.test(dc) && /\[x\] Regression fails on the code before the fix/.test(dc), dc.slice(0, 1500));
-  const regs = run(dir, 'node qa/check-regressions.mjs', env);
-  report('2.59.0 (item 5): qa/check-regressions.mjs runs the test regression with the studio\'s runner and the cartridge replays as before',
-    regs.status === 0 && /PASS BUG-score\.json \(test "score doubles the seed"/.test(out(regs)) && /PASS example-same-tick\.json/.test(out(regs)), out(regs));
-
   // ---- 1b. with an owner key: a reclassification must be signed ----
   const keyFile = path.join(tmpRoot, `owner-259c-${process.pid}.pem`);
   const keyEnv = { STUDIO_OWNER_KEY: keyFile };

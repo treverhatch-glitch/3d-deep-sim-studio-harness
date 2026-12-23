@@ -2,112 +2,112 @@
   "note": "Ceilings on the always-loaded text (scripts/check-brief-ceilings.mjs). They only go down: --update lowers them; raising or adding one is a hand edit.",
   "ceilings": {
     "AGENTS.lite.md": {
-      "words": 631,
-      "bytes": 3856
+      "words": 621,
+      "bytes": 3853
     },
     "AGENTS.md": {
-      "words": 1607,
-      "bytes": 10035
+      "words": 1585,
+      "bytes": 9722
     },
     "CLAUDE.md": {
       "words": 1,
       "bytes": 16
     },
     "prompt:art": {
-      "words": 821,
-      "bytes": 4907
+      "words": 820,
+      "bytes": 4886
     },
     "prompt:art-director": {
-      "words": 821,
-      "bytes": 4934
+      "words": 820,
+      "bytes": 4913
     },
     "prompt:artist": {
-      "words": 821,
-      "bytes": 4916
+      "words": 820,
+      "bytes": 4895
     },
     "prompt:asset-3d": {
-      "words": 821,
-      "bytes": 4922
+      "words": 820,
+      "bytes": 4901
     },
     "prompt:balancer": {
-      "words": 821,
-      "bytes": 4922
+      "words": 820,
+      "bytes": 4901
     },
     "prompt:builder": {
-      "words": 821,
-      "bytes": 4919
+      "words": 820,
+      "bytes": 4898
     },
     "prompt:composer": {
-      "words": 821,
-      "bytes": 4922
+      "words": 820,
+      "bytes": 4901
     },
     "prompt:designer-calibrator": {
-      "words": 821,
-      "bytes": 4955
+      "words": 820,
+      "bytes": 4934
     },
     "prompt:director": {
-      "words": 703,
-      "bytes": 4147
+      "words": 702,
+      "bytes": 4126
     },
     "prompt:dispatcher": {
       "words": 820,
-      "bytes": 4922
-    },
-    "prompt:engine-porter": {
-      "words": 821,
-      "bytes": 4937
-    },
-    "prompt:fun-tester": {
-      "words": 821,
-      "bytes": 4928
-    },
-    "prompt:human": {
-      "words": 821,
-      "bytes": 4913
-    },
-    "prompt:line-producer": {
-      "words": 821,
-      "bytes": 4937
-    },
-    "prompt:narrator": {
-      "words": 821,
-      "bytes": 4922
-    },
-    "prompt:planner": {
-      "words": 821,
-      "bytes": 4919
-    },
-    "prompt:playtester": {
-      "words": 821,
-      "bytes": 4928
-    },
-    "prompt:producer": {
-      "words": 1342,
-      "bytes": 7913
-    },
-    "prompt:qa-playtester": {
-      "words": 821,
-      "bytes": 4937
-    },
-    "prompt:reference-scout": {
-      "words": 821,
-      "bytes": 4943
-    },
-    "prompt:reviewer": {
-      "words": 821,
-      "bytes": 4922
-    },
-    "prompt:rnd": {
-      "words": 821,
       "bytes": 4907
     },
+    "prompt:engine-porter": {
+      "words": 820,
+      "bytes": 4916
+    },
+    "prompt:fun-tester": {
+      "words": 820,
+      "bytes": 4907
+    },
+    "prompt:human": {
+      "words": 820,
+      "bytes": 4892
+    },
+    "prompt:line-producer": {
+      "words": 820,
+      "bytes": 4916
+    },
+    "prompt:narrator": {
+      "words": 820,
+      "bytes": 4901
+    },
+    "prompt:planner": {
+      "words": 820,
+      "bytes": 4898
+    },
+    "prompt:playtester": {
+      "words": 820,
+      "bytes": 4907
+    },
+    "prompt:producer": {
+      "words": 1341,
+      "bytes": 7892
+    },
+    "prompt:qa-playtester": {
+      "words": 820,
+      "bytes": 4916
+    },
+    "prompt:reference-scout": {
+      "words": 820,
+      "bytes": 4922
+    },
+    "prompt:reviewer": {
+      "words": 820,
+      "bytes": 4901
+    },
+    "prompt:rnd": {
+      "words": 820,
+      "bytes": 4886
+    },
     "prompt:sound-designer": {
-      "words": 821,
-      "bytes": 4940
+      "words": 820,
+      "bytes": 4919
     },
     "prompt:verifier": {
       "words": 820,
-      "bytes": 4916
+      "bytes": 4901
     },
     "role-brief:builder": {
       "words": 800,
@@ -130,47 +130,47 @@
     },
     "studio/roles/art.md": {
       "words": 270,
-      "bytes": 1788
+      "bytes": 1780
     },
     "studio/roles/artist.md": {
       "words": 55,
       "bytes": 422
     },
     "studio/roles/asset-3d.md": {
-      "words": 562,
-      "bytes": 3805
+      "words": 561,
+      "bytes": 3731
     },
     "studio/roles/balancer.md": {
       "words": 109,
       "bytes": 640
     },
     "studio/roles/builder.md": {
-      "words": 351,
-      "bytes": 2380
+      "words": 215,
+      "bytes": 1289
     },
     "studio/roles/composer.md": {
       "words": 67,
       "bytes": 522
     },
     "studio/roles/designer-calibrator.md": {
-      "words": 261,
-      "bytes": 1768
+      "words": 260,
+      "bytes": 1745
     },
     "studio/roles/director.md": {
-      "words": 596,
-      "bytes": 3845
+      "words": 193,
+      "bytes": 1217
     },
     "studio/roles/dispatcher.md": {
       "words": 169,
       "bytes": 1083
     },
     "studio/roles/engine-porter.md": {
-      "words": 729,
-      "bytes": 4377
+      "words": 671,
+      "bytes": 3901
     },
     "studio/roles/fun-tester.md": {
-      "words": 195,
-      "bytes": 1163
+      "words": 192,
+      "bytes": 1153
     },
     "studio/roles/human.md": {
       "words": 45,
@@ -178,35 +178,35 @@
     },
     "studio/roles/line-producer.md": {
       "words": 743,
-      "bytes": 4789
+      "bytes": 4763
     },
     "studio/roles/narrator.md": {
       "words": 300,
       "bytes": 1826
     },
     "studio/roles/planner.md": {
-      "words": 210,
-      "bytes": 1322
+      "words": 181,
+      "bytes": 1244
     },
     "studio/roles/playtester.md": {
-      "words": 179,
-      "bytes": 1382
+      "words": 178,
+      "bytes": 1147
     },
     "studio/roles/producer.md": {
-      "words": 790,
-      "bytes": 5197
+      "words": 212,
+      "bytes": 1238
     },
     "studio/roles/qa-playtester.md": {
-      "words": 186,
-      "bytes": 1170
+      "words": 136,
+      "bytes": 880
     },
     "studio/roles/reference-scout.md": {
       "words": 207,
       "bytes": 1204
     },
     "studio/roles/reviewer.md": {
-      "words": 339,
-      "bytes": 2328
+      "words": 336,
+      "bytes": 2257
     },
     "studio/roles/rnd.md": {
       "words": 64,

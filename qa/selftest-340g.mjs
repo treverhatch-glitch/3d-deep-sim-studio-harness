@@ -220,7 +220,7 @@ console.log(JSON.stringify({ outs, seen, game }));`);
   // ---- g16..g18: a merge train end to end (the unit's own copy, as qa/selftest-265s.mjs) ----
   const D = dir;
   const tev = path.join(D, '.studio', 'events-340g-train.jsonl');
-  const te = { ...clean, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_GAME: 'demo', STUDIO_REACHABILITY: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_HOOKS_CHECK: 'on', STUDIO_LANE_LIVE_MIN: '0', STUDIO_OWNER_KEY: noKey, AGENT_EVENTS_FILE: tev, ...ident };
+  const te = { ...clean, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_GAME: 'demo', STUDIO_DONE_NOOP: 'allow', STUDIO_HOOKS_CHECK: 'on', STUDIO_LANE_LIVE_MIN: '0', STUDIO_OWNER_KEY: noKey, AGENT_EVENTS_FILE: tev, ...ident };
   const tevs = eventsOf(tev);
   for (const x of ['.studio', 'studio/beta.json', 'studio/keys', 'studio/approvals', 'studio-proposals', 'studio/task-holds.json', '.env']) fs.rmSync(path.join(D, x), { recursive: true, force: true });
   write(D, '.studio/events-340g-train.jsonl', '');

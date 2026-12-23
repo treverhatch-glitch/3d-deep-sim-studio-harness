@@ -1141,8 +1141,8 @@ if (isMain(import.meta.url)) {
     if (!cmd.length) { console.error('Usage: node harness/heavy.mjs run --label <what> -- <command> [args]'); process.exit(2); }
     const t0Run = Date.now();
     if (JOB_ID_RE.test(process.env.STUDIO_HEAVY_JOB || '')) process.on('exit', (c) => jobEnded(root, process.env.STUDIO_HEAVY_JOB, c));
-    // The job's claim: --kind (browser-playtest, gpu-playtest, blender-preview, unity, asset-roundtrip, verify, unity-bake,
-    // unity-visual, build-clip; default heavy), --ram-gb / --vram-gb / --gpu-only to override it. A mostly-GPU kind takes the
+    // The job's claim: --kind (gpu-playtest, blender-preview, unity, asset-roundtrip, verify, unity-bake,
+    // unity-visual; default heavy), --ram-gb / --vram-gb / --gpu-only to override it. A mostly-GPU kind takes the
     // GPU area when the scan shows a GPU (heavy-budget.mjs gpuAreaClaim).
     const kindName = opt('--kind') || 'heavy';
     const refusal = unknownKind(root, kindName, opt('--ram-gb') || opt('--vram-gb'));

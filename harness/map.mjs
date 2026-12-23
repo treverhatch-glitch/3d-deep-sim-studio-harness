@@ -20,8 +20,8 @@ export const MAP_MD = path.join(STUDIO_STATE_DIR, 'MAP.md');
 export const MAP_JSON = path.join(STUDIO_STATE_DIR, 'MAP.json');
 const CODE = /\.(mjs|js|cjs|ts|tsx|jsx|py|gd|cs|gdshader|html|css)$/i;
 const SKIP_DIR = new Set(['node_modules', '.git', '.studio', '.lanes', 'dist', 'build', '__pycache__', 'reports', 'golden', 'regressions', 'fixtures', 'export', 'assets']);
-// Where code lives: the harness, and the game (cartridges/, game/, web/, engine/).
-const ROOTS = ['harness', 'qa', 'scripts', 'tools', 'cartridges', 'game', 'web', 'engine', 'src'];
+// Where code lives: the harness, and the game (game/, web/, engine/).
+const ROOTS = ['harness', 'qa', 'scripts', 'tools', 'game', 'web', 'engine', 'src'];
 
 function walk(rel, out) {
   const full = path.join(REPO_ROOT, rel);
@@ -80,7 +80,7 @@ export function writeMap() {
   fs.writeFileSync(MAP_JSON, `${JSON.stringify(m, null, 2)}\n`);
   const groups = new Map();
   for (const r of m.files) {
-    const top = r.file.split('/').slice(0, /^(cartridges|game|web|engine)\//.test(r.file) ? 2 : 1).join('/');
+    const top = r.file.split('/').slice(0, /^(game|web|engine)\//.test(r.file) ? 2 : 1).join('/');
     if (!groups.has(top)) groups.set(top, []);
     groups.get(top).push(r);
   }
@@ -120,7 +120,7 @@ export function lookupFiles({ harness = false } = {}) {
     const holdsUs = !path.relative(d, REPO_ROOT).startsWith('..') && !path.isAbsolute(path.relative(d, REPO_ROOT));
     if (!holdsUs) for (const f of codeFiles(d, [''])) add(path.join(d, f));
   }
-  return [...seen].map(([full, file]) => ({ file, full, template: /^(?:cartridges|engine)\/_/.test(file) }))
+  return [...seen].map(([full, file]) => ({ file, full, template: /^(?:engine)\/_/.test(file) }))
     .sort((a, b) => Number(a.template) - Number(b.template));
 }
 

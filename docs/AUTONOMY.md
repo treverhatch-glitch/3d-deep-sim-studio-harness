@@ -122,7 +122,7 @@ The file holds the level the owner set (`"level": "L2"`) and the bar for L3 (`l3
 The harness decides routine questions from evidence and logs why, fixes routine stops from a fixed list, and sends one daily digest.
 
 - **The type from the diff**: a "bug" whose commits change only tests, docs or config is judged a "change" by done-check (no regression
-  replay; `task.type.evidence`, `harness/type-evidence.mjs`). Any file in the game's sim paths (`game|web/<g>/sim`, `cartridges/`, the
+  replay; `task.type.evidence`, `harness/type-evidence.mjs`). Any file in the game's sim paths (`game|web/<g>/sim`, the
   manifest's `simPaths`, `pins.files`, `irreversible`, `shared`, `registry`), a golden, a deleted test, the studio's own code or other
   code keeps the bug and its replay. `npm run task -- type <ID> bug` outranks the evidence.
 - **Self-triage** (`harness/self-triage.mjs`, list in `harness/self-triage.json`; `node harness/self-triage.mjs status`): the watchdog runs
@@ -158,11 +158,7 @@ The harness decides routine questions from evidence and logs why, fixes routine 
 
   The log tells the harness's own jobs apart by their event kinds (the janitor and the lanes refresh are not in the list), by
   `meta.onBehalf` (set on an event a process wrote in another's name) and by their own actor names (line producer, budget, breaker, trains). No decision path reads either switch.
-- **Fuzz bugs** (`npm run fuzz`, `qa/fuzz.mjs`; `cartridges/README.md`, "Fuzz"): suggestions for the first week (`autoFileAfter` in
-  `studio/fuzz.json`), then one bug task per new finding id, never twice. Each run plays `STUDIO_FUZZ_SEEDS` seeds (20) of
-  `STUDIO_FUZZ_TICKS` ticks (500) per cartridge (or `seeds`/`ticks` in `studio/fuzz.json`). An entry in `studio/fuzz.ignore.json`
-  silences a finding, so a lane adding one (directly or by a config proposal) is tier C; the same holds for `studio/quarantine.json` and
-  `studio/asset-review.json` (the asset preview thresholds).
+- **Fuzz bugs** came from the web game's fuzzer, gone in 5.0; `node harness/sim-gates.mjs soak` plays the C# rules on many seeds
 - **The blocked-command log** (`npm run denials [-- --days 7] [--json]`, `harness/denials.mjs`): at session end the launcher reads Claude
   Code's `permission_denials` into `.studio/denials.jsonl` (task, agent, role, tool, a redacted command of at most 200 characters, a
   group key, why refused). Only plain commands off the list are candidates. Nothing ever adds them to `.claude/settings*.json`,

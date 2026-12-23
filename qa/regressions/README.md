@@ -1,26 +1,6 @@
 # Regressions
 
-Each real bug should become a permanent file here:
-
-`qa/regressions/<bug-id>.json`
-
-```json
-{
-  "id": "BUG-0001",
-  "seed": 1337,
-  "tick": 50,
-  "actions": [],
-  "description": "what broke",
-  "fixed": true
-}
-```
-
-CI can replay these with `node qa/check-regressions.mjs`.
-
-## A seeded game unit test (`"kind": "test"`, 2.59.0)
-
-When no cartridge replays the part of the game the bug is in, the regression can be one of the game's own unit
-tests, run with a seed:
+Each real bug leaves a file here, `qa/regressions/<bug-id>.json`, that names the seeded test of the game that catches it:
 
 ```json
 {
@@ -46,6 +26,6 @@ tests, run with a seed:
   commit before the fix (today's test file, run against the old code, with this checkout's `node_modules`). No JUnit
   result, the named test missing from it (the file didn't load there: it imports something only the fix adds, a
   dependency is missing), a skipped test or a timeout is an error, never a pass.
-- `node qa/check-regressions.mjs` runs it with the same command; it must pass.
+- After that the test runs with the game's own tests, on every verify and every land.
 
 A new file here needs no approval; editing or deleting one does (`studio/protected.json` `addOnly`).

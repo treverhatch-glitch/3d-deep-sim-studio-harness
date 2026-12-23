@@ -1,5 +1,5 @@
 /**
- * scripts/new-game-config.mjs — what scripts/new-game.mjs writes and scaffolds after the cartridge exists.
+ * scripts/new-game-config.mjs — what scripts/new-game.mjs writes and scaffolds.
  *   newGameConfig({ root, name, engine })  the new studio/game.json: every config fragment's defaults
  *     (harness/config-registry.mjs), then the engine's starter file (studio/templates/game.<engine>-starter.json)
  *     when the game names an engine, then the game's own name and start time. Same input, same bytes.
@@ -33,7 +33,7 @@ export function newGameConfig({ root, name, engine = '', now = () => new Date(),
   if (registry.error) return { config: null, error: registry.error };
   const starterFile = engine ? path.join(root, 'studio', 'templates', `game.${engine}-starter.json`) : null;
   const starter = starterFile && fs.existsSync(starterFile) ? dropComments(readJson(starterFile)) : {};
-  const own = { cartridge: name, since: now().toISOString(), roles: { shadow: false } };
+  const own = { game: name, since: now().toISOString(), roles: { shadow: false } };
   return { config: deepMerge(deepMerge(registry.defaults || {}, starter), own), error: null };
 }
 

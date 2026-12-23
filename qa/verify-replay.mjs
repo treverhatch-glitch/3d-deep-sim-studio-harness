@@ -24,7 +24,7 @@ const env = { ...clean, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.inval
   STUDIO_MACHINE_SCAN: 'off', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_UNITY_MIN_FREE_GB: '0',
   STUDIO_RESERVE_RAM_GB: '0', STUDIO_TEST_LIVE_MEM: JSON.stringify({ freeGb: 64, commitUsedGb: 10, commitLimitGb: 128 }), STUDIO_HEAVY_POLL_MS: '100',
   AGENT_EVENTS_FILE: path.join(S, '.studio', 'events.jsonl'), FAKE_EDITOR_LOG: path.join(T, 'editor.log'), DOTNET_NOLOGO: '1', DOTNET_CLI_TELEMETRY_OPTOUT: '1',
-  STUDIO_VISUAL_GATE: 'off', STUDIO_REACHABILITY: 'off', STUDIO_REFILL_WAKE: 'off', STUDIO_WATCHDOG: 'off', STUDIO_TASK_BUDGET: 'off',
+  STUDIO_VISUAL_GATE: 'off', STUDIO_REFILL_WAKE: 'off', STUDIO_WATCHDOG: 'off', STUDIO_TASK_BUDGET: 'off',
   STUDIO_DONE_UNCOMMITTED: 'allow', STUDIO_TRAIN_DETACH: 'off', STUDIO_UNITY_TRAIN_RETRIES: '0', STUDIO_UNITY_TRAIN_RETRY_MIN: '0' };
 const sh = (cwd, cmd, args) => {
   const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', windowsHide: true, timeout: 12 * 60000, maxBuffer: 64 * 1024 * 1024, env });

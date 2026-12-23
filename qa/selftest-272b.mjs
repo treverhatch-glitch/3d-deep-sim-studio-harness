@@ -1,9 +1,5 @@
 /**
- * qa/selftest-272b.mjs — the purity ratchet, must-fail canaries for game checks, the two-round cap.
- * ratchet  `npm run purity -- baseline --write --by <person>` records standing hits (file + rule + source line); the
- *   check fails on ONE new hit and prints only it; a worker, an agent without a person's words, or a lane copy can't
- *   grow the baseline; the train's tier for growing it is C ("ratchet-grow"). A game check with "ratchet": true fails
- *   only on new hits.
+ * qa/selftest-272b.mjs — must-fail canaries for game checks, the two-round cap.
  * canaries  `npm run gates -- --canaries`: a check whose canary makes it fail is proven; one that stays green is
  *   silently green (event, digest line, a task in studio/HARNESS-TASKS.md); none is unproven; exit 1.
  * round cap  two full verifies red on the same sub-id + first FAIL line hand the task back; a third attempt in the
@@ -21,7 +17,7 @@ export async function selftest272B({ dir, run, report, tmpRoot }) {
   const nm = path.join(dir, 'node_modules');
   const base = {
     STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_MAIN_ROOT: '', STUDIO_PROTECT_BASE: '', STUDIO_PROTECT_ROOT: '',
-    STUDIO_LOCK_OWNER: '', STUDIO_ROLE: '', STUDIO_AGENT: '', STUDIO_GAME: '', STUDIO_REACHABILITY: 'off', STUDIO_LANE_INFER: 'off', STUDIO_OVERLAP: '', STUDIO_COMPACT_OUTPUT: '', STUDIO_ROUND_CAP: '',
+    STUDIO_LOCK_OWNER: '', STUDIO_ROLE: '', STUDIO_AGENT: '', STUDIO_GAME: '', STUDIO_LANE_INFER: 'off', STUDIO_OVERLAP: '', STUDIO_COMPACT_OUTPUT: '', STUDIO_ROUND_CAP: '',
     STUDIO_HOOKS_CHECK: 'off', STUDIO_VERIFY_DETACH: 'off', STUDIO_WORKAROUND_DETECT: 'off', STUDIO_SLOW_TIER: '', CLAUDECODE: '', AI_AGENT: '', CODEX_SANDBOX: '', GEMINI_CLI: '', AGENT_EVENTS_MIRROR: '', ...ident,
   };
   let n = 0;
@@ -47,92 +43,8 @@ export async function selftest272B({ dir, run, report, tmpRoot }) {
     return { ...(j || {}), _out: out(r).slice(-2500) };
   };
   const have = (S, p) => fs.existsSync(path.join(S, p));
-  const entries = (S, rel, sec = 'purity') => readJson(path.join(S, rel))?.hits?.[sec] || [];
 
-  // ---- A: the purity ratchet on a made-up cartridge ------------------------------------------------------------------
-  const A = studio('a');
-  const KILN = 'cartridges/kiln/logic.mjs';
-  const BL = 'cartridges/kiln/purity-baseline.json';
-  const kiln = (pre = '', extra = '') => `${pre}export function heat(s) {\n  s.t = Date.now();\n  s.roll = Math.random();\n  s.spark = Math.random();\n  return s;\n}\n${extra}`;
-  fs.mkdirSync(path.join(A.S, 'cartridges', 'kiln'), { recursive: true });
-  fs.writeFileSync(path.join(A.S, KILN), kiln());
-  g(A.S, ['add', '-A']); g(A.S, ['commit', '-qm', 'kiln with standing hits', '--no-verify']);
-  const purity = (S, env) => run(S, 'node scripts/check-sim-purity.mjs', env);
-
-  const before = purity(A.S, A.env);
-  const w = run(A.S, 'node harness/purity.mjs baseline --write --by dana', A.env);
-  const bl = entries(A.S, BL);
-  const committed = g(A.S, ['log', '-1', '--format=%s', '--', BL]).stdout.trim();
-  await guard('272b ratchet: `npm run purity -- baseline --write --by <person>` records the cartridge\'s 3 standing hits in cartridges/<name>/purity-baseline.json, keyed by file + rule + source line (no line number), and commits it (fails on 2.71.1: no purity command, no baseline)', () => [
-    before.status !== 0 && w.status === 0 && bl.length === 3 && bl.every((e) => e.file === KILN && !('line' in e) && /Math\.random|Date\.now/.test(e.snippet)) && /purity baseline/.test(committed),
-    `${out(before).slice(-400)}\n---\n${out(w).slice(-600)}\n${JSON.stringify(bl)}\ncommit: ${committed}`]);
-  const pass1 = purity(A.S, A.env);
-  await guard('272b ratchet: with the baseline the purity check passes on the standing hits and says how many stand (fails on 2.71.1: every hit fails)', () => [
-    pass1.status === 0 && /no new hit; 3 standing hit/.test(out(pass1)), out(pass1).slice(-800)]);
-  fs.writeFileSync(path.join(A.S, KILN), kiln('// moved down\n\n\n'));
-  const moved = purity(A.S, A.env);
-  await guard('272b ratchet: a hit that only moved (3 lines down) keeps its key: still green (fails on 2.71.1)', () => [moved.status === 0, out(moved).slice(-600)]);
-  fs.writeFileSync(path.join(A.S, KILN), kiln('// moved down\n\n\n', 'export const late = () => setTimeout(() => 1, 5);\n'));
-  const fresh = purity(A.S, A.env);
-  const fix = probe(A.S, `import { gateFix } from ${u(A.S, 'harness/gate-fix.mjs')}; console.log(JSON.stringify(gateFix({ id: 'purity' }, { output: ${JSON.stringify(out(fresh))} })));`, A.env);
-  const xLines = [...new Set(out(fresh).split('\n').filter((l) => /^\s+x /.test(l)))];
-  await guard('272b ratchet: ONE new hit fails the check and only that hit is printed (the 3 standing ones are counted, not shown); the gate\'s Fix line is the ratchet\'s (fix it, never grow the baseline) (fails on 2.71.1: all 4 printed, generic Fix)', () => [
-    fresh.status !== 0 && xLines.length === 1 && /NO_TIMERS/.test(xLines[0]) && /3 standing hit/.test(out(fresh)) && fix.source === 'ratchet' && /never grows from a lane/.test(fix.text || ''),
-    `${out(fresh).slice(-900)}\n${JSON.stringify(fix).slice(0, 500)}`]);
-  // Fix one standing hit (the second Math.random line) and drop the new one: the baseline shrinks.
-  fs.writeFileSync(path.join(A.S, KILN), kiln('// moved down\n\n\n').replace('  s.spark = Math.random();\n', ''));
-  g(A.S, ['commit', '-qam', 'fix one hit', '--no-verify']);
-  const sh = probe(A.S, `import { shrinkAtDone } from ${u(A.S, 'harness/ratchet.mjs')}; const r = shrinkAtDone({ task: 'T-777', agent: 'claude-k' }); console.log(JSON.stringify(r));`, A.env);
-  const after = entries(A.S, BL);
-  const shrinkMsg = g(A.S, ['log', '-1', '--format=%s', '--', BL]).stdout.trim();
-  const taskSrc = fs.readFileSync(path.join(A.S, 'harness', 'task.mjs'), 'utf8');
-  fs.writeFileSync(path.join(A.S, KILN), kiln('// moved down\n\n\n'));
-  const back = purity(A.S, A.env);
-  await guard('272b ratchet: a fixed hit shrinks the baseline at task done (committed: "<task>: purity baseline smaller"), and when it comes back it fails (fails on 2.71.1)', () => [
-    sh.removed === 1 && after.reduce((k, e) => k + e.count, 0) === 2 && /^T-777: purity baseline smaller/.test(shrinkMsg) && /shrinkAtDone\(\{ root: REPO_ROOT, task: target\.id, agent \}\)/.test(taskSrc) && back.status !== 0 && /NO_MATH_RANDOM/.test(out(back)),
-    `${JSON.stringify(sh)}\n${JSON.stringify(after)}\n${shrinkMsg}\n${out(back).slice(-500)}`]);
-  g(A.S, ['checkout', '--', KILN]);
-  // Who may grow it: add a hit, then try as a worker, as a coding agent without words, with words.
-  fs.writeFileSync(path.join(A.S, KILN), kiln('// moved down\n\n\n', 'export const w = () => performance.now();\n').replace('  s.spark = Math.random();\n', ''));
-  g(A.S, ['commit', '-qam', 'a new hit', '--no-verify']);
-  const asWorker = run(A.S, 'node harness/purity.mjs baseline --write --by builder-3', { ...A.env, STUDIO_LOCK_OWNER: 'builder-3' });
-  const asAgent = run(A.S, 'node harness/purity.mjs baseline --write --by opus-o', { ...A.env, CLAUDECODE: '1' });
-  const unchanged = entries(A.S, BL).length;
-  const withWords = run(A.S, 'node harness/purity.mjs baseline --write --by opus-o --permission "dana in chat: record the timer hit, the port needs it"', { ...A.env, CLAUDECODE: '1' });
-  const grown = entries(A.S, BL).reduce((k, e) => k + e.count, 0);
-  const dec = String(fs.existsSync(path.join(A.S, '.studio', 'decisions.jsonl')) ? fs.readFileSync(path.join(A.S, '.studio', 'decisions.jsonl'), 'utf8') : '');
-  await guard('272b ratchet: growing the baseline is a person\'s call: a worker is refused, a coding agent without a person\'s words is refused (nothing written), with --permission it is written and logged as a decision (fails on 2.71.1)', () => [
-    asWorker.status !== 0 && /worker/.test(out(asWorker)) && asAgent.status !== 0 && /--permission/.test(out(asAgent)) && unchanged === 2 && withWords.status === 0 && grown === 3 && /purity-baseline/.test(dec),
-    `${out(asWorker).slice(-300)}\n${out(asAgent).slice(-400)}\n${out(withWords).slice(-300)}\n${grown}`]);
-  // A lane copy: it can't write, and a hit it lists in its own baseline still fails there; the train holds it as tier C.
-  const L = path.join(tmpRoot, `272b-lane-${process.pid}`);
-  g(A.S, ['worktree', 'add', '-q', '-b', 'lane-k', L]);
-  const laneEnv = { ...A.env, STUDIO_MAIN_ROOT: A.S };
-  if (fs.existsSync(nm)) { try { fs.symlinkSync(fs.realpathSync(nm), path.join(L, 'node_modules'), 'junction'); } catch {} }
-  const laneWrite = run(L, 'node harness/purity.mjs baseline --write --by dana', laneEnv);
-  fs.writeFileSync(path.join(L, KILN), `${fs.readFileSync(path.join(L, KILN), 'utf8')}export const v = () => crypto.randomUUID();\n`);
-  const lb = readJson(path.join(L, BL)) || {};
-  lb.hits = lb.hits || {}; lb.hits.purity = lb.hits.purity || [];
-  lb.hits.purity.push({ file: KILN, rule: 'NO_CRYPTO_RANDOM', snippet: 'export const v = () => crypto.randomUUID();', count: 1 });
-  fs.writeFileSync(path.join(L, BL), `${JSON.stringify(lb, null, 2)}\n`);
-  g(L, ['commit', '-qam', 'lane: a new hit and its own baseline line', '--no-verify']);
-  const lanePur = purity(L, laneEnv);
-  const growHead = g(L, ['rev-parse', 'HEAD']).stdout.trim();
-  await guard('272b ratchet: in a lane copy `baseline --write` is refused, and a new hit the lane added to its own baseline still fails (only the studio\'s branch\'s baseline counts there), with a note saying why (fails on 2.71.1)', () => [
-    laneWrite.status !== 0 && /lane/.test(out(laneWrite)) && lanePur.status !== 0 && /NO_CRYPTO_RANDOM/.test(out(lanePur)) && /doesn't count here|don't count here/.test(out(lanePur)) && !/x .*NO_WALL_CLOCK/.test(out(lanePur)),
-    `${out(laneWrite).slice(-300)}\n---\n${out(lanePur).slice(-900)}`]);
-  // A second lane that only shrinks (fixes the performance hit and records that).
-  g(L, ['checkout', '-q', '-b', 'lane-s', 'main']);
-  fs.writeFileSync(path.join(L, KILN), fs.readFileSync(path.join(L, KILN), 'utf8').replace('export const w = () => performance.now();\n', ''));
-  g(L, ['commit', '-qam', 'lane: fix the timer hit', '--no-verify']);
-  run(L, 'node harness/purity.mjs baseline --shrink', laneEnv);
-  const shrinkHead = g(L, ['rev-parse', 'HEAD']).stdout.trim();
-  const tiers = probe(A.S, `import { laneTier } from ${u(A.S, 'harness/train.mjs')}; const tip = ${JSON.stringify(g(A.S, ['rev-parse', 'main']).stdout.trim())}; const a = await laneTier(process.cwd(), { head: ${JSON.stringify(growHead)} }, { tip }); const b = await laneTier(process.cwd(), { head: ${JSON.stringify(shrinkHead)} }, { tip }); console.log(JSON.stringify({ a: { tier: a.tier, rules: a.rules }, b: { tier: b.tier, rules: b.rules } }));`, A.env);
-  await guard('272b ratchet: the merge train puts a lane that grows a purity baseline in tier C ("ratchet-grow"); a lane that only shrinks it is not held for that (fails on 2.71.1: tier B either way)', () => [
-    tiers.a?.tier === 'C' && tiers.a.rules.includes('ratchet-grow') && tiers.b && !tiers.b.rules.includes('ratchet-grow') && tiers.b.tier !== 'C', JSON.stringify(tiers).slice(0, 1500)]);
-  g(A.S, ['worktree', 'remove', '--force', L]);
-
-  // ---- B: a studio game with a ratchet check and canaries -----------------------------------------------------------
+  // ---- a studio game with canaries -----------------------------------------------------------
   const B = studio('b');
   const genv = { ...B.env, STUDIO_GAME: 'pond' };
   const P = (p) => path.join(B.S, 'game', 'pond', p);
@@ -149,24 +61,12 @@ process.exit(n ? 1 : 0);\n`);
   fs.writeFileSync(P('test/fish.test.mjs'), "import test from 'node:test'; import assert from 'node:assert'; test('fish', () => assert.equal(1, 1));\n");
   fs.writeFileSync(P('canary/bad.test.mjs'), "import test from 'node:test'; import assert from 'node:assert'; test('must fail', () => assert.equal(1, 2));\n");
   fs.writeFileSync(P('studio.gates.json'), JSON.stringify({ gates: [
-    { id: 'lint', command: 'node game/pond/tools/lint.mjs', ratchet: true, canary: 'node game/pond/tools/lint.mjs --dir game/pond/tools/canary' },
+    { id: 'lint', command: 'node game/pond/tools/lint.mjs', canary: 'node game/pond/tools/lint.mjs --dir game/pond/tools/canary' },
     { id: 'unit', command: 'node --test game/pond/test/fish.test.mjs', canary: 'game/pond/canary/bad.test.mjs' },
     { id: 'smoke', command: 'node game/pond/tools/smoke.mjs', canary: 'node game/pond/tools/smoke.mjs --broken' },
     { id: 'docs', command: 'node game/pond/tools/smoke.mjs' },
   ] }, null, 2));
   g(B.S, ['add', '-A']); g(B.S, ['commit', '-qm', 'pond', '--no-verify']);
-  const gg = (env = genv) => run(B.S, 'node harness/game-gates.mjs --paths game/pond/src/fish.mjs', env);
-  const noBase = gg();
-  const wb = run(B.S, 'node harness/purity.mjs baseline --write --by dana --check game:lint', genv);
-  const withBase = gg();
-  fs.writeFileSync(P('src/fish.mjs'), 'var a = 1;\nvar b = 2;\nvar d = 3;\nexport const c = a + b + d;\n');
-  const newHit = gg();
-  fs.writeFileSync(P('src/fish.mjs'), 'var a = 1;\nvar b = 2;\nexport const c = a + b;\n');
-  const crash = gg({ ...genv, POND_CRASH: '1' });
-  await guard('272b ratchet check: a game check with "ratchet": true fails on its 2 standing hits with no baseline, passes once they are recorded (game/<g>/purity-baseline.json section "game:lint"), fails on ONE new hit naming only it, and a crash with no hit line still fails (fails on 2.71.1: red with the baseline)', () => [
-    noBase.status !== 0 && wb.status === 0 && entries(B.S, 'game/pond/purity-baseline.json', 'game:lint').length === 2 && withBase.status === 0 && /PASS game:lint/.test(out(withBase))
-      && newHit.status !== 0 && /1 new hit/.test(out(newHit)) && /fish\.mjs:3:1/.test(out(newHit)) && !/fish\.mjs:1:1/.test(out(newHit).split('NEW')[1] || '') && crash.status !== 0 && /no hit line/.test(out(crash)),
-    [noBase, wb, withBase, newHit, crash].map((r) => `exit ${r.status}: ${out(r).split('\n').filter((l) => /\[(game-gates\] (PASS|FAIL|WARN)|ratchet|purity)/.test(l)).join('\n')}`).join('\n---\n')]);
   const canMod = have(B.S, 'harness/canaries.mjs');
   const can = canMod ? run(B.S, 'node scripts/run-gates.mjs --canaries', genv) : { status: null, stdout: 'harness/canaries.mjs is missing', stderr: '' };
   const ev = events(B.ev);

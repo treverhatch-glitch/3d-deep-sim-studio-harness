@@ -1,10 +1,10 @@
 # Bug & Seed-Replay Report Template (`studio/templates/bug.md`)
 
-> Filled from `node qa/playtest.mjs` when a Stage 1 trajectory or Stage 2 visual/accessibility check fails.
+> Filled when a rules check (`node harness/sim-gates.mjs`) or a playthrough fails.
 
 ```markdown
 ### [P0|P1|P2] <BUG-ID> — <One-line failure summary>
-- **Stage**: Stage 1 (Programmatic `?playtest=1` `window.__sim`) | Stage 2 (Playwright `ariaSnapshot` / `uisentinel`)
+- **Where**: rules (`playtest`, `soak`, `golden`) | built player (playthrough id)
 - **Deterministic Replay Payload**:
   ```json
   {
@@ -14,11 +14,11 @@
     "actions": []
   }
   ```
-- **Replay Command**: `node harness/replay.mjs --seed 42069 --tick 120`
-- **State Hash**: `<8-char FNV-1a hex>`
+- **Repeat it**: `dotnet run --project engine/<game>/tools/SimCli -- play --seeds 42069`
+- **State Hash**: `<SHA-256 of the state>`
 - **Expected**: `<expected invariant, state property, or layout behavior>`
-- **Actual**: `<actual state value, NaN drift, console error, or DOM overflow>`
-- **Evidence**: `qa/reports/<runId>.json` (accessibility snapshot first; `qa/reports/<runId>.png` only if visual check failed)
+- **Actual**: `<actual state value, NaN drift, or what is on screen>`
+- **Evidence**: the check's own lines, or `.studio/playthroughs/<id>/`
 - **Assigned Role**: `builder` | `designer-calibrator`
 - **Post-Fix Memory Requirement**: Once fixed and verified, append a 4-point note (`What broke`, `Root cause`, `The fix that worked`, `How to avoid it next time`) to `studio/memory/failures.md`.
 ```

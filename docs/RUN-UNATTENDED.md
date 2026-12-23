@@ -321,7 +321,7 @@ npm run studio:status
   `no-work-retry`); the park note names the roads tried. A road whose sessions never claimed 3 different tasks within an hour
   (each under 3 minutes) is marked out for 60 minutes like a quota mark (`npm run budget -- clear <key>`), with one alert; a
   studio with one road only alerts (`harness/no-work-road.mjs`). A bug task's brief and done-check refusal name the regression:
-  `qa/regressions/<ID>.json`, its fields, `node qa/check-regressions.mjs --update` and
+  `qa/regressions/<ID>.json`, its fields and
   `node qa/fails-before.mjs qa/regressions/<ID>.json "<fix>^"` (`harness/regression-howto.mjs`).
 - **Attempt ledger** (2.81, `harness/attempts.mjs`): every failed or owner-only hand-back is written to
   `.studio/attempts/<ID>.json` (reason, main's tip, what it waits for, and a signature of the three). While the current
@@ -421,7 +421,7 @@ session pinned to a split task (or with `--split-of` naming the planner's own ta
 
 Two agents in the same files clash, so parallel work needs separate folders. Give tasks a lane (`npm run task -- add "…" --lane
 game/<game>/src/floors`, or later `npm run task -- lane T-041 <folder>`). `--part sim` or `--part renderer` implies the
-cartridge or renderer folder. Each lane gets its own agent holding that folder; a builder with no lane holds the whole game, so
+rules or scene folder. Each lane gets its own agent holding that folder; a builder with no lane holds the whole game, so
 no other builder runs beside it. Split big renderer files early (studio/rules/lanes.md; `node scripts/check-module-size.mjs`).
 
 ```bash

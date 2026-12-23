@@ -61,32 +61,6 @@ git add game/my-game studio && git commit -m "Adopt My Game" && npm run verify
   says why; since a timeout-only red "can't be run alone" without focus, `npm run onboard -- --check` and `npm run upgrade --
   --preflight` FAIL such a test check (`game-tests/focus:<check>`). Adding `focus` is the owner's change.
 
-### Real key presses on the real game (2.45.0)
-
-An adopted web game isn't a cartridge, so `npm run play:browser` can't drive it; `npm run play:controls` can: it serves the
-game, clicks from the title screen to play, presses every control in the Game Bible and checks what each must change.
-Adopting a Vite (or Next, or any game with a `dev` script) game writes a starter `game/<slug>/studio.browser.json`; fill it in:
-
-```json
-{
-  "serve": { "command": "npx vite --port {port} --strictPort --host 127.0.0.1", "url": "http://127.0.0.1:{port}/" },
-  "init": "localStorage.clear(); sessionStorage.clear()",
-  "start": [{ "click": "[data-testid=new-game]" }, { "wait": 400 }, { "click": "[data-testid=start-pax]" }],
-  "ready": "Boolean(window.__game)",
-  "state": "({ cash: window.__game.cash, speed: window.__game.speed, view: window.__game.view })",
-  "settleMs": 8000,
-  "controls": { "view.hall": { "key": "KeyH", "before": "window.__game.buildStarterKit()" } }
-}
-```
-
-- `state` is what the Bible's effects read; the game needs a dev-only handle on `window` for it.
-- A control whose `input` reads `key Space` or `key 2` needs no `controls` entry; clicks, key combinations and set-up
-  (`before`, run just before the press) go there.
-- Each press waits up to `settleMs` for the effect. An effect may say where a value must end: `{ "path": "speed", "to": 0 }`. A
-  value already there before the press fails (the press proved nothing): order the Bible's controls so each moves something.
-- The report `qa/reports/controls-web-*.json` is what `qa/controls-check.mjs` reads for the web track. The server it starts is
-  stopped at the end, child processes included.
-
 ## Then fill in what a scan can't know
 
 The top of `GAME.md` is for the game's owner: the pitch, the state (prototype, alpha, live), pillars, core loop, target
@@ -98,7 +72,6 @@ shows it first. Rewrite `studio/PLAN.md` too: goal, current phase, next mileston
 | Fact sheet and plan | Producer and supervisors need the same picture | `Docs: fill in … GAME.md`, `Docs: rewrite studio/PLAN.md` |
 | Study your own build | Know what runs every frame and talks to the network before changing anything | `Study: our own build of …` |
 | Find the sim boundary | Which systems own game state, randomness and time | `Study: map … game state` |
-| Wrap, don't rewrite | A thin adapter gives the harness `init`, `step`, `getState` and a hash (`qa/browser.adapter.mjs` is an example) | `Wrap … in a cartridge adapter` |
 | Make one run repeatable | Seed the RNG, fix the tick, record the first golden | `Playtest: first seeded run …` |
 | Import known bugs | Each with steps or a seed, so it becomes a regression once fixed | `Docs: import … known bugs` |
 | Choose gates | Turn on what passes today; add the rest as the game gets there | `Review: choose which gates apply …` |
@@ -117,25 +90,7 @@ Advice:
 - Mid-development games: pick a freeze point, finish or park open branches, and keep the old CI running until the studio's
   gates cover the same ground.
 
-## Tests: randomness, ports, probe
-
-### Shared randomness (2.67.0)
-
- A seeded test is repeatable only if the game's dice are its own: if a setup file routes the
-sim's random source to the worker's shared `Math.random`, `beginNew(42)` depends on which tests ran before. Declare your calls
-in `studio.gates.json` (names are an example):
-
-```json
-{ "testRandomness": { "mode": "warn", "seededCalls": ["\\bbeginNew\\s*\\("],
-    "sharedRandomSetup": ["\\bforceSimRandom\\s*\\(\\s*Math\\.random"], "isolateCall": "forceSimRandom(null)", "setupFiles": ["src/test/setup.ts"] } }
-```
-
-`node harness/test-rng.mjs` flags a file that makes a seeded call while a setup file (or the file) routes the dice to
-`Math.random` and never makes the isolate call (`shared-random`), and a seeded call with no argument or one built from
-`Math.random`/`Date.now` (`unseeded-game`). The game gate runs it as `game:test-rng`: a WARN, never a failure.
-`"mode": "required"` (or `STUDIO_TEST_RNG=required` for one run) makes it fail; `"off"` turns it off. `setupFiles` defaults to
-files named `*setup*`, `paths` (where tests live) to the game's folder. It reads text: a seeded call through a differently
-named helper isn't seen.
+## Tests: ports, probe
 
 ### Test ports (2.77.3)
 
@@ -277,34 +232,16 @@ releases the test: `npm run flakes -- release <test> --by <name>`.
   declared (`game-tests/exclude:<check>`), with the line to add to its `exclude`.
 - A red whose only failures are per-test timeouts reruns just those files alone with one worker (2.72.0; needs a `"focus"`
   command, or a command that clearly runs vitest, jest or `node --test`): green alone counts green (`timeout-flake`), red stays
-  red (docs/WORK-ORGANIZATION.md, "Timeout-only reds"). A golden check can name where it first went wrong with a `"divergence"`
-  entry (docs/HASH.md, "Where a red golden first went wrong").
+  red (docs/WORK-ORGANIZATION.md, "Timeout-only reds").
 
-## The purity ratchet and must-fail canaries (2.72.0)
+## Must-fail canaries (2.72.0)
 
-A real game switched to the sim purity check (or a lint check) can start with hundreds of hits. Record them once as standing;
-from then on only new ones fail:
-
-```
-npm run purity -- baseline --write --by <person>     # writes <game>/purity-baseline.json (a cartridge's: cartridges/<name>/)
-npm run purity                                       # standing, new and fixed hits
-```
-
-- The baseline (`harness/ratchet.mjs`) keys each hit by file, rule and source line (spaces normalised), never the line number.
-  It covers the purity check (`scripts/check-sim-purity.mjs`) and every manifest check with `"ratchet": true` (one section per
-  check id), whose hits are output lines `<file>:<line>[:<col>] [<RULE>] <message>` or `<file>:<line>:<col>: <message> [<rule>]`
-  (ESLint's unix formatter); a run exiting non-zero with no such line still fails.
-- Any new hit fails and only new ones are printed, with a Fix line. A fixed hit leaves the baseline at task done (one commit of
-  that file in the task's copy; `npm run purity -- baseline --shrink` by hand). It never grows from a lane: in a lane copy a
-  hit counts as standing only as far as the studio's branch lists it, and the train holds a lane that grows it as tier C.
-  Growing it is a person's call (their terminal; an agent with `--permission "<their words>"`; an outside agent under a
-  `purity-baseline` delegation; never a worker). No baseline file: every hit fails.
 - A check may declare `"canary"`: a command that runs it on something broken, or a fixture path (passed through the check's
   `focus` command, or appended when its command clearly runs vitest, jest or node --test; the run gets `STUDIO_CANARY`, the
   fixture's absolute path, or `1` for a command). The canary must make the check fail:
 
 ```json
-{ "gates": [ { "id": "lint", "command": "npx eslint -f unix src", "ratchet": true, "canary": "npx eslint -f unix tools/canary/bad.ts" } ] }
+{ "gates": [ { "id": "lint", "command": "npx eslint src", "canary": "npx eslint tools/canary/bad.ts" } ] }
 ```
 
 `npm run gates -- --canaries` runs every canary (and the nightly slow tier does after its run; a game with canaries and no slow
@@ -335,7 +272,7 @@ person's release, B verifies the whole game and needs its Golden-Reason / Pin-Mo
 }
 ```
 
-- **simPaths**, **shared**, **registry** (with `unionFiles`): tier B. `game/*/sim/**`, `web/*/sim/**`, `cartridges/**`,
+- **simPaths**, **shared**, **registry** (with `unionFiles`): tier B. `game/*/sim/**`, `web/*/sim/**`,
   `**/lib/**`, `**/utils/**`, `**/shared/**`, package files and `index.*` barrels are B already. **ui**: tier A unless also in
   the sim paths.
 - **irreversible**: files a wrong change can't be undone in (a save or schema format): tier C, a person releases each lane.
@@ -347,13 +284,13 @@ person's release, B verifies the whole game and needs its Golden-Reason / Pin-Mo
 
 ## Path-scoped gates and parallel tracks (2.30p)
 
-A game with more than one build (a browser build under `web/`, an engine build under `engine/`) should scope its gates:
+A game with other parts beside its Unity project (a data tool, a server) should scope its gates:
 
 ```json
 {
   "shared": ["data/rules/**"],
   "gates": [
-    { "id": "playtest", "command": "npm run playtest", "paths": ["web/mygame/**", "tools/mygame/**"], "track": "web" },
+    { "id": "tables", "command": "npm test --prefix game/mygame", "paths": ["game/mygame/**"] },
     { "id": "engine-smoke", "command": "npm run engine:sim", "paths": ["engine/**"], "track": "engine:unity" }
   ]
 }
@@ -365,16 +302,6 @@ A game with more than one build (a browser build under `web/`, an engine build u
 - The pass is recorded with its commit and scope; if the studio's branch moves before the lane lands and everything it brought
   in is outside that scope, the pass is reused. Only the final fast-forward and board write take the short land lock, so tracks
   verify and land in parallel.
-- **Stage-1 playtest (2.78.1):** with a game that has checks of its own, `npm run playtest:stage1` has nothing of the game to
-  play unless a cartridge drives its sim (without `--cartridge` it plays the template, example-sim). It always prints what it
-  stepped (`[playtest] stage 1: … stepped N tick(s) of cartridge X …; the studio's game is Y`) and records `studioGame`,
-  `ofStudioGame`, `gameCheck` in its report. When it played only the template, `STUDIO_PLAYTEST_GAME_CHECK` decides: `warn`
-  (default) passes with `[playtest] WARN QA-STAGE1-NOT-THE-GAME: stage 1 played the template, not the studio's game …` (also in
-  the report's `warnings`, and as a `WARN` line from `task done` and `node harness/done-check.mjs <ID>` for a playtest or
-  system task); `fail` makes it a P0 finding; `off` is the 2.78.0 behaviour. A stage that stepped 0 ticks always fails
-  (`QA-STAGE1-RAN-NOTHING`, 2.77.3). To test the game, use its own checks (`npm run gates -- --only game`, or the manifest's
-  playtest check) or `--cartridge <a cartridge that drives the game's sim>`; the verify itself skips the cartridge gates for
-  such a game.
 
 ## Pins and union files for the merge train (2.60.0)
 

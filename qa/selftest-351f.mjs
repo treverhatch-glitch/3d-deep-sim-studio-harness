@@ -227,7 +227,7 @@ console.log(JSON.stringify({ landed: r.landed, handed }));`;
         const f = path.join(S, `.probe-351f-ft${n}.mjs`);
         fs.writeFileSync(f, trainCode);
         const env = { ...base, STUDIO_MAIN_ROOT: S, AGENT_EVENTS_FILE: evFile, STUDIO_UNITY_TRAIN_RETRIES: '0', STUDIO_UNITY_TRAIN_RETRY_MIN: '0',
-          STUDIO_ENGINE_SLOTS: '1', STUDIO_REACHABILITY: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_DISK_MIN_FREE_GB: '0', STUDIO_UNITY_MIN_FREE_GB: '0' };
+          STUDIO_ENGINE_SLOTS: '1', STUDIO_VISUAL_GATE: 'off', STUDIO_DISK_MIN_FREE_GB: '0', STUDIO_UNITY_MIN_FREE_GB: '0' };
         const child = spawn(process.execPath, [f], { windowsHide: true, cwd: S, env, stdio: ['ignore', 'pipe', 'pipe'] });
         let so = ''; let se = '';
         child.stdout.on('data', (d) => { so += d; }); child.stderr.on('data', (d) => { se += d; });

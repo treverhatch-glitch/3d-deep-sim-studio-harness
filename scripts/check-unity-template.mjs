@@ -16,7 +16,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { REPO_ROOT } from '../harness/event.mjs';
-import { loadCartridge, runScenario } from '../harness/cartridge.mjs';
 import { dotnetBin, runSim, simPurity } from '../harness/engines/unity/unity.mjs';
 import { unityStaticStage } from '../harness/engines/unity/craft.mjs';
 import { BRIDGE_FILES, bridgeProblems, gameNames } from './unity-bridge-check.mjs';
@@ -47,18 +46,6 @@ const problems = [];
 const sim = runSim(tpl, { log: () => {} });
 if (!sim.ok) problems.push(...sim.problems.map((p) => `sim: ${p}`));
 else console.log(`[unity-template] sim: purity clean, ${sim.total} test(s) passed with .NET`);
-
-const seeds = [1, 2, 3, 4, 5, 1337];
-const out = spawnSync(dotnetBin(), ['run', '--project', path.join(tpl, 'tools', 'SimCli'), '--', 'parity', seeds.join(',')], { windowsHide: true, encoding: 'utf8', timeout: 300000, env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' } });
-const eng = Object.fromEntries(String(out.stdout).split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l)).map((o) => [o.seed, o]));
-const cart = await loadCartridge('example-sim');
-for (const s of seeds) {
-  const r = runScenario(cart, 'start-to-win', { seed: s });
-  const e = eng[s];
-  if (!e) problems.push(`seed ${s}: the C# port printed nothing (${(out.stderr || '').trim().split('\n').slice(-2).join(' ')})`);
-  else if (e.outcome !== r.outcome || e.tick !== r.ticksRun || e['resources.credits'] !== r.state.resources.credits) problems.push(`seed ${s}: web ${r.outcome}@${r.ticksRun} (${r.state.resources.credits} credits), C# ${e.outcome}@${e.tick} (${e['resources.credits']})`);
-}
-if (!problems.some((p) => /^seed/.test(p))) console.log(`[unity-template] parity: the C# port matches the web game on ${seeds.length} seeds (outcome, tick, credits)`);
 
 // A copy with engine time and engine randomness planted in the sim must fail the purity check.
 const broken = fs.mkdtempSync(path.join(os.tmpdir(), 'unity-impure-'));

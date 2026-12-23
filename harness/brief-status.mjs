@@ -98,9 +98,6 @@ export async function briefFacts({ root = REPO_ROOT, since = null, now = Date.no
   // 2.68.0 (m): the machine line (the last scan, or a new one when it is older than 2 x STUDIO_MACHINE_SAMPLE_S).
   let machine = '';
   try { const m = await import('./machine.mjs'); machine = m.machineLine(m.readMachine({ root, env })); } catch { machine = ''; }
-  // 2.70.0 (t): the latest playable build and clip made after a landing (harness/landing-build.mjs).
-  let build = '';
-  try { build = (await import('./landing-build.mjs')).landingLine(evs, { max: 2 }); } catch { build = ''; }
     // 2.70.0 (w): stale lane copies the janitor proposed (harness/lane-disk.mjs).
   let staleLanes = '';
   try { staleLanes = (await import('./lane-disk.mjs')).staleLanesLine({ root, now }); } catch { staleLanes = ''; }
@@ -112,7 +109,7 @@ export async function briefFacts({ root = REPO_ROOT, since = null, now = Date.no
   const lc = landedCounts(evs.filter(inWin), evs);
   const unproven = (await import('./done-report.mjs')).debtLine({ root, now });
   const usage = await (await import('./winddown.mjs')).usageLine({ now, env }); // 3.40 (u2): STUDIO_OPS_BASICS
-  return { now, from: fromMs, workers, landed, landedWord: lc.measure, closedWithoutLanding: lc.closedWithoutLanding, bugs, unity, blockers, freeGb, heavy, ...(train ? { train } : {}), ...(usage ? { usage } : {}), ...(machine ? { machine } : {}), ...(build ? { build } : {}), ...(staleLanes ? { staleLanes } : {}), ...(switches.length ? { switches } : {}), ...(watchGap ? { watchGap } : {}), ...(unproven ? { unproven } : {}) };
+  return { now, from: fromMs, workers, landed, landedWord: lc.measure, closedWithoutLanding: lc.closedWithoutLanding, bugs, unity, blockers, freeGb, heavy, ...(train ? { train } : {}), ...(usage ? { usage } : {}), ...(machine ? { machine } : {}), ...(staleLanes ? { staleLanes } : {}), ...(switches.length ? { switches } : {}), ...(watchGap ? { watchGap } : {}), ...(unproven ? { unproven } : {}) };
 }
 
 /** The text, at most BRIEF_MAX_WORDS words: lists shrink until it fits. */
@@ -130,7 +127,6 @@ export function briefText(f, { maxWords = BRIEF_MAX_WORDS } = {}) {
     if (f.unproven) L.push(`${f.unproven}.`);
     L.push(f.blockers.length ? `Blockers: ${f.blockers.map((b) => (b.ids ? `${b.text}: ${cut(b.ids, k)}` : b.text)).join('; ')}.` : 'Blockers: none.');
     if (f.machine) L.push(`${f.machine}.`);
-    if (f.build) L.push(`${f.build}.`);
     if (f.staleLanes) L.push(`Lanes: ${f.staleLanes}.`);
     L.push(`PC: ${f.freeGb} GB free; heavy: ${f.heavy.length ? cut(f.heavy.map((h) => `${h.label}${h.owner ? ` (${h.owner})` : ''}`), Math.max(1, Math.min(k, 2))) : 'free'}.`);
     return L.join('\n');

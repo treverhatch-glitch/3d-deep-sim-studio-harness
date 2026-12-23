@@ -296,7 +296,7 @@ export function writeGenerated(studioDir, root, before, after) {
 
 /**
  * Untracked files, and ignored files outside build and dependency output, under `paths` (the game's folder,
- * cartridges/, qa/, harness/, scripts/…) and at the root when a runner reads them; `skip` drops more. Returns
+ * qa/, harness/, scripts/…) and at the root when a runner reads them; `skip` drops more. Returns
  * repo-relative paths ('/'-separated; a folder ends with '/'), or null without git. An ignored folder is judged by the
  * files in it; an ignored file the checks' commands wrote (`generated(rel)`) or a "generated" glob counts as output.
  */

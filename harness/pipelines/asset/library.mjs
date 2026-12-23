@@ -23,7 +23,7 @@ export function sharedLibraries(root) {
     const dir = path.resolve(root, folder);
     const file = path.join(dir, LIBRARY);
     const doc = readJson(file, null);
-    const from = String(readJson(path.join(dir, 'studio', 'game.json'), null)?.cartridge || path.basename(dir));
+    const from = String(readJson(path.join(dir, 'studio', 'game.json'), null)?.game || path.basename(dir));
     if (!Array.isArray(doc?.assets)) {
       return { from, dir, entries: [], why: `${folder}: ${fs.existsSync(file) ? `${LIBRARY} cannot be read` : `it has no ${LIBRARY}`}` };
     }

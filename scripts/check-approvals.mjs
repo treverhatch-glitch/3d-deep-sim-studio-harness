@@ -21,8 +21,11 @@ for (const line of approvals.split('\n')) {
   }
 }
 
-const scanDirs = ['cartridges', 'src', 'public'].map((d) => path.join(root, d)).filter((d) => fs.existsSync(d));
-const files = scanDirs.flatMap((d) => walkFiles(d, (n) => /\.(mjs|js|ts|tsx|md|json|html)$/.test(n)));
+// A Unity project's own files are under Assets; Library and the build folders hold thousands that nobody wrote.
+const engine = path.join(root, 'engine');
+const projects = fs.existsSync(engine) ? fs.readdirSync(engine).map((g) => path.join(engine, g, 'Assets')) : [];
+const scanDirs = [...['src', 'public'].map((d) => path.join(root, d)), ...projects].filter((d) => fs.existsSync(d));
+const files = scanDirs.flatMap((d) => walkFiles(d, (n) => /\.(cs|mjs|js|ts|tsx|md|json|html)$/.test(n)));
 const urlRe = /https?:\/\/[^\s)'"]+/g;
 let failed = 0;
 for (const file of files) {

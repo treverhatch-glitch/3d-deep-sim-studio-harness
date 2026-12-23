@@ -217,9 +217,9 @@ export const isMainCheckout = (root) => {
 };
 const unmergedFiles = (root) => git(['diff', '--name-only', '--diff-filter=U'], root).stdout.split('\n').filter(Boolean);
 
-/** The qa/golden files a merge changes: fromRef (exactly as on <sha>) or combined (with the studio's change). */
+/** The recorded answers a merge changes: fromRef (exactly as on <sha>) or combined (with the studio's change). */
 export function mergeGoldens(root, sha) {
-  const names = git(['diff', '--cached', '--name-only', '--no-renames', 'HEAD', '--', 'qa/golden'], root).stdout.split('\n').filter(Boolean);
+  const names = git(['diff', '--cached', '--name-only', '--no-renames', 'HEAD', '--', ':(glob)engine/*/golden.json'], root).stdout.split('\n').filter(Boolean);
   const fromRef = [];
   const combined = [];
   for (const f of names) {
@@ -712,7 +712,7 @@ export async function upgradeRollback({ by, permission = '', root = ROOT, env = 
     return stop(`git revert refused: ${(rv.stderr || rv.stdout).trim().split('\n').slice(0, 6).join(' / ')}`, { merge: m.sha, backup: m.backup });
   }
   // Goldens back exactly as before the update carry the rollback's reason.
-  const goldens = git(['diff', '--cached', '--name-only', '--no-renames', 'HEAD', '--', 'qa/golden'], root).stdout.split('\n').filter(Boolean);
+  const goldens = git(['diff', '--cached', '--name-only', '--no-renames', 'HEAD', '--', ':(glob)engine/*/golden.json'], root).stdout.split('\n').filter(Boolean);
   const trailers = [`Upgrade-Rollback-Of: ${m.sha}`, `Upgrade-Rollback-By: ${String(by).trim()}`];
   if (who.permission) trailers.push(`Upgrade-Permission: ${who.permission}`);
   trailers.push(`Upgrade-Recorded-By: ${who.recordedBy}`, `Upgrade-Backup: ${m.backup}`);

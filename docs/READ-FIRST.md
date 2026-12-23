@@ -12,10 +12,8 @@ repeat it, so the two can't disagree.
 - Producers (including a new model taking over the role): run `npm run handoff`; it covers the read
   order and more. `studio/MASTER.md` maps every key document.
 - Held-out checks that run only at the merge train, and why you can't read them: `docs/HOLDOUT.md`.
-- Planning a game.
 - Setting up: `docs/SETUP.md` (first commands) (make it your own), `docs/NEW-GAME.md` (a second game, setups),
   `docs/MODELS.md` (model ids and their overrides), `docs/SELF-HOSTED-RUNNER.md` (run CI on your own PC).
-- Roles and tools: `docs/PRODUCER.md` (the Producer's checklist and handover), `docs/ART-DEPARTMENT.md` (art and the asset ledger),
-  `docs/VFX.md` (effect specs and checks).
+- Roles and tools: `docs/PRODUCER.md` (the Producer's checklist and handover), `docs/ART-DEPARTMENT.md` (art and the asset ledger).
 
 Start here, then follow the task into the code: `npm run map -- find <name>` gets you to it.

@@ -213,17 +213,6 @@
       "evidence": "selftest:c4-graphics"
     },
     {
-      "id": "AS-23",
-      "name": "a hashed result store lets unchanged tests be skipped on a sampled proof",
-      "triggerEvent": "train.landing",
-      "codeLocation": "harness/play-cartridge.mjs#recordHook",
-      "contractVersion": 1,
-      "status": "P0_gap",
-      "lastVerifiedAt": null,
-      "evidence": "selftest:c6-cartridge",
-      "gap": "the store, certificate, sample and soundness rule are built and tested; no runner gives per-test keys (code closure and traced assets) yet, so nothing is recorded or skipped: the engine-side key export is game-repository work (studio/handoff)"
-    },
-    {
       "id": "AS-24",
       "name": "classes over five minutes are queued for a split",
       "triggerEvent": "rules.times.recorded",

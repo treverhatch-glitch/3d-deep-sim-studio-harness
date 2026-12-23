@@ -71,11 +71,11 @@ check('templates-and-doc-settings-are-accepted', () => {
   must(!/is not a setting|is not read|unknown key/.test(r.out), shown(r));
 });
 check('missing-file-with-no-game', () => {
-  const r = cli(studio(null, ['cartridges/_template', 'cartridges/example-sim', 'engine/_unity']));
+  const r = cli(studio(null, ['engine/_unity']));
   must(r.code === 0 && r.out.split('\n').length === 1 && /game\.json does not exist/.test(r.out), shown(r));
 });
 check('missing-file-with-a-game', () => {
-  for (const dir of ['cartridges/my-game', 'engine/my-game']) {
+  for (const dir of ['engine/my-game']) {
     const r = cli(studio(null, [dir]));
     must(r.code === 1 && /does not exist/.test(r.out), `${dir}: ${shown(r)}`);
   }

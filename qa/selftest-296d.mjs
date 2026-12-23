@@ -25,7 +25,7 @@ export async function selftest296D({ dir, report, tmpRoot }) {
   const base = {
     // 3.50 (c): STUDIO_PLAY_MAP_FILL off: this unit tests the Play Mode stage's full-run log before the switch (unit 341d covers the path with it on).
     ...clean, ...ident, STUDIO_PLAY_MAP_FILL: 'off', STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VERIFY_DETACH: 'off', STUDIO_HOOKS_CHECK: 'off',
-    STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_REACHABILITY: 'off',
+    STUDIO_MACHINE_SCAN: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off', STUDIO_VISUAL_GATE: 'off', 
     STUDIO_REPORT_WEBHOOK: '', 
     STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-296d-${process.pid}.pem`), CI: '', GITHUB_ACTIONS: '', NODE_OPTIONS: '', npm_lifecycle_event: '',
   };

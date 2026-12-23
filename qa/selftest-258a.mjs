@@ -44,7 +44,7 @@ export async function selftest258A({ dir, run, report, tmpRoot }) {
   // The studio: a quick, real verify (the two checks task done also runs), a game with its own check settings, and
   // two game files for the size ratchet.
   write('studio/gates.json', `${JSON.stringify({ gates: [{ id: 'protected', command: 'node qa/protected-check.mjs', required: true, lite: true }, { id: 'secrets', command: 'node scripts/secret-scan.mjs', required: true, lite: true }] }, null, 2)}\n`);
-  write('studio/game.json', `${JSON.stringify({ cartridge: 'example-sim' }, null, 2)}\n`);
+  write('studio/game.json', `${JSON.stringify({ since: '2026-11-01' }, null, 2)}\n`);
   write('game/pier/studio.gates.json', `${JSON.stringify({ gates: [{ id: 'test', command: 'node tools/test.mjs', required: true }] }, null, 2)}\n`);
   write('game/sg/src/own.gd', lines(10, 'own'));
   write('game/sg/src/main.gd', lines(10, 'main'));
@@ -140,12 +140,12 @@ console.log(JSON.stringify({ chore: chores.map((x) => [x, t(x)]).filter(([, y]) 
   fs.rmSync(ownerKey, { force: true });
   const kg = run(dir, 'node harness/approve.mjs keygen', env);
   g('add', 'studio/keys'); g('commit', '-qm', 'owner key', '--no-verify');
-  fs.appendFileSync(path.join(dir, 'cartridges/example-sim/qa.mjs'), '// expected outcome changed\n');
-  commitTask(t4, 'scenario tweak', 'cartridges/example-sim/qa.mjs');
+  fs.appendFileSync(path.join(dir, 'engine/_unity/golden.json'), '// expected outcome changed\n');
+  commitTask(t4, 'scenario tweak', 'engine/_unity/golden.json');
   plant('v-1', { head: head(), dirty: false });
   const prot = done(t4, 'v-1');
   report('2.58.0 (PU-34): task done runs the protected check itself: a protected file changed without the owner\'s approval stops it even with an "all ok" verify of this commit',
-    kg.status === 0 && prot.status !== 0 && /the protected check fails/.test(out(prot)) && /cartridges\/example-sim\/qa\.mjs/.test(out(prot)), `${out(kg).slice(-300)}\n${out(prot).slice(-1500)}`);
+    kg.status === 0 && prot.status !== 0 && /the protected check fails/.test(out(prot)) && /engine\/_unity\/golden\.json/.test(out(prot)), `${out(kg).slice(-300)}\n${out(prot).slice(-1500)}`);
   g('reset', '-q', '--keep', 'HEAD~1');
 
   // 4. PU-35: the game's check settings are protected (the list is read from the base, so shrinking it doesn't help).

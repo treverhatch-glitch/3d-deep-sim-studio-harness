@@ -13,7 +13,7 @@ checkout's `studio/`, so anything under `studio/` is readable from a lane. The f
 Each case is a JSON file:
 
 ```json
-{ "id": "seed-7-final-hash", "command": "node qa/check-golden.mjs", "cwd": ".", "expect": { "exit": 0, "stdoutSha256": "…", "contains": ["…"] }, "note": "the economy does not depend on the golden seed" }
+{ "id": "seed-7-final-hash", "command": "node harness/sim-gates.mjs golden engine/tin-moon", "cwd": ".", "expect": { "exit": 0, "stdoutSha256": "…", "contains": ["…"] }, "note": "the economy does not depend on the golden seed" }
 ```
 
 The command runs in the train's checkout of the merged tree; `cwd` is relative to the studio root. stdout is compared after CRLF to LF.

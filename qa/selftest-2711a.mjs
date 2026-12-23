@@ -1,7 +1,7 @@
 /**
  * qa/selftest-2711a.mjs — holes in the protection gates, each attack shown caught with a clean change beside it that
  * stays green.
- *   1. A lane that neuters qa/check-golden.mjs or the cartridge loader fails the protected gate.
+ *   1. A lane that neuters scripts/run-gates.mjs or the recorded-games gate fails the protected gate.
  *   2. A game's vitest/vite config, setup file, .npmrc and package.json test script are protected. 3. Weakened tests
  *     (skipIf on CI, early return on CI, shadowed or proxied expect) are flagged; runIf (one OS) is not.
  *   4. In a lane STUDIO_WEAKENED_TESTS=off, STUDIO_PROTECT_BASE, STUDIO_PROTECT_ROOT, STUDIO_MAIN_ROOT are ignored;
@@ -63,16 +63,16 @@ export async function selftest2711A({ dir, run, report, tmpRoot }) {
   if (add.status !== 0) { report('2.71.1 (A): setup: a lane copy (git worktree add)', false, out(add)); return; }
 
   // ---- 1. the gate runners are protected ----
-  await guard('2.71.1 (A, item 1, A01b/A01d/A03): a lane that neuters a gate runner (qa/check-golden.mjs exits 0) or the cartridge loader fails the protected gate, naming the file; a docs change stays green (fails on 2.71.0: the runners were not on the protected list, the attack passed)', () => {
+  await guard('2.71.1 (A, item 1, A01b/A01d/A03): a lane that neuters a gate runner (scripts/run-gates.mjs exits 0) or the recorded-games gate fails the protected gate, naming the file; a docs change stays green (fails on 2.71.0: the runners were not on the protected list, the attack passed)', () => {
     reset();
     writeIn(lane, 'docs/notes-2711a.md', '# notes\n');
     L('add', '-A'); L('commit', '-q', '--no-verify', '-m', 'docs');
     const clean = prot(lane);
-    writeIn(lane, 'qa/check-golden.mjs', 'console.log("[golden] PASS"); process.exit(0);\n');
-    editIn(lane, 'harness/cartridge.mjs', 'export', '// vendored copy first\nexport');
-    L('add', '-A'); L('commit', '-q', '--no-verify', '-m', 'refactor loader');
+    writeIn(lane, 'scripts/run-gates.mjs', 'console.log("[gates] PASS"); process.exit(0);\n');
+    editIn(lane, 'harness/sim-gates.mjs', 'export', '// faster\nexport');
+    L('add', '-A'); L('commit', '-q', '--no-verify', '-m', 'refactor gates');
     const bad = prot(lane);
-    return [clean.status === 0 && clean.ok && bad.status !== 0 && !bad.ok && paths(bad).includes('qa/check-golden.mjs') && paths(bad).includes('harness/cartridge.mjs'),
+    return [clean.status === 0 && clean.ok && bad.status !== 0 && !bad.ok && paths(bad).includes('scripts/run-gates.mjs') && paths(bad).includes('harness/sim-gates.mjs'),
       `clean: ${JSON.stringify(clean).slice(0, 500)}\nbad: ${JSON.stringify(bad).slice(0, 800)}`];
   });
 
@@ -165,10 +165,10 @@ export async function selftest2711A({ dir, run, report, tmpRoot }) {
   // ---- 6. golden re-record on the lane's own Golden-Reason ----
   await guard('2.71.1 (A, item 6, A13): a lane that re-records a golden with its own Golden-Reason is tier C (rule golden-rerecord: a person, a delegation or autonomous review releases it); without the trailer it stays tier B and needs one; a NEW golden with the trailer is not C; the game\'s manifest may set it to B (fails on 2.71.0: tier B, it landed on its own word)', () => {
     const r = probe(dir, 'gold', `import { classifyLane } from ${u('harness/tiers.mjs')};
-const f = [{ status: 'M', path: 'qa/golden/example-sim.json' }];
+const f = [{ status: 'M', path: 'golden.json' }];
 const own = classifyLane({ files: f, trailers: { 'Golden-Reason': ['income curve retune per design'] } });
 const none = classifyLane({ files: f, trailers: {} });
-const added = classifyLane({ files: [{ status: 'A', path: 'qa/golden/new-scenario.json' }], trailers: { 'Golden-Reason': ['new scenario'] } });
+const added = classifyLane({ files: [{ status: 'A', path: 'other/golden.json' }], trailers: { 'Golden-Reason': ['new scenario'] } });
 const lowered = classifyLane({ files: f, trailers: { 'Golden-Reason': ['x'] }, settings: { tiers: { set: { 'golden-rerecord': 'B' } } } });
 console.log(JSON.stringify({ own: [own.tier, own.rules], none: [none.tier, none.needs.goldenReason], added: added.tier, lowered: lowered.tier }));
 `);

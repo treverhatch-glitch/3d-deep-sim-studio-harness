@@ -14,9 +14,8 @@ A Unity game: `npm run new-game <name> -- --engine unity` in its studio ([UNITY-
 What the command does:
 1. Clones the harness into `../tin-moon`, or the folder you give with `--dir`.
 2. Copies this studio's `.env`, so the keys stay on this machine.
-3. Picks the first `npm run play` port no sibling studio uses (4611, 4612, …).
-4. Installs, starts a fresh board with the name, and freezes the harness.
-5. Writes `START-HERE.md`.
+3. Installs, starts a fresh board with the name, and freezes the harness.
+4. Writes `START-HERE.md`.
 
 The new studio's first commit holds a new game's goldens, so it needs a reason (the hooks refuse it without one):
 `npm run new-game <name>`, then `git add -A` and `git commit -m "<message>" -m "Golden-Reason: the first goldens of a new game"`.
@@ -33,7 +32,6 @@ A setup is a folder with the reusable parts of a studio, laid out like the studi
 | --- | --- |
 | `studio/roles/`, `studio/skills/`, `studio/presets/`, `studio/rules/` | your own roles, skills, presets and rules |
 | `studio/divisions.json`, `studio/budget.json`, `studio/mode.json` | which departments are open, plan limits (`producerMayHireUpTo`), the pace |
-| `cartridges/<id>/`, `web/<id>/` | a game template to start from |
 | `intake-answers.json` | fills the intake (shape: `npm run intake -- --questions`); a person still reads and signs the Bible |
 | `settings.env` | `STUDIO_*`, `HUB_*`, `AGENT_*` and `PLAYTEST_*` settings, such as which tool and model agents use |
 

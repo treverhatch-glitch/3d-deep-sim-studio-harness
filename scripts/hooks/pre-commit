@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Git pre-commit hook. Installed by `npm run hooks:install` (sets core.hooksPath=scripts/hooks).
-# Blocks a commit that: stages a key-shaped secret, touches files another agent has locked,
-# or (when the sim changed) breaks sim purity or a golden hash.
+# Blocks a commit that stages a key-shaped secret or touches files another agent has locked.
 # Set STUDIO_LOCK_OWNER to your unique agent name. STUDIO_LOCK_STRICT=1 also requires your own lock.
 set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
@@ -57,10 +56,6 @@ if [ "$(git rev-parse --git-dir)" = "$(git rev-parse --git-common-dir)" ] && [ "
   fi
 fi
 
-if git diff --cached --name-only | grep -qE '^(cartridges|src/sim)/'; then
-  node scripts/check-sim-purity.mjs >/dev/null || { echo "[pre-commit] FAIL sim purity: run node scripts/check-sim-purity.mjs"; exit 1; }
-  node qa/check-golden.mjs >/dev/null || { echo "[pre-commit] FAIL golden hashes changed: if intended, npm run golden -- --update and commit them together"; exit 1; }
-fi
 # 2.58.2 (PU-29): record the exact tree these checks passed on; commit-msg stamps the commit (Studio-Hooks) only for
 # that tree, so the hooks gate can tell a commit made with --no-verify afterwards (harness/hook-stamp.mjs).
 git write-tree > "$(git rev-parse --git-path studio-hooks-pass)" 2>/dev/null || true

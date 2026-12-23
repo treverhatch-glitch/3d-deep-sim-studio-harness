@@ -115,26 +115,16 @@ const useCache = !argv.includes('--no-cache');
 const all = cfg.gates || [];
 const runStarted = Date.now();
 const DEEP = all.some((g) => 'deep' in g) ? new Set(all.filter((g) => g.deep).map((g) => g.id)) : new Set(['selftest']);
-const LITE = all.some((g) => 'lite' in g) ? new Set(all.filter((g) => g.lite).map((g) => g.id)) : new Set(['purity', 'isolation', 'golden', 'regressions', 'playtest', 'secrets']);
+const LITE = all.some((g) => 'lite' in g) ? new Set(all.filter((g) => g.lite).map((g) => g.id)) : new Set(['secrets']);
 const { readMode, scopeOf } = await import('../harness/mode.mjs');
 const scope = argv.includes('--full') || deep ? 'full' : scopeOf(readMode());
 const skipped = [];
-// A studio game that isn't a cartridge: the "game" gate runs its own checks instead of the cartridge gates.
+// The studio game's own checks run in the "game" gate.
 const { studioGame, declaredGates, isEngineChurn } = await import('../harness/game-gates.mjs');
 const sg = await studioGame();
 const gameOwnsGates = Boolean(sg && declaredGates(sg).length);
-// With real cartridges too, the gates that check every cartridge keep running; those that test only the default cartridge stay skipped.
-const EVERY_CARTRIDGE_GATES = new Set(['purity', 'isolation', 'golden', 'golden-py', 'regressions', 'vertical-slice', 'soak', 'tick-budget']);
-const { listCartridges, isTemplateCartridge } = await import('../harness/cartridge.mjs');
-const realCartridges = listCartridges().filter((n) => !isTemplateCartridge(n));
-const keepForCartridges = (g) => realCartridges.length > 0 && EVERY_CARTRIDGE_GATES.has(g.id);
-// A game with its own build or checks has those play it; the template's playtest is skipped.
-const { stage1Replaced } = await import('../harness/tester-config.mjs');
-const stage1 = stage1Replaced();
 const gates = all.filter((g) => {
   if (only) return only.has(g.id);
-  if (g.id === 'playtest' && g.cartridge && stage1.replaced) return skipped.push(`playtest (${stage1.words})`), false;
-  if (gameOwnsGates && g.cartridge && !keepForCartridges(g)) return skipped.push(`${g.id} (cartridge; ${sg.name} runs its own)`), false;
   if (argv.includes('--required-only') && g.required === false) return false;
   if (isFastTier && !LITE.has(g.id)) return false;
   if (!deep && DEEP.has(g.id)) return skipped.push(`${g.id} (deep)`), false;
@@ -144,14 +134,14 @@ const gates = all.filter((g) => {
 if (except) only = new Set(gates.map((g) => g.id));
 
 // A run that takes machine:heavy leads its own process group (POSIX) so `node harness/heavy.mjs stop` kills every gate (Windows: taskkill /T).
-const isHeavyGate = (g) => g.heavy === true || (g.heavy !== false && ((g.id === 'game' && sg) || g.id === 'browser-play'));
+const isHeavyGate = (g) => g.heavy === true || (g.heavy !== false && (g.id === 'game' && Boolean(sg)));
 if ((!only && !isFastTier) || gates.some(isHeavyGate)) {
   const code = await (await import('../harness/heavy.mjs')).heavyOwnGroup();
   if (code !== null) process.exit(code);
 }
-const { activeCartridge } = await import('../harness/cartridge.mjs');
-const active = activeCartridge();
-console.log(gameOwnsGates ? `[gates] testing the studio's game "${sg.name}" with its own checks (${declaredGates(sg).map((x) => x.id).join(', ')}); ${realCartridges.length ? `its cartridge${realCartridges.length === 1 ? '' : 's'} (${realCartridges.join(', ')}) get${realCartridges.length === 1 ? 's' : ''} the cartridge gates that check every cartridge, the rest are skipped` : 'the cartridge gates are skipped'}` : `[gates] testing the game "${active.name || 'none'}"${active.from ? ` (from ${active.from})` : ''}; goldens and regressions cover every cartridge`);
+const { activeGame } = await import('../harness/game.mjs');
+const active = activeGame();
+console.log(gameOwnsGates ? `[gates] the studio's game "${sg.name}" has its own checks: ${declaredGates(sg).map((x) => x.id).join(', ')}` : `[gates] ${active.name ? `the game is "${active.name}" (${active.from})` : 'no game yet: the studio itself is checked'}`);
 // node_modules that don't match package-lock.json are named once; never a failure.
 try {
   for (const d of [...new Set([root, sg?.root ? path.resolve(root, sg.root) : null].filter(Boolean))]) {
@@ -262,7 +252,7 @@ const relatedAtStart = (await import('../harness/game-gates.mjs')).relatedTestsO
 const trust = await import('../harness/gate-trust.mjs');
 // Ignored files the checks wrote in an earlier verify, those a "generated" glob names (studio/gates.json, studio.gates.json) and
 // ignored folders of harmless files are output, not hidden inputs. Untracked, root runner and config-like files still count.
-const readPaths = [...(sg?.root ? [sg.root] : []), 'cartridges', 'qa', 'harness', 'scripts', 'engine'];
+const readPaths = [...(sg?.root ? [sg.root] : []), 'qa', 'harness', 'scripts', 'engine'];
 const studioDirOf = path.join(root, '.studio');
 const genBefore = trust.readGenerated(studioDirOf, root);
 const ignoredBefore = trust.ignoredSnapshot(root, readPaths);
@@ -287,7 +277,7 @@ for (const gate of gates) {
     key = getKey(gate);
     const cached = get(gate, key);
     if (cached) {
-      rows.push({ id: gate.id, ok: true, required: gate.required !== false, ms: cached.ms || 0, cached: true, cartridge: active.name });
+      rows.push({ id: gate.id, ok: true, required: gate.required !== false, ms: cached.ms || 0, cached: true });
       console.log(`[gates] PASS ${gate.id} (cached ${key.slice(0, 8)}: command and files unchanged since its last pass)`);
       cachedCount++;
       continue;
@@ -319,14 +309,14 @@ for (const gate of gates) {
   const ms = Date.now() - start;
   const ok = res.status === 0;
   const required = gate.required !== false;
-  // Sub-ids (game:test:<file>, golden:<file>), files a timeout-only red re-ran green alone, and a red golden's first divergence,
+  // Sub-ids (game:test:<file>, golden:<file>), files a timeout-only red re-ran green alone,
   // read from the gate's output (harness/gate-subids.mjs).
   const facts = await gateRowFacts(gate.id, ok, fenced.text);
   // Exit 3 with a "NOT RUN" line (infrastructure abort, or RAM under the Unity floor) tested nothing: the row says "not run: <why>", still no pass.
   // The holdout gate with no cases exits 0 with "[holdout] NOT RUN": a pass that tested nothing, recorded as not run.
   const notRunLine = !ok && res.status === 3 ? (fenced.text.match(/^\[(?:engine|unity|engine-gate|heavy)\] NOT RUN\b[^\n]*/m) || [])[0] : ok ? (fenced.text.match(/^\[holdout\] NOT RUN\b[^\n]*/m) || [])[0] : null;
   const notRun = notRunLine ? notRunLine.replace(/^\[[\w-]+\] NOT RUN\s*/, '').replace(/^[^:]*:\s*not run:\s*/, '').slice(0, 300) : null;
-  rows.push({ id: gate.id, ok, required, ms, cached: false, cartridge: active.name, ...facts, ...(notRun ? { notRun } : {}) });
+  rows.push({ id: gate.id, ok, required, ms, cached: false, ...facts, ...(notRun ? { notRun } : {}) });
   if (!ok && required && !firstRed && !notRun) firstRed = { id: gate.id, text: fenced.text }; // the round cap's signature
   console.log(notRun ? `[gates] NOT RUN ${gate.id}: not run: ${notRun}` : `[gates] ${ok ? 'PASS' : required ? 'FAIL' : 'WARN'} ${gate.id}`);
   if (facts.sub?.length && !(facts.sub.length === 1 && facts.sub[0] === gate.id)) console.log(`[gates] ${gate.id} failed in: ${facts.sub.slice(0, 8).join(', ')}${facts.sub.length > 8 ? ` (+${facts.sub.length - 8} more)` : ''}`);
@@ -362,7 +352,7 @@ try {
   try { if (!only && !isFastTier) trust.writeGenerated(studioDirOf, root, ignoredBefore, trust.ignoredSnapshot(root, readPaths)); } catch {}
   // Every record carries a run id; a full run also writes .studio/gates/runs/<id>.json; reuse needs both to match (harness/gate-trust.mjs recordTrust).
   const runId = /^[\w.-]{6,80}$/.test(process.env.STUDIO_VERIFY_RUN || '') ? process.env.STUDIO_VERIFY_RUN : trust.newRunId();
-  const rec = JSON.stringify({ runId, at: new Date().toISOString(), head: headNow, tree: treeAtStart, dirty: dirtyNow, gatePaths: gatePathsAtStart, ...(relatedAtStart ? { related: true } : {}), ...(process.env.STUDIO_GATE_INCOMING_FILE ? { incomingOnly: true } : {}), partial: Boolean(only) || isFastTier, ...(focusRun ? { focus: true } : {}), scope, deep, tier, cachedCount, skipped, cartridge: active.name, rows, ...(changedFiles?.length ? { scoped: true, changed: changedFiles, base: changedBase } : {}), ...(trackRun ? { tracks: trackRun } : {}), ...(changedByVerify ? { changedByVerify } : {}), ...(process.env.STUDIO_VERIFY_RUN ? { verifyRun: process.env.STUDIO_VERIFY_RUN } : {}), ...(hiddenAtStart?.length ? { hidden: hiddenAtStart } : {}), ...(dirtyFrom ? { dirtyFrom } : {}), ...(process.env.STUDIO_VERIFY_PRELOADED ? { nodeOptionsPreload: process.env.STUDIO_VERIFY_PRELOADED.split(' ') } : {}) }, null, 2);
+  const rec = JSON.stringify({ runId, at: new Date().toISOString(), head: headNow, tree: treeAtStart, dirty: dirtyNow, gatePaths: gatePathsAtStart, ...(relatedAtStart ? { related: true } : {}), ...(process.env.STUDIO_GATE_INCOMING_FILE ? { incomingOnly: true } : {}), partial: Boolean(only) || isFastTier, ...(focusRun ? { focus: true } : {}), scope, deep, tier, cachedCount, skipped, rows, ...(changedFiles?.length ? { scoped: true, changed: changedFiles, base: changedBase } : {}), ...(trackRun ? { tracks: trackRun } : {}), ...(changedByVerify ? { changedByVerify } : {}), ...(process.env.STUDIO_VERIFY_RUN ? { verifyRun: process.env.STUDIO_VERIFY_RUN } : {}), ...(hiddenAtStart?.length ? { hidden: hiddenAtStart } : {}), ...(dirtyFrom ? { dirtyFrom } : {}), ...(process.env.STUDIO_VERIFY_PRELOADED ? { nodeOptionsPreload: process.env.STUDIO_VERIFY_PRELOADED.split(' ') } : {}) }, null, 2);
   // The run log is signed with the studio's verify key; unsigned, it is never reused.
   const runLog = !only && !isFastTier ? trust.writeRunLog(path.join(root, '.studio'), JSON.parse(rec), { root: CHECKOUT.real, owner: process.env.STUDIO_LOCK_OWNER || null }) : null;
   if (runLog && !runLog.signed) console.log(`[gates] note: this verify's record is not signed (${runLog.why}), so task done and the train won't reuse it`);
@@ -421,16 +411,15 @@ if (failed.length) {
 }
 { const nr = rows.filter((r) => r.notRun).map((r) => r.id); console.log(`[gates] ${rows.filter((r) => r.ok && !r.notRun).length}/${rows.length} passed, all required gates green${nr.length ? ` (${nr.join(', ')}: not run)` : ''}`); }
 
-// ---- sub-ids, timeout-flakes and first divergences ----
+// ---- sub-ids and timeout-flakes ----
 
-/** { sub, timeoutFlakes, divergence } for one gate's row (only the keys that have something). Never throws. */
+/** { sub, timeoutFlakes } for one gate's row (only the keys that have something). Never throws. */
 async function gateRowFacts(id, ok, text) {
   try {
     const out = {};
     if (!ok) out.sub = (await import('../harness/gate-subids.mjs')).subIdsFor(id, text, { roots: [root] });
     const tf = (await import('../harness/timeout-rerun.mjs')).timeoutFlakesFromLog(text);
     if (Object.keys(tf).length) out.timeoutFlakes = tf;
-    if (!ok) { const d = (await import('../harness/divergence.mjs')).divergenceFromLog(text); if (d.length) out.divergence = d.slice(0, 5); }
     // A game:perf step that said "not run (busy)": the merge train re-runs it before reusing the record (harness/train.mjs verifyTree).
     const pn = String(text || '').match(/^\[game-gates\] WARN game:perf: (not run \(busy\)[^\n]*)/m);
     if (pn) out.perfNotRun = pn[1].slice(0, 300);
@@ -438,13 +427,12 @@ async function gateRowFacts(id, ok, text) {
   } catch { return {}; }
 }
 
-/** The gates.run event's meta additions: subIds (the required failures' parts), timeoutFlakes, divergence. */
+/** The gates.run event's meta additions: subIds (the required failures' parts), timeoutFlakes. */
 function gatesRunFacts(list) {
   const red = list.filter((r) => !r.ok && r.required);
   const subIds = [...new Set(red.flatMap((r) => (r.sub?.length ? r.sub : [r.id])))].slice(0, 40);
   const tf = Object.assign({}, ...list.map((r) => r.timeoutFlakes || {}));
-  const div = red.flatMap((r) => r.divergence || []).slice(0, 5);
-  return { ...(subIds.length ? { subIds } : {}), ...(Object.keys(tf).length ? { timeoutFlakes: tf } : {}), ...(div.length ? { divergence: div } : {}) };
+  return { ...(subIds.length ? { subIds } : {}), ...(Object.keys(tf).length ? { timeoutFlakes: tf } : {}) };
 }
 
 // ---- tracked files a verify changed ----

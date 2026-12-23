@@ -19,7 +19,7 @@ with many agents, how `verify` and the merge train land lanes, and how heavy job
 Never leave the only record of work in the chat. Keep `studio/CURRENT_TASK.md` short and current; the Producer keeps it and
 `studio/NEXT.md` accurate. Prefer `node harness/task.mjs add "..."` over scattered tracking files. Done summary: `# YYYY-MM-DD —
 Short Title`, then **Role** (Builder / QA-Playtester / Designer-Calibrator / Reviewer), **Task ID**, **What was done**, **Files
-changed**, **Result / verification** (`node scripts/check-sim-isolation.mjs` + `node qa/playtest.mjs`), **Follow-ups** (or "none").
+changed**, **Result / verification** (the checks run and what they said), **Follow-ups** (or "none").
 
 ## Pulling the next task
 
@@ -109,7 +109,7 @@ whose declared `paths` the incoming files touch re-run.
   | `docs/`, `studio/` notes, logs, the board, a `.md` outside the game and engine folders | `docs`: only the gates that judge docs (docs, secrets, hooks, protected, approvals, session, reviewer) |
   | inside an engine project (`project.godot`, a Unity `ProjectSettings/`, a `.uproject`) | `engine:<that engine>` |
   | `engine/<game>/` | `engine:<the engine its engine.json names>` |
-  | `game/<name>/`, `web/<name>/`, `cartridges/`, `src/`, `assets/`, `public/`, `qa/golden/`, `qa/regressions/` | `web` |
+  | `game/<name>/`, `web/<name>/`, `src/`, `assets/`, `public/`, `qa/regressions/` | `web` |
   | `harness/`, `scripts/`, `qa/`, `tools/`, `.github/` | `harness` (and the `all` gates) |
   | `studio/godot-unit.json` | `harness`, `engine:godot`; any other `studio/` .json, or any other path: every gate |
 
@@ -300,10 +300,6 @@ A lane's tier comes from its diff and its commits' trailers, by code. A game may
 - **Cancel**: `npm run task -- train cancel [<train id>] --by <name> [--why "…"]` (`harness/train-cancel.mjs`; a person, the orchestrator
   or Producer/Director session, never a worker) stops the running train, waiting up to `STUDIO_TRAIN_CANCEL_WAIT_S` (120); nobody is
   handed back. `train auto off --by <name>` stops the next start.
-- **After a landing** (`harness/landing-build.mjs`): ONE low-priority `build-clip` job saves landed main as a playable build
-  (`npm run play`) and records a clip (`qa/clip.mjs`); skipped with no browser build, for the template, or
-  `STUDIO_LANDING_BUILD=off`. `STUDIO_LANDING_CLIP_SECONDS` (15), `STUDIO_LANDING_CLIP_CMD` (`{seconds}`, `{name}`),
-  a clip limit of 10 minutes. `node harness/landing-build.mjs status`.
 
 ### The queue core in shadow (3.40)
 
@@ -423,12 +419,10 @@ harness/heavy.mjs stop [--label <x> | --all] --by <name>` kills a holder's tree 
 ### GPU area (2.70.0)
 
 With a GPU in the scan, mostly-GPU jobs claim VRAM plus a small RAM and CPU share (RAM / CPU threads / VRAM) instead of a slot, so
-they start beside a CPU verify: `browser-playtest` 5 / 1 / 1 GB and `gpu-playtest` 2 / 1 / 1 GB (only with browser GPU flags on,
-`STUDIO_BROWSER_GPU`, `docs/BROWSER-PLAY.md`; off, they keep a slot); `blender-preview` 2 / 1 / 1 GB and `asset-roundtrip` 1 / 1 / 0.5 GB
-(the harness's Blender jobs); `unity-bake` 8 / 2 / 4 GB and `unity-visual` 8 / 2 / 2 GB (callers pass the kind); `build-clip` 3 / 1 / 0.5 GB
-(the post-landing build + clip, with browser GPU flags on). No GPU, no scan, or `STUDIO_GPU_AREA=off`: a slot claim. `"gpuJobs": {
+they start beside a CPU verify: `gpu-playtest` 2 / 1 / 1 GB; `blender-preview` 2 / 1 / 1 GB and `asset-roundtrip` 1 / 1 / 0.5 GB
+(the harness's Blender jobs); `unity-bake` 8 / 2 / 4 GB and `unity-visual` 8 / 2 / 2 GB (callers pass the kind). No GPU, no scan, or `STUDIO_GPU_AREA=off`: a slot claim. `"gpuJobs": {
 "<kind>": { "ramGb", "cpuThreads", "vramGb" } }` in `studio/machine-budget.json` changes a claim. Caps count by group (every Unity
-kind is `unity`, the Blender jobs one `blender`, the clip a `browser-playtest`); a Blender opened by hand is never counted or touched.
+kind is `unity`, the Blender jobs one `blender`); a Blender opened by hand is never counted or touched.
 A Blender command gets `-t <n>` render threads unless it sets its own: `STUDIO_BLENDER_THREADS`, else logical cores / 3 (1 to 8), never 0
 (`harness/blender-job.mjs`; unverified with a real Blender).
 
@@ -465,9 +459,6 @@ Five places that took a name or a sentence on trust now ask for something that e
   of `harness/tiers.mjs`) and no test file gets a WARN line at `task done` unless a commit carries `No-Test-Reason: <20+ characters>`.
   It is a note by default: the `task.done` event records it (`meta.noTest`, or `meta.noTestReason` with the reason) and
   `npm run score` counts both. `STUDIO_RULES_TEST=require` makes it a refusal. Docs, assets and tooling are not asked.
-- **The browser check plays the studio's game.** `qa/browser-play.mjs` plays the active game's cartridge (`studio/game.json` `game`,
-  then `cartridge`), never the template's sample unless it is the active game. A game with no cartridge manifest is skipped with
-  "not applicable: <why>" (`qa.browser_play` status `skipped`); its own `studio.gates.json` play or smoke check covers play.
 - **A hand-back note's files are looked for.** A repo path the note says it added, wrote or changed ("added X", "see X", "in X")
   that exists in neither the lane nor main adds a line to the hand-back facts and a `task.note_unverified` event (warn); never a refusal.
 

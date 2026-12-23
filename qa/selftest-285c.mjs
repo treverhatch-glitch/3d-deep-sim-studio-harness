@@ -26,7 +26,7 @@ export async function selftest285C({ dir, root, report, tmpRoot }) {
   for (const k of Object.keys(process.env)) if (/^(CLAUDE|CODEX|CURSOR|AIDER|GEMINI|STUDIO_|AGENT_|AI_AGENT|ANTHROPIC|OPENAI)/i.test(k)) clean[k] = '';
   const base = {
     ...clean, ...ident, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_HOOKS_CHECK: 'off', STUDIO_MACHINE_SCAN: 'off',
-    STUDIO_REACHABILITY: 'off', STUDIO_LANE_INFER: 'off', STUDIO_CREW_WATCH: 'off', STUDIO_OVERLAP: 'off', STUDIO_LANELESS: 'shared',
+    STUDIO_LANE_INFER: 'off', STUDIO_CREW_WATCH: 'off', STUDIO_OVERLAP: 'off', STUDIO_LANELESS: 'shared',
     STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-285c-${process.pid}.pem`), CI: '', GITHUB_ACTIONS: '', NODE_OPTIONS: '', npm_lifecycle_event: '', npm_config_node_options: '',
   };
 

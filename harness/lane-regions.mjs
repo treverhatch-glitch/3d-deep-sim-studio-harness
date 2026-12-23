@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { REPO_ROOT, boardRoot } from './event.mjs';
 import { matchAny } from './merge-lane.mjs';
-import { activeGame, isTemplateCartridge } from './cartridge.mjs';
+import { activeGame, isTemplateGame } from './game.mjs';
 import { indexFile } from './codeindex.mjs';
 import { isOff, normRel as norm } from './helpers.mjs';
 
@@ -44,8 +44,8 @@ export function regionFiles({ env = process.env, root = REPO_ROOT } = {}) {
   if (v) return { globs: v.split(',').map(norm).filter(Boolean), from: 'STUDIO_REGION_FILES' };
   try {
     const name = activeGame().name;
-    if (name && !isTemplateCartridge(name)) {
-      for (const dir of [`game/${name}`, `web/${name}`, `cartridges/${name}`]) {
+    if (name && !isTemplateGame(name)) {
+      for (const dir of [`game/${name}`, `web/${name}`]) {
         let j = null;
         try { j = JSON.parse(fs.readFileSync(path.join(root, dir, 'studio.gates.json'), 'utf8')); } catch { continue; }
         if (Array.isArray(j?.regionFiles) && j.regionFiles.length) return { globs: j.regionFiles.map(norm).filter(Boolean), from: `${dir}/studio.gates.json "regionFiles"` };

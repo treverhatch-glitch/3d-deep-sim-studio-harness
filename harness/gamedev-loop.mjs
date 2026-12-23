@@ -23,7 +23,7 @@ const skip = (k) => String(process.env.STUDIO_GAMEDEV_SKIP || '').split(',').map
 /** Is a game active (so the loop runs without anyone turning it on)? */
 export async function gameActive() {
   try {
-    const { activeGame } = await import('./cartridge.mjs');
+    const { activeGame } = await import('./game.mjs');
     const g = activeGame();
     return Boolean(g?.name && ['STUDIO_GAME', 'studio/game.json game'].includes(g.from));
   } catch { return false; }

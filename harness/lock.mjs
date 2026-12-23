@@ -145,7 +145,7 @@ function withMutex(fn) {
 }
 
 /** Top-level folders: claiming one blocks every other agent, so it needs a stated reason. */
-export const WIDE_PATHS = new Set(['', 'studio', 'qa', 'cartridges', 'src', 'game', 'harness', 'scripts', 'docs', 'tools', 'assets', 'public']);
+export const WIDE_PATHS = new Set(['', 'studio', 'qa', 'src', 'game', 'harness', 'scripts', 'docs', 'tools', 'assets', 'public']);
 
 /**
  * The repos a claim can name: this checkout and each engine's own repo (studio/game.json engines.<x>.gateWorktree|folder|cwd,

@@ -129,7 +129,7 @@ if (isMain(import.meta.url)) {
   let dirs = argv.filter((a) => !a.startsWith('--'));
   let gameRoot = null;
   if (!dirs.length) {
-    const { gameFolder } = await import('./test-rng.mjs');
+    const { gameFolder } = await import('./game.mjs');
     gameRoot = gameFolder(root);
     dirs = [gameRoot || '.'];
   }

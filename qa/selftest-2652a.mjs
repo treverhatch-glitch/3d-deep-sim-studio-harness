@@ -6,7 +6,6 @@
  *   2: buildAutonomy without `weigh` counts cache reads at the budget meter's weight, as the CLI does.
  *   3: tokensFrom's plain (OpenAI-format) path takes cached tokens off prompt_tokens / input_tokens; an Anthropic-format
  *      plain report adds its cache writes.
- *   4: example-sim refuses a spawn whose caller-given id is in use (no duplicate entity, nothing charged).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -121,21 +120,6 @@ console.log(JSON.stringify({
   const eq = (x, a, b, c) => x && x.in === a && x.read === b && x.out === c;
   report('2.65.2 (a, 3): a plain (non-Claude, non-Codex-stream) usage report counts cached tokens once: in the OpenAI shapes they come off prompt_tokens / input_tokens (as the Codex path does) instead of counting as fresh input or twice; an Anthropic-shaped one adds its cache writes to the input as the Claude path does',
     eq(tk.chat, 10, 30, 4) && eq(tk.responses, 20, 80, 5) && eq(tk.codexOne, 20, 80, 5) && eq(tk.anthropic, 210, 500, 3) && eq(tk.bare, 40, 0, 4), JSON.stringify(tk));
-
-  // ---- 4. example-sim refuses a spawn whose id is in use ----
-  const sim = probe(`import { createInitialState, step, invariants } from ${u('cartridges/example-sim/index.mjs')};
-let s = createInitialState(1337);
-s = step(s, { type: 'spawn', kind: 'crate', id: 'c', x: 1, z: 1 });
-s = step(s, { type: 'spawn', kind: 'crate', id: 'c', x: 2, z: 2 });
-const f1 = invariants(s);
-let a = createInitialState(1337); let b = createInitialState(1337);
-a = step(a, { type: 'spawn', kind: 'vehicle', id: 'unit-1', x: 3, z: 3 });
-b = step(b, null);
-console.log(JSON.stringify({ ids: s.entities.map((e) => e.id), log: s.actionLog.map((x) => x.ok), f1: f1.map((f) => f.id), unitDup: a.entities.filter((e) => e.id === 'unit-1').length, credits: [a.resources.credits, b.resources.credits], unitLog: a.actionLog.map((x) => x.ok) }));`);
-  const regs = run(dir, 'node qa/check-regressions.mjs', base);
-  report('2.65.2 (a, 4): example-sim refuses a spawn whose caller-given id is already in use (logged ok: false, nothing charged, no DUPLICATE_ID); the regression replays pass',
-    sim.ids?.join(',') === 'unit-1,prop-1,c' && sim.log?.join(',') === 'true,false' && sim.f1?.length === 0 && sim.unitDup === 1 && sim.credits?.[0] === sim.credits?.[1] && sim.unitLog?.join(',') === 'false' && regs.status === 0,
-    `${JSON.stringify(sim)}\n${out(regs).slice(-600)}`);
 
   fs.rmSync(fake, { force: true });
 }

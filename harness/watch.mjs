@@ -386,7 +386,6 @@ export function watchPass({ stallMin = 30, waitMin = 60, dryRun = false } = {}) 
     if (closed) emitEvent({ type: 'task.done', agent: 'watch', task: closed.id, msg: `${closed.id} closed by the watcher: what it reported (Watch:) has cleared` });
   }
   // A game made before 2.25 gets its ID here, without anyone asking.
-  if (!dryRun) import('./game-id.mjs').then(({ ensureGameId }) => import('./cartridge.mjs').then(({ activeCartridge }) => ensureGameId(activeCartridge().name, { by: 'watch' }))).catch(() => {});
   // The mode decides whether agents start on their own, and how often the Producer checks in.
   const decided = dryRun ? [] : expireAsks(now);
   // Designs left waiting past the pace's limit: the Producer approves them provisionally (logged).

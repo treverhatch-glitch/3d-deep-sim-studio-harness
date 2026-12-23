@@ -1,4 +1,4 @@
-// Self-test for harness/rules-skip.mjs (W6.a), harness/compile-reuse.mjs (W6.b) and harness/train-replay.mjs (unit w6-rules-compile).
+// Self-test for harness/rules-skip.mjs (W6.a) and harness/compile-reuse.mjs (W6.b) (unit w6-rules-compile).
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -8,7 +8,7 @@ const HOUR = 3600000;
 export async function selftest({ dir, report, tmpRoot, root = null }) {
   const imp = (f) => import(pathToFileURL(path.join(dir, 'harness', f)).href);
   let S; let C; let R; let L;
-  try { [S, C, R, L] = await Promise.all([imp('rules-skip.mjs'), imp('compile-reuse.mjs'), imp('train-replay.mjs'), imp('land-contract.mjs')]); } catch (e) {
+  try { [S, C, L] = await Promise.all([imp('rules-skip.mjs'), imp('compile-reuse.mjs'), imp('land-contract.mjs')]); } catch (e) {
     for (const n of ['W6-1', 'W6-2', 'W6-12']) report(`${n}: the modules load`, false, String(e?.message || e));
     return;
   }
@@ -111,22 +111,4 @@ export async function selftest({ dir, report, tmpRoot, root = null }) {
   fs.writeFileSync(tf, JSON.stringify({ values: { 'batch-flags': ['-b', '-a', '-b'] } }));
   const kn = C.compileKeyNow({ root: rc, engine: 'unity' });
   report('W6-2: the key\'s defines are the lane\'s tuned batch flags, sorted and unique', kn.defines === '-a;-b' && kn.version === '', JSON.stringify(kn));
-
-  // ---- W6-12: the replay model on the recorded train ----
-  const base = fs.existsSync(path.join(dir, 'studio', 'handoff', 'replay')) ? dir : (root || process.env.UNIT_ROOT || dir);
-  const rec = JSON.parse(fs.readFileSync(path.join(base, 'studio', 'handoff', 'replay', 'train-121705.json'), 'utf8'));
-  const all = Object.fromEntries(R.FEATURES.map((f) => [f, true]));
-  const full = R.replayTrain(rec, rec.measured, all);
-  report('W6-12: with every feature on the recorded train takes <= 45 min, and every feature states its assumption',
-    full.minutes <= 45 && R.FEATURES.every((f) => full.assumptions.some((a) => a.feature === f && a.says.length > 20)), JSON.stringify(full).slice(0, 900));
-  const none = R.replayTrain(rec, rec.measured, {});
-  report('W6-12: with no feature on it gives the recorded 117.6', none.minutes === 117.6, String(none.minutes));
-  const off1 = R.FEATURES.map((f) => {
-    const one = R.replayTrain(rec, rec.measured, { [f]: true });
-    const a = one.assumptions.find((x) => x.feature === f);
-    const moved = Math.round((117.6 - one.minutes) * 100) / 100;
-    return { f, ok: Boolean(a) && moved === a.saves && a.says.includes(`-${a.saves.toFixed(2)} min`), moved, saves: a?.saves };
-  });
-  report('W6-12: each single feature moves the total by exactly the minutes its assumption states',
-    off1.every((x) => x.ok) && off1.filter((x) => x.saves > 0).length >= 4, JSON.stringify(off1));
 }

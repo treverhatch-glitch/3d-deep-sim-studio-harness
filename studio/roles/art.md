@@ -6,7 +6,7 @@ department: art
 swarm: core
 modelChain: [vertex-gemini-flash, nvidia-glm-flash, openrouter-free, ollama-local, anthropic-claude]
 tools: [event]
-rules: [AGENTS.md, studio/bible/BIBLE.md, studio/bible/NOT-DOING.md, studio/rules/graphics-sim-boundary.md]
+rules: [AGENTS.md, studio/bible/BIBLE.md, studio/bible/NOT-DOING.md, studio/rules/sim-isolation.md]
 ---
 
 # Role: Art department (`art`)

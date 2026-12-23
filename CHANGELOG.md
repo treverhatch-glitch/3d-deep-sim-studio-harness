@@ -5,8 +5,12 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 ---
 
 ## [5.0.0] — 2026-12-23
-"The diet." One engine, one way to plug in another, and about 15,000 lines fewer. Nothing new to learn.
-- **Unity is the only engine.** Godot and Unreal are gone: their templates, gates, settings and pages. A studio on one of them stays on 4.1.
+"The diet." One engine, one way to plug in another, and a much smaller harness. Nothing new to learn.
+- **Unity is the only engine.** Godot and Unreal are gone: their templates, gates, settings and pages. So is the browser game: the
+  JavaScript sim, its recorded games, purity check, fuzzer and browser player, and the port from web to engine. A studio with such a game
+  stays on 4.1.
+- **Rules are C#, everywhere.** `npm run new-game <name>` makes a Unity game; `node harness/sim-gates.mjs golden|playtest|soak` plays its
+  rules with no editor. A commit that changes a game's `golden.json` says why (`Golden-Reason:`), as a browser golden had to.
 - **Room for the next one.** Everything Unity knows sits in `harness/engines/unity/` behind four small parts (project, editor, player,
   pipelines). `harness/engines/contract.mjs` says what each part must answer, and a made-up second engine proves the door is real.
   CI refuses an import that goes around it (`node scripts/check-layers.mjs`).

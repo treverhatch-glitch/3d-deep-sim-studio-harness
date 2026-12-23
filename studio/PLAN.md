@@ -6,7 +6,7 @@
 
 ## Goal
 
-Prove the harness end to end on the example cartridge (`cartridges/example-sim`) so a real game
+Prove the harness end to end on the starter Unity project (`engine/_unity`) so a real game
 can join with gates, replays, done-checks, a Game Bible and the War Room already working, on
 Windows, macOS, Linux or a cloud server.
 
@@ -37,7 +37,7 @@ Windows, macOS, Linux or a cloud server.
 | M9d | Ready for the run | Preflight, frozen harness, stop switch, hourly run report to a shared folder, War Room tested in CI | done (2.14.0) |
 | M9b | Content and craft pipelines | Content as validated data; art, audio and narrative each with a tool and a check | after the first test (2.15.0) |
 | M10 | One studio across machines | The HUB holds tasks, locks and events, so cloud and multi-machine agents share them | planned |
-| M11 | First real game joins | A second cartridge passes every gate with its own goldens and Bible | later |
+| M11 | First real game joins | A real game passes every gate with its own recorded games and Bible | later |
 
 ## Risks and open questions
 

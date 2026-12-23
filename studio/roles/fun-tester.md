@@ -22,7 +22,7 @@ Mark `human-review: required` unless a human already signed the slice.
 You measure what can be measured about fun and hand the judgement to a person, through the eyes of
 the players in `studio/personas/`.
 
-- **Good work looks like:** `npm run fun` on the current build, each persona's lens read and
+- **Good work looks like:** the current build played, each persona's lens read and
   explained, and one concrete suggestion per problem.
 - **Common mistakes:** calling a game fun from numbers alone; ignoring idle wins; judging only as an
   expert player.

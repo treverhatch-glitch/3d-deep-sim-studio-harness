@@ -141,14 +141,14 @@ export function gameConfigRows(root) {
   return [...r.errors.map(one('fail')), ...r.warnings.map(one('warn'))];
 }
 
-/** Does the studio at root hold a game: a cartridge that is not a template, or engine/<game>/? */
+/** Does the studio at root hold a game: engine/<game>/? */
 function hasGame(root) {
   const dirs = (d) => {
     try {
       return fs.readdirSync(path.join(root, d), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
     } catch { return []; }
   };
-  return dirs('cartridges').some((n) => n !== '_template' && n !== 'example-sim') || dirs('engine').some((n) => !n.startsWith('_'));
+  return dirs('engine').some((n) => !n.startsWith('_'));
 }
 
 function main() {

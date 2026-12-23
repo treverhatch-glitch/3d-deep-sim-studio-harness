@@ -18,7 +18,7 @@ import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from './event.mjs';
 import { captureHint, visualGate } from './visual-capture.mjs';
 import { ownerType, ownerVisual, ownerVisualWords } from './reclassify.mjs';
 import { taskChanges, startedAt } from './done-check.mjs';
-import { activeGame } from './cartridge.mjs';
+import { activeGame } from './game.mjs';
 import { parseNextQueue } from './task.mjs';
 import { isTestPath } from './test-weakening.mjs';
 import { readJson, writeJson } from './fsafe.mjs';

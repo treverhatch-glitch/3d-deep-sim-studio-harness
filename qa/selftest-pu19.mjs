@@ -117,7 +117,7 @@ process.exit(1);
   reset.setUTCSeconds(0, 0);
   const hh = reset.getUTCHours();
   const said = `5-hour limit reached ∙ resets ${hh % 12 || 12}:${String(reset.getUTCMinutes()).padStart(2, '0')}${hh >= 12 ? 'pm' : 'am'}`;
-  const base = { TZ: 'UTC', STUDIO_HEARTBEAT_SEC: '1', STUDIO_SUPERVISOR_SEC: '1', STUDIO_LAUNCH_LOCK_SEC: '1', STUDIO_QUOTA_PROBE: 'off', STUDIO_CLAUDE_PROBE_CMD: 'node -e "process.exit(3)"', STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_AUTO_FINISH: 'off', STUDIO_POST_BROWSER_PLAY: 'off' };
+  const base = { TZ: 'UTC', STUDIO_HEARTBEAT_SEC: '1', STUDIO_SUPERVISOR_SEC: '1', STUDIO_LAUNCH_LOCK_SEC: '1', STUDIO_QUOTA_PROBE: 'off', STUDIO_CLAUDE_PROBE_CMD: 'node -e "process.exit(3)"', STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_AUTO_FINISH: 'off', };
   run(dir, 'node harness/mode.mjs set fast --by selftest', base);
   run(dir, 'node harness/mode.mjs autostart on --by selftest', base); // the supervisor starts on its own only with auto-start on
   run(dir, 'node harness/budget.mjs order claude', base);

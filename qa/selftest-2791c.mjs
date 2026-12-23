@@ -30,7 +30,7 @@ export async function selftest2791C({ dir, report, tmpRoot, root }) {
   const base = {
     ...clean, STUDIO_REFILL_WAKE: 'off', STUDIO_WATCHDOG: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_VERIFY_DETACH: 'off', STUDIO_HOOKS_CHECK: 'off',
     STUDIO_RAM_FLOOR_GB: '0', STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_HEAVY_RAM_FLOOR_GB: '0', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off', STUDIO_TEST_LOADAVG: '0',
-    STUDIO_VISUAL_GATE: 'off', STUDIO_GAME: 'demo', STUDIO_REACHABILITY: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_LANE_LIVE_MIN: '0', STUDIO_LANDING_BUILD: 'off',
+    STUDIO_VISUAL_GATE: 'off', STUDIO_GAME: 'demo', STUDIO_DONE_NOOP: 'allow', STUDIO_LANE_LIVE_MIN: '0', 
     STUDIO_FLAKE_TRIAGE: 'off', STUDIO_SLOW_TIER: 'off', STUDIO_LINE_PRODUCER: 'off', STUDIO_VERIFY_KEY_DIR: path.join(tmpRoot, 'verify-keys-2791c'),
     CLAUDECODE: '', AI_AGENT: '', CODEX_SANDBOX: '', GEMINI_CLI: '', GITHUB_BASE_REF: '', CI: '', GITHUB_ACTIONS: '', NODE_OPTIONS: '', npm_lifecycle_event: '',
     STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-2791c-${process.pid}.pem`),
@@ -127,32 +127,6 @@ console.log(JSON.stringify({ found: misplacedTrailers(process.cwd(), 'HEAD~1', '
         s1.status === 0 && c1.status === 0 && bad.status === 1 && /a blank line, then Golden-Reason: .* as the last paragraph of the commit message/.test(badText) && /git commit --amend/.test(badText)
           && c2.status === 0 && !/Golden-Reason/.test(out(good)) && tm.j?.found === 0,
         JSON.stringify({ bad: [bad.status, badText.slice(-500)], good: [good.status, out(good).slice(-300)], tm: tm.j, id })]);
-    }
-
-    // ---- 3.5: the divergence builds under .studio/tmp ----
-    {
-      const st = studio('div');
-      const { S, env } = st;
-      const decoy = path.join(tmpRoot, `2791c-ostmp-${process.pid}-${++n}`);
-      fs.mkdirSync(decoy, { recursive: true });
-      made.push(decoy);
-      writeIn(S, 'tmp-probe.mjs', `import fs from 'node:fs'; import os from 'node:os';
-fs.appendFileSync(process.env.PROBE_OUT, os.tmpdir() + '\\n');
-console.log(JSON.stringify({ tick: 1, digests: { a: 'x' } }));
-`);
-      g(S, 'add', '-A'); g(S, 'commit', '-qm', 'probe', '--no-verify');
-      const outFile = path.join(S, '.probe-out.txt');
-      const p = probe(S, `import { gameDivergence } from ${u(S, 'harness/divergence.mjs')};
-const env = { ...process.env, TMP: ${JSON.stringify(decoy)}, TEMP: ${JSON.stringify(decoy)}, TMPDIR: ${JSON.stringify(decoy)}, PROBE_OUT: ${JSON.stringify(outFile)} };
-const r = await gameDivergence({ root: process.cwd(), game: null, conf: { command: 'node tmp-probe.mjs' }, gate: 'check', env });
-console.log(JSON.stringify({ error: r.error || null, found: r.found }));`, env);
-      const seen = textIn(S, '.probe-out.txt').split('\n').filter(Boolean);
-      const under = path.resolve(S, '.studio', 'tmp').toLowerCase();
-      const inRepo = seen.length === 2 && seen.every((x) => path.resolve(x).toLowerCase().startsWith(under + path.sep) && !path.resolve(x).toLowerCase().startsWith(path.resolve(decoy).toLowerCase()));
-      const left = (() => { try { return fs.readdirSync(path.join(S, '.studio', 'tmp')); } catch { return []; } })();
-      await guard('2.79.1 (c, 3.5): the divergence\'s two runs of the game\'s command (this tree and the reference) get TMP/TEMP/TMPDIR under <repo>/.studio/tmp, so no path under the OS temp folder is used, and nothing is left behind (fails on 2.79.0: the command inherited the OS temp folder, where its Vite build failed on Windows)', () => [
-        p.j && !p.j.error && inRepo && left.length === 0,
-        JSON.stringify({ p: p.j, seen, left, err: out(p).slice(-300) })]);
     }
 
     // ---- 3.6: studio:status after stop && start ----

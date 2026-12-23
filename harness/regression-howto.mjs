@@ -12,13 +12,9 @@ export function regressionMissing(j) {
   if (!j || typeof j !== 'object' || Array.isArray(j)) return ['valid JSON object'];
   const miss = [];
   if (!Number.isInteger(j.seed)) miss.push('seed (an integer)');
-  if (j.kind === 'test') {
-    if (!(typeof j.test?.file === 'string' && j.test.file)) miss.push('test.file');
-    if (!(typeof j.test?.name === 'string' && j.test.name)) miss.push('test.name');
-  } else {
-    if (!Number.isInteger(j.tick)) miss.push('tick (an integer)');
-    if (!/^[0-9a-f]{64}$/i.test(String(j.sha256 || ''))) miss.push('sha256 (the pinned hash: node qa/check-regressions.mjs --update)');
-  }
+  if (j.kind !== 'test') miss.push('"kind": "test"');
+  if (!(typeof j.test?.file === 'string' && j.test.file)) miss.push('test.file');
+  if (!(typeof j.test?.name === 'string' && j.test.name)) miss.push('test.name');
   return miss;
 }
 
@@ -29,8 +25,7 @@ export const failsBeforeCommand = (taskId, fix = null) => `node qa/fails-before.
 export function regressionHowTo(taskId, { fix = null } = {}) {
   return [
     `Add qa/regressions/${taskId}.json after you claim the task (any qa/regressions/*.json written since the claim counts; name it after the task).`,
-    `A cartridge replay: { "id": "${taskId}", "seed": <int>, "tick": <int>, "actions": [...], "description": "what broke", "fixed": true }, then pin its hash: node qa/check-regressions.mjs --update (adds "sha256").`,
-    `Or, where no cartridge covers the bug, a seeded game unit test: { "id": "${taskId}", "kind": "test", "test": { "file": "<test file>", "name": "<test name>" }, "seed": <int>, "description": "what broke", "fixed": true } (qa/regressions/README.md).`,
+    `It names a seeded test of the game: { "id": "${taskId}", "kind": "test", "test": { "file": "<test file>", "name": "<test name>" }, "seed": <int>, "description": "what broke", "fixed": true } (qa/regressions/README.md).`,
     `It must fail on the code before the fix: commit the fix with the task's tag, then check: ${failsBeforeCommand(taskId, fix)}`,
   ];
 }

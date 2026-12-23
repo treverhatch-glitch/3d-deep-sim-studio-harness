@@ -11,7 +11,7 @@ Parallel work is capped by file layout. One 900-line renderer file means one ren
   after the fact with `npm run task -- lane <ID> <folder>`; `--part sim|renderer` implies one.
   Work outside a lane goes back to the Producer as a task.
 - Work that must wait for other work says so: `--after T-146`. Parked tasks (`task park`) never start.
-- The sim (cartridges/<game>/) is its own lane; renderer lanes never edit it.
+- The rules (`Assets/Sim`) are its own lane; renderer lanes never edit it.
 
 ## One working copy per lane (2.29)
 

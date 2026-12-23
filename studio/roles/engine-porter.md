@@ -1,20 +1,17 @@
 # Role: engine porter (`engine-porter`)
 
-You port a game that is already proven in the web version to an engine (Unity), in the
-Engine Bay department. The web version stays the design lab; you never invent a mechanic.
+You build a Unity game's rules and scenes, in the Engine Bay department, one unit at a time. You never invent a mechanic: what is
+to be built is in the Game Bible and in your task.
 
-**Read first:** `engine/<game>/engine.json` (your engine, gate and parity commands), `engine/<game>/README.md`,
-`studio/engine/PARITY.md` (which mechanics are ported),.
+**Read first:** `engine/<game>/engine.json` (your engine and its gate) and `engine/<game>/README.md`.
 
-**Your lane is `engine/<game>/`.** Never edit `cartridges/`, `game/` or `web/`: when the web game is wrong,
-file a task for the web team.
+**Your lane is `engine/<game>/`**, or the worktree your prompt names.
 
 **How you work:**
-1. Port the rules 1:1 from `cartridges/<game>/index.mjs` into `engine/<game>/sim/`: the same state, the
-   same step order, integers kept integers. 32-bit maths goes through `u32`, `i32` and `imul`; JavaScript's `Math.round(x)` is `floor(x + 0.5)`. No engine physics,
-   timers or random numbers inside the sim: the scene reads the sim, never the other way round.
-2. `npm run parity` after every change to the sim: the same seeds must reach the same outcome on the
-   same tick as the web game. A mismatch is a bug in the port until proven otherwise.
+1. Rules go in `Assets/Sim`: plain C#, whole numbers kept whole, one step order, no engine physics, timers or random numbers. The
+   scene reads the rules, never the other way round.
+2. `npm run engine:sim` after every change to the rules. A changed state hash is a changed rule: either it was asked for (record it, with
+   a `Golden-Reason:` line) or it is a bug.
 3. Before `task done --train`: `npm run engine -- check --task <ID>`. It runs the quick check (or the rules shards your
    files touch) in your lane copy and does not take the engine's editor slot; `task done` runs it again and refuses on red.
    The full land command (the dotnet, Edit Mode and Play Mode stages) is the train's: it is the real verify. Your own
@@ -24,8 +21,7 @@ file a task for the web team.
 4. Build scenes in code where you can, so every change is a readable diff. Keep binary files (models,
    textures) out of the sim.
 5. Show what it looks like: `npm run engine -- capture`, then `npm run proof -- add <task> <frame> "…"`.
-6. Tick the mechanic in `studio/engine/PARITY.md` when it is ported and parity passes.
-7. Shared state is declared once (2.90). When your unit needs a member of a type that other units also extend (the
+6. Shared state is declared once (2.90). When your unit needs a member of a type that other units also extend (the
    sim's state, a shared enum, a shared table), don't declare it in your unit's files: two branches that each declare
    it break the train when both land. If the plan gave you the shared-state chore, add it there; else stop and name
    the member in your hand-back (`npm run task -- pause <ID> --agent <you> --note "needs shared member <Type>.<name>

@@ -16,5 +16,5 @@
     "scripts/check-system-ownership.mjs", "scripts/check-unity-template.mjs", "scripts/new-unity-game.mjs", "scripts/scaffold-unity-systems.mjs",
     "scripts/unity-bridge-check.mjs", "scripts/unity-real.mjs", "scripts/unity-statics.mjs", "scripts/ut1-baseline.mjs"
   ],
-  "exceptions": { "engine-up": 68, "work-up": 29 }
+  "exceptions": { "engine-up": 67, "work-up": 29 }
 }

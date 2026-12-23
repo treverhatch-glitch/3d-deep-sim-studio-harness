@@ -2,7 +2,7 @@
  * harness/handback-facts.mjs — hand-back facts written by the harness, ahead of the agent's prose (task pause, the
  * train's drop, the watcher, a session that ended holding its task), from git and the gate logs, never from the agent:
  *   Hand-back facts (...) / Changed files since <base> (N) / Gates run (<where>, <when>): PASS x, FAIL y / Failure
- *   signature / Failing sub-ids / First divergence / Timeout-flakes / Failing seed / Test randomness / Last verify
+ *   signature / Failing sub-ids / Timeout-flakes / Failing seed / Last verify
  *   log / Lane / Commits since <base> / Last verify: green|red|not run / Next command / End of hand-back facts.
  *   (Lane to Next command are left out of the merge train's drop note.)
  * Gate evidence, newest wins: a log the note names ("Full log: …" / "Log: …"), a refused `task done`
@@ -14,9 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents } from './event.mjs';
-import { testRngFacts } from './test-rng.mjs';
 import { subIdsFromLog } from './gate-subids.mjs';
-import { divergenceFromLog, divergenceText } from './divergence.mjs';
 import { timeoutFlakesFromLog } from './timeout-rerun.mjs';
 import { seenBefore, seenLine } from './error-memory.mjs';
 import { laneOf } from './task-hold.mjs';
@@ -125,11 +123,10 @@ export function readGateLog(text) {
   const failLine = failGate ? pick(failSeg) || pick(lines) : pick(lines);
   const seedIn = (seg) => { for (const l of seg) { const m = l.match(SEED); if (m) return m[1]; } return null; };
   const seed = seedIn(failSeg) || seedIn(lines);
-  // Which parts failed (sub-ids), a red golden's first divergence, files that were timeout-flakes.
+  // Which parts failed (sub-ids), files that were timeout-flakes.
   const subIds = subIdsFromLog(text, { roots: [REPO_ROOT, mainRootOf()] });
-  const divergence = divergenceFromLog(text)[0] || null;
   const timeoutFlakes = [...new Set(Object.values(timeoutFlakesFromLog(text)).flat())];
-  return { gates, failGate, failLine: failLine ? normaliseLine(failLine) : null, seed, subIds, divergence, timeoutFlakes };
+  return { gates, failGate, failLine: failLine ? normaliseLine(failLine) : null, seed, subIds, timeoutFlakes };
 }
 
 /** A refused `task done` (its game checks failed): kept so the task's next hand-back carries what failed. */
@@ -260,17 +257,15 @@ export function buildFacts(taskId, { agent = null, dir = null, note = '', root =
   let gates = [];
   let signature = null;
   let seed = null;
-  let parts = { subIds: [], divergence: null, timeoutFlakes: [] };
+  let parts = { subIds: [], timeoutFlakes: [] };
   if (best) {
     const r = readGateLog(best.text);
     gates = best.gates?.length ? best.gates : r.gates;
     const failGate = gates.find((g) => !g.ok)?.id || r.failGate;
     if (failGate || r.failLine) signature = { gate: failGate || null, line: r.failLine, key: signatureKey(failGate || '', r.failLine || '') };
     seed = r.seed;
-    parts = { subIds: gates.some((g) => !g.ok) ? r.subIds : [], divergence: r.divergence, timeoutFlakes: r.timeoutFlakes };
+    parts = { subIds: gates.some((g) => !g.ok) ? r.subIds : [], timeoutFlakes: r.timeoutFlakes };
   }
-  // The game's test-randomness findings in the task's copy (advisory unless the game requires it).
-  const testRng = testRngFacts(cwd);
   // The same red fixed before (harness/error-memory.mjs).
   let seen = null;
   try { seen = signature ? seenBefore(signature.key) : null; } catch { seen = null; }
@@ -285,7 +280,7 @@ export function buildFacts(taskId, { agent = null, dir = null, note = '', root =
   // 2.85 (g): a file the note says it made or changed that is nowhere (the lane, main): said, never refused.
   let noteMissing = [];
   try { noteMissing = noteMissingPaths(note, [cwd, mainRootOf()]); } catch { noteMissing = []; }
-  return { ...(noteMissing.length ? { noteMissing } : {}), ...(seen ? { seenBefore: seen } : {}), ...(withNext ? { lane, commits } : {}), task: taskId, base: start?.head || null, files: ch?.files || null, total: ch?.total ?? null, gates, where: best?.where || null, at: best?.at || null, signature, seed, log: best?.log || null, ...(testRng ? { testRng } : {}), ...(parts.subIds.length ? { subIds: parts.subIds } : {}), ...(parts.divergence ? { divergence: parts.divergence } : {}), ...(parts.timeoutFlakes.length ? { timeoutFlakes: parts.timeoutFlakes } : {}) };
+  return { ...(noteMissing.length ? { noteMissing } : {}), ...(seen ? { seenBefore: seen } : {}), ...(withNext ? { lane, commits } : {}), task: taskId, base: start?.head || null, files: ch?.files || null, total: ch?.total ?? null, gates, where: best?.where || null, at: best?.at || null, signature, seed, log: best?.log || null, ...(parts.subIds.length ? { subIds: parts.subIds } : {}), ...(parts.timeoutFlakes.length ? { timeoutFlakes: parts.timeoutFlakes } : {}) };
 }
 
 /** The block, as written into the hand-back: at most FACTS_MAX characters (lists shortened first, then lines). */
@@ -307,11 +302,9 @@ function factLines(f, { filesShown = FILES_SHOWN, commitsShown = COMMITS_CAP } =
   L.push(f.gates.length ? `- Gates run (${f.where}${f.at ? `, ${hhmm(f.at)}` : ''}): ${f.gates.map((g) => `${g.ok ? 'PASS' : 'FAIL'} ${g.id}`).join(', ')}` : '- Gates run: none recorded since the task started');
   L.push(f.signature ? `- Failure signature: ${f.signature.gate ? `${f.signature.gate}: ` : ''}${f.signature.line || '(no failing line found in the log)'} [sig ${f.signature.key}]` : '- Failure signature: none');
   if (f.subIds?.length) L.push(`- Failing sub-ids: ${f.subIds.slice(0, 10).join(', ')}${f.subIds.length > 10 ? ` (+${f.subIds.length - 10} more)` : ''}`);
-  if (f.divergence) L.push(`- First divergence: ${divergenceText(f.divergence)}${f.divergence.ref ? ` vs ${String(f.divergence.ref).slice(0, 8)}` : ''}`);
   if (f.timeoutFlakes?.length) L.push(`- Timeout-flakes (timed out, passed alone at low load; not counted against the lane): ${f.timeoutFlakes.slice(0, 5).join(', ')}`);
   if (f.seenBefore) L.push(`- Seen before: ${seenLine(f.seenBefore).replace(/^seen before: /, '')}`);
   if (f.seed !== null && f.seed !== undefined) L.push(`- Failing seed: ${f.seed}`);
-  if (f.testRng?.count) L.push(`- Test randomness (${f.testRng.mode === 'required' ? 'required' : 'advisory'}, node harness/test-rng.mjs): ${f.testRng.count} finding(s): ${f.testRng.items.slice(0, 5).join(', ')}${f.testRng.count > 5 ? ` (+${f.testRng.count - 5} more)` : ''}`);
   L.push(`- Last verify log: ${f.log || 'none'}`);
   // Lane, commits, verdict and the next command (absent in a block built by an older harness).
   if (f.lane !== undefined) L.push(`- Lane: ${f.lane?.paths || 'none (the whole game)'}${f.lane?.copy ? ` (copy ${f.lane.copy}${f.lane.branch ? `, branch ${f.lane.branch}` : ''})` : ''}`);
@@ -331,7 +324,7 @@ function factLines(f, { filesShown = FILES_SHOWN, commitsShown = COMMITS_CAP } =
 
 /**
  * The block at most FACTS_MAX characters, so the hand-back (facts and prose) stays under its cap: long lines are
- * shortened first (to 200, then 120 characters), then the optional lines go (sub-ids, divergence, flakes, seen before,
+ * shortened first (to 200, then 120 characters), then the optional lines go (sub-ids, flakes, seen before,
  * test randomness), then the rest is cut; the head and the end line always stay.
  */
 function compactFacts(lines) {
@@ -343,7 +336,7 @@ function compactFacts(lines) {
     const ls = [lines[0], ...body.map((l) => clip(l, n)), FACTS_END];
     if (join(ls).length <= FACTS_MAX) return join(ls);
   }
-  const optional = /^- (Failing sub-ids|First divergence|Timeout-flakes|Seen before|Test randomness)/;
+  const optional = /^- (Failing sub-ids|Timeout-flakes|Seen before)/;
   const kept = body.filter((l) => !optional.test(l)).map((l) => clip(l, 120));
   const out = [lines[0]];
   for (const l of kept) if (join([...out, l, FACTS_END]).length <= FACTS_MAX) out.push(l);

@@ -23,38 +23,20 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** Gate id (studio/gates.json) → the next step when it fails. The rerun hint is added by gateFix. */
 export const GATE_FIXES = {
   session: 'a read-order file is missing (the [session] MISSING line names it) or AGENTS.md lost its lock.mjs rule: restore it from the base branch (git checkout <base> -- <file>)',
-  purity: 'the sim calls something impure at the file:line above (DOM, Math.random, Date.now, timers, eval, inexact Math): use the seeded RNG, the tick counter or harness/det-math.mjs instead',
-  isolation: 'presentation code (a rendering or UI import, DOM access, Math.random) is in the sim layer at the file:line above: move it out to the view and pass data in',
-  golden: 'a replay hash changed: if the sim change was intended, npm run golden -- --update and commit the hashes with the change (Golden-Reason trailer); if not, the change broke determinism (node harness/replay.mjs --trace finds the tick)',
-  'golden-py': 'the Python replay disagrees with qa/golden (or Python 3 is not on PATH): run node qa/run-python.mjs qa/test-golden.py to see which golden; hashes change only with npm run golden -- --update after an intended sim change',
-  regressions: 'a fixed bug\'s replay in qa/regressions/ no longer matches or its test fails: the change brought the bug back, so fix the code; the regression file is protected and only the owner changes it',
-  'vertical-slice': 'start-to-win no longer reaches its outcome, breaks an invariant or is not deterministic: npm run playtest names the first bad tick; fix the sim (an intended change of the final hash: npm run golden -- --update)',
-  playtest: 'stage 1 stopped at a tick that throws, freezes or breaks an invariant: replay the tick and actions it printed with node harness/replay.mjs --trace and fix the sim there',
-  'browser-play': 'the browser build is blank, frozen, has script errors or shows numbers that differ from the sim: npm run play:browser and read its report in qa/reports/; fix the view or the cartridge\'s browser wiring',
-  soak: 'a long seeded run broke an invariant or replayed differently: node qa/soak.mjs --seeds 3 --ticks 300 names the seed; replay that seed and fix the sim',
-  'tick-budget': 'the sim is slower than its budget (tickBudgetMs in cartridges/<name>/cartridge.json): make the tick cheaper; raising the budget is a design call to hand back, not a fix',
   approvals: 'a file uses an unapproved or unlisted URL (the [approvals] FAIL line): remove it, or ask a person to list and approve it in studio/references/APPROVALS.md',
   assets: 'a shipped file has no record (or a stale one) in studio/assets/manifest.json, or game code points at references/ or assets/staging/: npm run asset -- add <file> with its source and licence, or stop using it',
   docs: 'a doc names an npm script or file that does not exist (fix the doc line shown), or a STUDIO_* setting is used but undocumented (describe it in a docs/ page, then node scripts/settings-map.mjs)',
-  fidelity: 'the Bible\'s fidelity checklist is malformed or a required mechanic is missing: npm run fidelity -- list shows it; fix the checklist, or queue the missing mechanic with npm run fidelity -- send-back',
   game: 'one of the game\'s own checks failed (the [game-gates] FAIL line names it): run node harness/game-gates.mjs to see it alone and fix the game code it names',
-  controls: 'a Game Bible control has no passing real-input result on a track: npm run play:controls and make that control work; the controls list itself (studio/bible/controls.json) changes only with the owner',
+  controls: 'a Game Bible control has no passing real-input result on a track: run the game\'s controls test and make that control work; the controls list itself (studio/bible/controls.json) changes only with the owner',
   protected: 'a protected file (studio/protected.json) changed without the owner\'s signed approval: put it back (git checkout <base> -- <file>) or hand the task back with a note naming the file and why; only the owner approves',
   secrets: 'a key-shaped string is in a file or in a commit not on the base branch: remove it, have the key rotated, and ask a person to rewrite the commit that holds it; never paste the key anywhere',
   hooks: 'a commit since the base has no valid Studio-Hooks stamp (made with --no-verify, or the hooks are not installed): npm run hooks:install, then re-commit it with the hooks (in a lane copy: npm run hooks -- restamp); exceptions are the owner\'s call',
   'weakened-tests': 'a test was weakened since the base (removed assert, skip/only, raised timeout, wider tolerance): put the test back and make the code pass it; a golden change needs a Golden-Reason trailer; anything else, hand the task back for the owner',
-  'content-schema': 'a content file in cartridges/<game>/content/ is invalid (no id, no integer phase, a schema error, or a layer not "yes" in the Bible): fix the item on the FAIL line (npm run check:content)',
   selftest: 'a harness self-check failed (the FAIL line names it): fix the harness code it checks; never edit the check to make it pass',
-  balance: 'a FAIL line that names a rule and seeds is a broken game (replay it with node harness/replay.mjs --trace .studio/balance/report.first-failure.json); else the tuned knob\'s current value is outside its target band (win rate or median tick): npm run balance -- --cartridge <game> --knob <key> --values a,b,c shows which value lands inside; set it in the cartridge\'s TUNING table',
-  fun: 'the slice cannot be won, or doing nothing wins as fast as playing: make the player\'s choices change the outcome in the sim (npm run fun shows the proxies)',
-  'renderer-budget': 'draw calls, triangles, lights or frame time are over budget (studio/rules/renderer-budget.md): batch or instance meshes and cut lights, then measure again with node scripts/check-renderer-budget.mjs',
   'module-size': 'a game module is over the line limit (node scripts/check-module-size.mjs lists it): split it so lanes can work on it in parallel (studio/rules/lanes.md)',
   'function-size': 'a game function or file is over its limit (STUDIO_FN_MAX_LINES, STUDIO_FILE_MAX_LINES, STUDIO_FILE_MAX_KB): split the function or file it names',
   engine: 'the engine track\'s headless tests or smoke run failed (engine/<game>/engine.json "gate"): npm run engine:gate and fix the SCRIPT ERROR or test it logs',
-  parity: 'the web game and its engine port disagree on a seed\'s outcome or tick: npm run parity names the seed; replay it on both and fix the side that drifted',
-  vision: 'a screenshot scored below the art reference: compare the task\'s proof shots with the reference and fix the look (opt-in check, STUDIO_VISION=1)',
   asset: 'an asset check failed (the [asset-gate] FAIL line names the check and file): node harness/asset-gate.mjs --files <file> shows it alone; fix the asset, never the limits (studio/game.json "assets" is the owner\'s)',
-  journey: 'the player journey (studio/journeys/<game>/<id>.json) failed; the [journey] FAIL line names the kind: goal-not-met (fix the game so the public inputs reach the goal), no-input (the goal is reached without playing: fix the sim or the goal), reopen (state outside the save changes the sim: keep it in the state and the save), non-public-action, bad-journey, broke, tick-budget, command; node qa/journey.mjs prints the Fix for each, and the journey itself is never loosened to pass',
   holdout: 'a held-out case failed at the merge train (the line names only its id and note; the case itself is hidden from builders): the change passes the visible checks but not the intended behaviour, so make the code do what the task really asks (not just what the visible check prints), and do not try to read or guess the case',
   reviewer: 'a code review in studio/reviews/ lacks model-family and implementer-family, or the reviewer\'s model family matches the implementer\'s: get a cross-family review with npm run review -- <TASK_ID>',
   'verify-suites': 'a feature suite failed (the [verify-all] FAIL line names it and its failing check): run it alone with'
@@ -68,8 +50,6 @@ export const GAME_GATE_FIXES = {
   'game:qa': 'the game\'s scenarios (<game>/sim/qa.mjs) failed: run that file with node from the repo root and fix the sim behaviour it names',
   'game:playtest': 'the game\'s playtest (<game>/sim/playtest.mjs) failed: run it alone, find the first tick that breaks, and fix the sim there',
   'game:golden': 'the game\'s golden replays (<game>/sim/golden.mjs) changed: if the sim change was intended, update the hashes the game\'s way and commit them with a Golden-Reason trailer; if not, find the change that broke determinism',
-  'game:det-math': 'the game\'s sim calls inexact Math (sin, cos, atan2, pow, **, …): use the harness/det-math.mjs functions instead (the mode is "detMath" in the game\'s studio.gates.json)',
-  'game:test-rng': 'a test starts a seeded game on the shared Math.random (a setup file routes the sim\'s dice there) or starts one with no seed: the line names the file; call the game\'s isolate call ("isolateCall" in testRandomness) in that test file, or pass a fixed seed (node harness/test-rng.mjs lists them)',
   'game:layout': 'the game\'s exported layout breaks one of its own rules in studio.layout.json (the line names the object and the rule): fix where the view places it, not the rule',
   'game:state-probe': 'the sim\'s state digest differs from main\'s at the tick named (or the probe failed): if the change is intended, node harness/state-probe.mjs record and commit the baseline with a Golden-Reason trailer; if not, the change broke the sim from that tick on (node harness/replay.mjs --trace finds the step); a failing probe: run its command from the game\'s "stateProbe" yourself',
   'game:perf': 'a perf test (studio/game.json "perfTests" or STUDIO_PERF_TESTS) went over its time budget on a quiet machine, alone with one test worker: the [game-gates] failing test files in game:perf line names it; profile the code it measures and make it fast again (never raise the budget); "not run (busy)" is a WARN, not this',
@@ -127,9 +107,6 @@ export function assetFix(check, file = '<file>') {
   return `${t.replaceAll('{file}', file)}; then node harness/asset-gate.mjs --files ${file} checks it again`;
 }
 
-/** 2.72.0 (b): a ratchet run that found new hits ("[sim-purity] ratchet: NEW 2 hit(s)", "[ratchet] game:lint: NEW 1 hit(s)"). */
-const RATCHET_NEW = /\bratchet\]?:?[^\n]*?\bNEW \d+ hit/;
-export const RATCHET_FIX = 'new hit(s) the game\'s purity-baseline.json doesn\'t list (the "x" lines under NEW): fix each one where it points (the rule says how); the standing hits never fail, and the baseline never grows from a lane, so don\'t edit it: if a hit must stay, hand the task back with a note naming it (a person records it with npm run purity -- baseline --write --by <person>)';
 
 /**
  * 2.72.0 (c): an engine gate's (Unity) failure kinds (harness/engine-proof.mjs PROOF_KINDS): the gate prints
@@ -185,8 +162,6 @@ export function gateFix(gate, { output = '', compact = false } = {}) {
   const rerun = `then rerun only this gate: npm run verify -- --only ${id}`;
   const text = String(output || '');
   if (typeof g.fix === 'string' && g.fix.trim()) return { text: `${g.fix.trim()}; ${rerun}`, source: 'gates.json' };
-  // 2.72.0 (b): the purity ratchet (harness/ratchet.mjs): only the new hits failed; never "grow the baseline".
-  if (RATCHET_NEW.test(text)) return { text: `${RATCHET_FIX}; ${rerun}`, source: 'ratchet' };
   const sub = text.match(/\[game-gates\] FAIL (\S+?)(?::\s|:?$|\s)/m);
   if (sub && gameKindFix(sub[1])) return { text: `${sub[1]}: ${gameKindFix(sub[1])}; ${rerun}`, source: 'game-check' };
   // 2.67.1 (j): a failing asset check (harness/asset-gate.mjs) names its check and file.

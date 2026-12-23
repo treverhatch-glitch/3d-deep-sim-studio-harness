@@ -65,7 +65,6 @@ function stop(S) {
   const git = (dir, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { cwd: dir, encoding: 'utf8', windowsHide: true });
   const G = path.join(T, 'lane');
   write(path.join(S, '.gitignore'), '.studio/\n');
-  write(path.join(S, 'cartridges', 'g', 'index.mjs'), 'export const step = (s) => s;\n');
   const good = 'namespace Studio.Sim { public static class Sim { public static int Two() { return 2; } } }\n';
   write(path.join(G, 'Assets', 'Sim', 'Sim.cs'), good);
   write(path.join(G, 'Assets', 'Sim', 'Sim.asmdef'), '{ "name": "Sim", "noEngineReferences": true }\n');
@@ -86,7 +85,6 @@ function stop(S) {
     ['C# that does not parse, in the engine lane', cs, good.replace('return 2; }', 'return 2;'), /Sim\.cs:\d+/],
     ['engine randomness in the sim', cs, good.replace('return 2;', 'return (int)UnityEngine.Random.value;'), /UnityEngine/],
     ['a new asset without its .meta', path.join(G, 'Assets', 'Sim', 'New.cs'), 'public class New {}\n', /New\.cs/],
-    ['unseeded randomness in a JavaScript sim', path.join(S, 'cartridges', 'g', 'index.mjs'), 'export const step = (s) => s + Math.random();\n', /check-sim-purity/],
     ['JavaScript that does not parse', path.join(S, 'tools', 'x.mjs'), 'export const a = {;\n', /tools\/x\.mjs: SyntaxError/],
   ];
   const slow = [];

@@ -72,7 +72,7 @@ odd cases: an owner type that isn't render work (change, chore, docs, …) outra
 under `"visual"` in `studio/task-types.json` with the same rules as a reclassification, signed as
 `studio/approvals/visual-<ID>.json` once there is an owner key) decides first. done-check prints it ("visual proof:
 off, set by … on …'s permission"); `npm run task -- visual <ID>` shows the decision and why.
-A bug's regression is a cartridge replay or, where no cartridge covers the bug, a seeded game unit test
+A bug's regression is a seeded test of the game
 (`"kind": "test"`, `qa/regressions/README.md`).
 
 **Evidence front matter (optional, 2.61.0).** A skill may start with the footprints its required steps leave in a

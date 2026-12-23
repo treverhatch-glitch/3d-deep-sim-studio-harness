@@ -20,13 +20,10 @@ export const GATE_TRACKS = Object.freeze({
   session: 'harness', docs: 'harness', reviewer: 'harness', selftest: 'harness',
   // safety checks of every change (a docs-only one runs those in DOCS_GATES)
   approvals: 'all', protected: 'all', secrets: 'all', hooks: 'all', 'weakened-tests': 'all', holdout: 'all',
-  // the web game (cartridge gates, its own checks, its build and look)
-  purity: 'web', isolation: 'web', golden: 'web', 'golden-py': 'web', regressions: 'web', 'vertical-slice': 'web', playtest: 'web',
-  'browser-play': 'web', soak: 'web', 'tick-budget': 'web', assets: 'web', fidelity: 'web', 'content-schema': 'web', balance: 'web',
-  fun: 'web', 'renderer-budget': 'web', 'module-size': 'web', 'function-size': 'web', vision: 'web', journey: 'web',
-  game: 'web',
-  // the Game Bible's controls and the web/engine parity: either side
-  controls: ['web', 'engine:*'], parity: ['web', 'engine:*'],
+  // the studio game's own checks
+  assets: 'web', 'module-size': 'web', 'function-size': 'web', game: 'web',
+  // the Game Bible's controls: either side
+  controls: ['web', 'engine:*'],
   // the engine track's own gate (engine/<game>/engine.json): the engines named there (gateTrack)
   engine: 'engine:*',
 });
@@ -104,8 +101,8 @@ function engineProjectOf(rel, root) {
 /**
  * The tracks one changed path needs: [track], or ['*'] (outside every track: everything runs).
  * docs/, studio/ notes, logs, the board, .md outside game and engine folders: docs. A file inside an engine project:
- * engine:<that engine>. engine/<game>/: the engine its engine.json names. game/<name>/, web/<name>/, cartridges/, src/,
- * assets/, public/, qa/golden/, qa/regressions/: web. harness/, scripts/, qa/, tools/, .github/: harness.
+ * engine:<that engine>. engine/<game>/: the engine its engine.json names. game/<name>/, web/<name>/, src/, assets/,
+ * public/, qa/regressions/: web. harness/, scripts/, qa/, tools/, .github/: harness.
  */
 export function pathTrack(file, { root = REPO_ROOT, engines = null } = {}) {
   const f = slashRel(file);
@@ -116,7 +113,7 @@ export function pathTrack(file, { root = REPO_ROOT, engines = null } = {}) {
   }
   if (/^docs\//.test(f)) return ['docs'];
   // A note inside the game's own folder is the game's (its checks may read it); a .md anywhere else is docs.
-  const inGame = /^(game|web)\/[^/]+\//.test(f) || /^(cartridges|src|assets|public)\//.test(f) || /^qa\/(golden|regressions)\//.test(f) || /^engine\//.test(f);
+  const inGame = /^(game|web)\/[^/]+\//.test(f) || /^(src|assets|public)\//.test(f) || /^qa\/regressions\//.test(f) || /^engine\//.test(f);
   if (/\.md$/i.test(f) && !inGame) return ['docs'];
   const proj = engineProjectOf(f, root);
   if (proj) return [proj];
@@ -127,7 +124,7 @@ export function pathTrack(file, { root = REPO_ROOT, engines = null } = {}) {
     const known = engines || [];
     return [known.includes(m[1]) ? `engine:${m[1]}` : 'engine:*'];
   }
-  if (/^(game|web)\/[^/]+\//.test(f) || /^(cartridges|src|assets|public)\//.test(f) || /^qa\/(golden|regressions)\//.test(f)) return ['web'];
+  if (/^(game|web)\/[^/]+\//.test(f) || /^(src|assets|public)\//.test(f) || /^qa\/regressions\//.test(f)) return ['web'];
   if (/^(harness|scripts|qa|tools|\.github)\//.test(f)) return ['harness'];
   return ['*'];
 }

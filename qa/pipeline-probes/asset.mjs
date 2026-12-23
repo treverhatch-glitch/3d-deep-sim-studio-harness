@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 
 /** What a done runs besides the media gates and this check is not about: other gates, budgets, the watchdog, wakes. */
 const ENV = { STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_TRAIN: 'off',
-  STUDIO_DONE_GAME_GATES: 'skip', STUDIO_VISUAL_GATE: 'off', STUDIO_DONE_NOOP: 'allow', STUDIO_REACHABILITY: 'off',
+  STUDIO_DONE_GAME_GATES: 'skip', STUDIO_VISUAL_GATE: 'off', STUDIO_DONE_NOOP: 'allow', 
   STUDIO_HOOKS_CHECK: 'off', STUDIO_WEAKENED_TESTS: 'off', STUDIO_DONE_UNITY_GATE: 'skip' };
 const COPIED = ['harness', 'scripts', '.claude', 'studio', 'package.json', 'AGENTS.md', 'AGENTS.lite.md'];
 

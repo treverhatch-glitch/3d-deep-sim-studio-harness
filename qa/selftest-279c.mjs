@@ -29,7 +29,7 @@ export async function selftest279C({ dir, report, tmpRoot, root }) {
   const node = nodeCwd180Of(ident);
   const probe = (cwd, code, env) => { const f = path.join(cwd, `.probe-279c-${++n}.mjs`); fs.writeFileSync(f, code); const r = node(cwd, [f], env); fs.rmSync(f, { force: true }); const l = String(r.stdout || '').trim().split('\n').filter((x) => x.startsWith('{')).pop(); let j = null; try { j = JSON.parse(l); } catch {} return { ...r, j }; };
   // 3.40 (g): a protected file that is not on the stand-ins' never-list (qa/*.mjs is: harness/owner-acts.mjs).
-  const PROT = 'cartridges/example-sim/qa.mjs';
+  const PROT = 'engine/_unity/golden.json';
   const BETA_AT = '2026-11-05T01:00:00.000Z';
   const events = (S) => { try { return fs.readFileSync(path.join(S, '.studio', 'events-279c.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; } };
   const decisions = (S) => { try { return fs.readFileSync(path.join(S, '.studio', 'decisions.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
@@ -159,13 +159,6 @@ export async function selftest279C({ dir, report, tmpRoot, root }) {
     const h2 = head(L);
     const holdAt = (h) => probe(S, `const t = await import(${T}); const r = t.holdLane(process.cwd(), { task: 'T-500', agent: 'builder-s1', dir: ${JSON.stringify(L)}, branch: 'lane/builder-s1', head: ${JSON.stringify(h)} }, { tier: 'C', why: 'protected files: ${PROT}' }); console.log(JSON.stringify({ released: r.entry.released || null, heldNow: t.heldNow(r.entry) }));`, env);
     const at2 = holdAt(h2);
-    // Goldens: authorship of the lane after the merge, and the second-signer rule.
-    const gr = probe(S, `const gr = await import(${u(S, 'harness/golden-report.mjs')}); const { spawnSync } = await import('node:child_process');
-const git = (...a) => String(spawnSync('git', a, { cwd: process.cwd(), encoding: 'utf8', windowsHide: true }).stdout || '').trim();
-const tip = git('rev-parse', 'main'); const base = git('merge-base', tip, ${JSON.stringify(h2)});
-const authors = gr.laneAuthors(process.cwd(), base, ${JSON.stringify(h2)}, 'builder-s1', { tip });
-const held = { rerecord: { reports: [{ rel: 'cartridges/x/golden.json', ok: true, entry: { tick: 1 } }], authors } };
-console.log(JSON.stringify({ authors, opus: gr.rerecordRefusal(held, { by: 'pat', agent: 'opus-1', delegated: true, beta: true }), builder: gr.rerecordRefusal(held, { by: 'pat', agent: 'builder-s1', delegated: true, beta: true }) }));`, env);
     // A new lane commit that touches the released file voids the release.
     fs.appendFileSync(path.join(L, PROT), '// and again\n');
     g(L, 'add', '-A'); g(L, 'commit', '-qm', 'builder: edit it again', '-m', 'Studio-Agent: builder-s1', '--no-verify');
@@ -173,9 +166,6 @@ console.log(JSON.stringify({ authors, opus: gr.rerecordRefusal(held, { by: 'pat'
     await guard('2.79 (c, c4): the orchestrator releases a tier-C hold; the release survives the lane catching up with main (a merge that touches none of the released files: a new head, the same lane content), carried to the new head with heldNow false; a lane commit that changes the released file voids it; a builder session can\'t release (fails on 2.78.2: the release was keyed on the raw head, so the catch-up merge voided it: the release loop)', () => [
       worker.j?.ok === false && rel.j?.ok === true && m.status === 0 && h2 !== h1 && at2.j?.released?.head === h2 && at2.j?.heldNow === false && at3.j?.released === null && at3.j?.heldNow === true,
       JSON.stringify({ worker: worker.j || out(worker).slice(-300), rel: rel.j || out(rel).slice(-300), merge: out(m).slice(-200), at2: at2.j || out(at2).slice(-300), at3: at3.j || out(at3).slice(-300) })]);
-    await guard('2.79 (c, c5): a merge of main into a lane (the orchestrator\'s lane refresh) is nobody\'s authorship: the lane\'s authors are its builder only, so the orchestrator is a valid second signer for a re-recorded golden there, and the builder still isn\'t (fails on 2.78.2: the merge commit\'s Studio-Agent: opus-1 made opus-1 an author, so it couldn\'t second-sign)', () => [
-      Array.isArray(gr.j?.authors) && gr.j.authors.includes('builder-s1') && !gr.j.authors.includes('opus-1') && gr.j.opus === '' && /author/.test(gr.j.builder || ''),
-      JSON.stringify(gr.j || out(gr).slice(-400))]);
   }
 
   // ---- c6: a harness ask posts once per state change ----

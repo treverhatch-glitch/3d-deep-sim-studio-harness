@@ -75,7 +75,7 @@ export async function rigBudget({ root = null, env = process.env, now = Date.now
   try {
     for (const as of ['train', 'verify']) { const c = hb.jobClaim('verify', { root: hroot, env, profile, state, as, extraJobs: laneJobs, ...(as === 'train' ? { coming: [] } : {}) }); shares[as] = { workers: c.workers, ramGb: c.ramGb, why: c.workersWhy || '' }; }
     for (const self of ['check', 'soak']) { const t = hb.testWorkers({ profile, env, holders, laneChecks: slots.length, root: hroot, trainRoot: hroot, self }); shares[self] = { workers: t.workers, why: t.why }; }
-    for (const [k, kind] of [['unity', 'unity'], ['art', 'blender-preview'], ['artBake', 'art-bake'], ['playtest', 'browser-playtest'], ['other', 'heavy']]) { const c = hb.jobClaim(kind, { root: hroot, env, profile, state }); shares[k] = { threads: c.cpuThreads, ramGb: c.ramGb, why: `a fixed claim (${c.label})${c.areaWhy ? `; ${c.areaWhy}` : ''}` }; }
+    for (const [k, kind] of [['unity', 'unity'], ['art', 'blender-preview'], ['artBake', 'art-bake'], ['playtest', 'gpu-playtest'], ['other', 'heavy']]) { const c = hb.jobClaim(kind, { root: hroot, env, profile, state }); shares[k] = { threads: c.cpuThreads, ramGb: c.ramGb, why: `a fixed claim (${c.label})${c.areaWhy ? `; ${c.areaWhy}` : ''}` }; }
   } catch {}
   return {
     at: new Date(now).toISOString(),

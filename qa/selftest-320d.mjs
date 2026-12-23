@@ -21,7 +21,7 @@ export async function selftest320D({ dir, report, tmpRoot }) {
   const evFile = path.join(S, '.studio', 'events-320d.jsonl');
   const base = {
     ...clean, ...ident, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_HOOKS_CHECK: 'off',
-    STUDIO_WORKTREES: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_REACHABILITY: 'off', STUDIO_TRAIN: 'off', STUDIO_GAME: 'demo', STUDIO_OVERLAP: 'off',
+    STUDIO_WORKTREES: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_TRAIN: 'off', STUDIO_GAME: 'demo', STUDIO_OVERLAP: 'off',
     STUDIO_OWNER_KEY: path.join(tmpRoot, `no-owner-key-320d-${process.pid}.pem`), CI: '', GITHUB_ACTIONS: '', NODE_OPTIONS: '', npm_lifecycle_event: '',
     AGENT_EVENTS_FILE: evFile, STUDIO_MAIN_ROOT: S,
   };

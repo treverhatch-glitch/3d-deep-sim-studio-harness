@@ -1,6 +1,6 @@
 /**
  * qa/selftest-230h.mjs — the 2.30h checks, run by qa/selftest.mjs on a copy of the repo.
- * Design fidelity, the Director's flow, reasoning-only replies, model limits as awareness, the CI watch
+ * The Director's flow, reasoning-only replies, model limits as awareness, the CI watch
  * and the lock version.
  */
 import fs from 'node:fs';
@@ -37,40 +37,6 @@ export async function selftest230h({ dir, run, report, tmpRoot }) {
     write(name, `#!/usr/bin/env node\nimport(${JSON.stringify(pathToFileURL(path.join(dir, `${name}.mjs`)).href)});\n`, 0o755);
     return path.join(dir, name);
   };
-
-  // 1. Design fidelity.
-  {
-    const none = run(dir, 'node harness/fidelity.mjs');
-    report('2.30h: the fidelity gate passes with a note when the game has no checklist', none.status === 0 && /no checklist/.test(none.stdout), `${none.stdout}${none.stderr}`);
-    write('studio/fidelity.json', JSON.stringify({ reference: 'Youda Marina', mechanics: [
-      { id: 'lose-money', says: 'the player can lose money', required: true },
-      { id: 'varied-paths', says: 'ships take varied paths to their docks' },
-      { id: 'night-shift', says: 'a night shift with fewer ships', required: false },
-    ] }));
-    write('qa/fidelity/lose-money.mjs', "export default async ({ cartridge, runScenario }) => {\n  const r = runScenario(cartridge, 'start-to-win', { seed: 1 });\n  return { ok: false, why: `money never went down in ${r.ticksRun} ticks` };\n};\n");
-    write('qa/fidelity/varied-paths.mjs', 'export default async () => ({ ok: true, why: "3 distinct paths over 20 ships" });\n');
-    const f1 = run(dir, 'node harness/fidelity.mjs');
-    const out = `${f1.stdout}${f1.stderr}`;
-    const fs1 = run(dir, 'node harness/fidelity.mjs --strict');
-    report('2.30h: the fidelity report scores mechanics one by one and names a missing required one with the probe\'s reason; a report (exit 0), failing only with --strict', f1.status === 0 && fs1.status === 1 && /REPORT \(required missing\)/.test(out) && /1\/2 mechanics of Youda Marina/.test(out) && /MISSING lose-money/.test(out) && /money never went down in \d+ ticks/.test(out) && /unscored night-shift/.test(out), out);
-    const sb = run(dir, 'node harness/fidelity.mjs send-back --by director');
-    const sb2 = run(dir, 'node harness/fidelity.mjs send-back --by director');
-    const next = fs.readFileSync(path.join(dir, 'studio', 'NEXT.md'), 'utf8');
-    report('2.30h: send-back queues one builder task per missing or unprobed mechanic, once', (next.match(/\[fidelity:lose-money\]/g) || []).length === 1 && (next.match(/\[fidelity:night-shift\]/g) || []).length === 1 && !/\[fidelity:varied-paths\]/.test(next) && /nothing to send back/.test(sb2.stdout), `${sb.stdout}${sb.stderr}\n${sb2.stdout}`);
-    write('studio/fidelity.json', JSON.stringify({ reference: 'Youda Marina', mechanics: [{ id: 'boats', says: 'copy the boat sprites and models from the original' }] }));
-    const f2 = run(dir, 'node harness/fidelity.mjs');
-    report('2.30h: a checklist entry that asks to copy the reference\'s code or art is refused (mechanics only)', f2.status === 1 && /mechanics only, never the reference's code or art/.test(`${f2.stdout}${f2.stderr}`), `${f2.stdout}${f2.stderr}`);
-    fs.rmSync(path.join(dir, 'studio', 'fidelity.json'));
-    // The Bible's fidelity section is the source when it has one.
-    const bf = path.join(dir, 'studio', 'bible', 'bible.json');
-    const had = fs.existsSync(bf) ? fs.readFileSync(bf, 'utf8') : null;
-    write('studio/bible/bible.json', JSON.stringify({ ...(had ? JSON.parse(had) : {}), fidelity: { reference: 'Youda Marina', mechanics: [{ id: 'varied-paths', says: 'ships take varied paths' }] } }));
-    const fb = run(dir, 'node harness/fidelity.mjs');
-    report('2.30h: the fidelity report reads its mechanics list from the Game Bible', fb.status === 0 && /1\/1 mechanics of Youda Marina/.test(fb.stdout), `${fb.stdout}${fb.stderr}`);
-    if (had) fs.writeFileSync(bf, had);
-    else fs.rmSync(bf);
-    fs.rmSync(path.join(dir, '.studio', 'fidelity-last.json'), { force: true });
-  }
 
   // 2. The Director's flow.
   {

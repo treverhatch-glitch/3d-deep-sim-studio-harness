@@ -119,7 +119,7 @@ console.log(JSON.stringify({ ok: r.ok, msg: String(r.message).slice(0, 700), cal
     setEngines({});
     g(S2, 'init', '-q', '-b', 'main'); g(S2, 'add', '-A'); g(S2, 'commit', '-qm', 'studio', '--no-verify');
     const evFile = path.join(S2, '.studio', 'events-331c2.jsonl');
-    const base = { ...env, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VERIFY_DETACH: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_HEAVY_POLL_MS: '100', STUDIO_HEAVY_WAIT_MIN: '0.03', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off', STUDIO_HEAVY_SLOTS: '1', STUDIO_UNITY_TRAIN_RETRIES: '0', STUDIO_UNITY_TRAIN_RETRY_MIN: '0', STUDIO_VISUAL_GATE: 'off', STUDIO_REACHABILITY: 'off', STUDIO_TRAIN_DETACH: 'off', STUDIO_ENGINE_FULL_LAND_HOURS: 'off', AGENT_EVENTS_FILE: evFile, STUDIO_MAIN_ROOT: S2 };
+    const base = { ...env, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VERIFY_DETACH: 'off', STUDIO_RAM_FLOOR_GB: '0', STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_HEAVY_POLL_MS: '100', STUDIO_HEAVY_WAIT_MIN: '0.03', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off', STUDIO_HEAVY_SLOTS: '1', STUDIO_UNITY_TRAIN_RETRIES: '0', STUDIO_UNITY_TRAIN_RETRY_MIN: '0', STUDIO_VISUAL_GATE: 'off', STUDIO_TRAIN_DETACH: 'off', STUDIO_ENGINE_FULL_LAND_HOURS: 'off', AGENT_EVENTS_FILE: evFile, STUDIO_MAIN_ROOT: S2 };
     const evs = eventTypesOf(eventsFileOf(evFile));
     const u2 = fileUrlRelSOf(S2);
     let pn = 0;

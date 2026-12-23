@@ -412,36 +412,9 @@ jobs:
             if [ "$r" != "success" ]; then echo "::error::a release-gate job or self-test shard did not pass ($RESULTS)"; exit 1; fi
           done
 
-  # 2.80: the game's checks in Chromium (the War Room browser check, which this job was named for, is gone).
-  browser-checks:
-    if: vars.HARNESS_RUNNER != 'self-hosted'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '24'
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.13'
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      # Plays the example game in Chromium with real key presses and checks the screen matches the sim.
-      - name: npm run play:browser
-        run: node qa/browser-play.mjs
-      # 2.39.0: a dead Buy button with a gamed test passes without the Game Bible's effect and fails with it.
-      - name: Game Bible control effects (planted dead button)
-        run: node scripts/check-control-effects.mjs
-      # 2.45.0: a web game that isn't a cartridge, driven by its studio.browser.json: live controls pass, dead ones fail.
-      - name: Real-input controls for a studio web game (npm run play:controls)
-        run: node scripts/check-controls-play.mjs
-      # 2.56.0 (PU-15): effect stills at fixed times; clean effects pass, six planted faults are named.
-      - name: Visual-effect checks (npm run vfx)
-        run: node scripts/check-vfx.mjs
-
   # 2.47.0: the checks on the owner's PC (a self-hosted Windows runner), when HARNESS_RUNNER is self-hosted.
-  # One job, in order: protected files, every required gate and the release checks, the game's controls in
-  # Chromium, the Unity template on .NET. Node 24, Python, .NET 8 and Git must be installed on the PC.
+  # One job, in order: protected files, every required gate and the release checks, the Unity
+  # template on .NET. Node 24, Python, .NET 8 and Git must be installed on the PC.
   self-hosted:
     if: vars.HARNESS_RUNNER == 'self-hosted'
     runs-on: [self-hosted, Windows]
@@ -465,13 +438,6 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: npm run release (every required gate, the self-test, the release checks)
         run: node scripts/release.mjs
-      - name: Controls in Chromium
-        run: |
-          npx playwright install chromium
-          node qa/browser-play.mjs
-          node scripts/check-control-effects.mjs
-          node scripts/check-controls-play.mjs
-          node scripts/check-vfx.mjs
       - name: Unity template on .NET (skips without the .NET 8 SDK)
         run: node scripts/check-unity-template.mjs
 

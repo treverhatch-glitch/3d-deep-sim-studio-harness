@@ -74,13 +74,13 @@ await check('CR-04-bad-shape-and-repeated-id', async () => {
 await check('CR-05-validate-reaches-game-config-check', async () => {
   const d = dirWith({ 'a.mjs': A });
   const file = path.join(d, 'game.json');
-  fs.writeFileSync(file, JSON.stringify({ cartridge: 'g', alpha: { n: 'three' } }));
+  fs.writeFileSync(file, JSON.stringify({ game: 'g', alpha: { n: 'three' } }));
   const reg = R.registryReportSync({ file, dir: d });
   must(reg.error === null && reg.problems.length === 1, `report ${JSON.stringify(reg).slice(0, 200)}`);
-  const bad = checkGameConfig({ cartridge: 'g', alpha: { n: 'three' } }, reg);
+  const bad = checkGameConfig({ game: 'g', alpha: { n: 'three' } }, reg);
   must(bad.errors.some((e) => /alpha\.n must be a number/.test(e)), `no error: ${JSON.stringify(bad)}`);
   must(!bad.warnings.some((w) => /unknown key "alpha"/.test(w)), 'an owned key still warns as unknown');
-  const plain = checkGameConfig({ cartridge: 'g', alpha: { n: 3 } }, null);
+  const plain = checkGameConfig({ game: 'g', alpha: { n: 3 } }, null);
   must(plain.warnings.some((w) => /unknown key "alpha"/.test(w)), 'without the registry the key must be unknown (fail-before)');
   return 'problem is an error; owned key known; unknown without the registry';
 });
@@ -89,7 +89,7 @@ await check('CR-06-load-failure-is-an-error-not-silence', async () => {
   const d = dirWith({ 'a.mjs': A, 'z.mjs': `{ id: 'zed', keys: ['alpha'] }` });
   const reg = R.registryReportSync({ dir: d });
   must(reg.error && /refuse to load/.test(reg.error), `no error on the report: ${JSON.stringify(reg).slice(0, 160)}`);
-  must(checkGameConfig({ cartridge: 'g' }, reg).errors.length === 1, 'the load error must be a game-config error');
+  must(checkGameConfig({ game: 'g' }, reg).errors.length === 1, 'the load error must be a game-config error');
   const thrown = R.validateConfig({}, [{ id: 'boom', keys: ['b'], validate() { throw new Error('kaput'); } }]);
   must(thrown.length === 1 && /validate threw: kaput/.test(thrown[0]), 'a validate that throws must be a problem line');
   return 'unsound set -> error row; throwing validate -> problem';
@@ -117,7 +117,7 @@ await check('CR-08-new-game-merge-order', async () => {
   const registry = { error: null, defaults: { alpha: { on: false, n: 3 } } };
   const fixed = () => new Date('2026-01-02T03:04:05.000Z');
   const a = newGameConfig({ root, name: 'my-game', engine: 'demo', now: fixed, registry });
-  const want = '{"alpha":{"n":7,"on":false},"cartridge":"my-game","roles":{"shadow":false},"since":"2026-01-02T03:04:05.000Z"}';
+  const want = '{"alpha":{"n":7,"on":false},"game":"my-game","roles":{"shadow":false},"since":"2026-01-02T03:04:05.000Z"}';
   must(JSON.stringify(a.config) === want, `got ${JSON.stringify(a.config)}`);
   const none = newGameConfig({ root, name: 'my-game', engine: '', now: fixed, registry });
   must(none.config.alpha.n === 3 && !('_comment' in none.config), 'no engine: defaults only');

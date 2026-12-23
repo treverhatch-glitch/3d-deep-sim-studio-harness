@@ -7,7 +7,7 @@
  *   node scripts/studio-setup.mjs apply <folder> [--into <studio>]    apply a setup to a studio
  *
  * Only these paths are used (others are skipped and named): studio/roles/**, skills/**, presets/**, rules/**,
- * studio/divisions.json, budget.json, mode.json, cartridges/<id>/**, web/<id>/**, intake-answers.json, settings.env.
+ * studio/divisions.json, budget.json, mode.json<id>/**, web/<id>/**, intake-answers.json, settings.env.
  * Never keys, tokens or passwords (dropped and named), the harness itself, or a game's progress. `this` never takes
  * the game, its Bible or its .env.
  */
@@ -15,11 +15,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from '../harness/is-main.mjs';
-import { mintGameId } from '../harness/game-id.mjs';
 import { flagOf } from '../harness/helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const ALLOWED = [/^studio\/(roles|skills|presets|rules)\//, /^studio\/(divisions|budget|mode)\.json$/, /^cartridges\/[^/]+\//, /^web\/[^/]+\//, /^intake-answers\.json$/, /^settings\.env$/];
+const ALLOWED = [/^studio\/(roles|skills|presets|rules)\//, /^studio\/(divisions|budget|mode)\.json$/, /^web\/[^/]+\//, /^intake-answers\.json$/, /^settings\.env$/];
 const SECRET = /(KEY|TOKEN|SECRET|PASSWORD|PASS|CREDENTIAL|AUTH)/i;
 const SETTING = /^\s*((?:STUDIO|HUB|AGENT|PLAYTEST)_[A-Z0-9_]+)\s*=/;
 
@@ -39,7 +38,7 @@ export function safeSettings(text) {
   for (const line of String(text || '').split(/\r?\n/)) {
     const m = line.match(SETTING);
     if (!m) continue;
-    if (SECRET.test(m[1]) || /^HUB_PORT$|^STUDIO_PLAY_PORT$/.test(m[1])) dropped.push(m[1]);
+    if (SECRET.test(m[1]) || m[1] === 'HUB_PORT') dropped.push(m[1]);
     else keep.push(line.trim());
   }
   return { keep, dropped };
@@ -69,17 +68,6 @@ export function applySetup(src, into = ROOT) {
     fs.copyFileSync(path.join(from, rel), dest);
     copied.push(rel);
   }
-  // A game template copied from a setup becomes a new game: its own ID, the template's as its parent.
-  const carts = [...new Set(copied.filter((c) => /^cartridges\/[^/]+\/cartridge\.json$/.test(c)).map((c) => c.split('/')[1]))];
-  for (const c of carts) {
-    try {
-      const f = path.join(into, 'cartridges', c, 'cartridge.json');
-      const m = JSON.parse(fs.readFileSync(f, 'utf8'));
-      if (m.id) fs.writeFileSync(f, `${JSON.stringify({ ...m, parent: m.id, id: mintGameId(), created: new Date().toISOString() }, null, 2)}\n`);
-    } catch {
-      // not a game template
-    }
-  }
   return { ok: true, copied, skipped, dropped, intake: fs.existsSync(path.join(into, 'studio', 'intake-answers.json')) && copied.includes('intake-answers.json') };
 }
 
@@ -97,7 +85,7 @@ export function saveSetup(out, from = ROOT) {
   const env = fs.existsSync(path.join(from, '.env')) ? safeSettings(fs.readFileSync(path.join(from, '.env'), 'utf8')).keep.filter((l) => !/^\s*(STUDIO_RESULTS_DIR|STUDIO_BACKUP_DIR)\s*=/.test(l)) : [];
   fs.mkdirSync(dest, { recursive: true });
   if (env.length) fs.writeFileSync(path.join(dest, 'settings.env'), `${env.join('\n')}\n`);
-  fs.writeFileSync(path.join(dest, 'README.md'), `# Studio setup from ${path.basename(from)}\n\nStart a game with it: \`npm run new-studio -- --name "<game>" --setup ${path.basename(dest)}\`.\nAdd \`intake-answers.json\` (shape: \`npm run intake -- --questions\`) to fill the intake, or a game template under \`cartridges/<id>/\` and \`web/<id>/\`.\nNo keys are saved here: settings.env has studio settings only.\n`);
+  fs.writeFileSync(path.join(dest, 'README.md'), `# Studio setup from ${path.basename(from)}\n\nStart a game with it: \`npm run new-studio -- --name "<game>" --setup ${path.basename(dest)}\`.\nAdd \`intake-answers.json\` (shape: \`npm run intake -- --questions\`) to fill the intake.\nNo keys are saved here: settings.env has studio settings only.\n`);
   return { ok: true, saved: saved.length, settings: env.length, dir: dest };
 }
 
