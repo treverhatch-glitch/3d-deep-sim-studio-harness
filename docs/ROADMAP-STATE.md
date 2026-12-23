@@ -7,14 +7,15 @@ roadmap at 5209f233". Each number was counted on the commit it names; each check
 |---|---|---|---|
 | 1A: merge blockers | merged | `b9fdf60f` (PR #124) | `ci` run 51250228663: 31 jobs passed, 0 failed (Linux Node 22 and 24, Windows). `unity-versions` run 51250228662: editors 6000.3, 6000.6, 6000.7 |
 | 1B: hardening | merged | `579e8ac8` (PR #125) | `ci` run 51270262614, second attempt: 28 jobs passed, 2 skipped, 0 failed. `unity-versions` run 51270262562. A built Linux player played three games to a win for 61 s, run 51247175189 |
-| 2: the diet | pull request from `wave-2-one-train` | not yet | see the pull request |
-| 3A, 3B | not started | | |
+| 2: the diet | merged | `6ded851b` (PR #128) | `ci` run 51371445904: 12 jobs passed, 2 skipped (they run on `main` or on the owner's PC), 0 failed, 13 minutes, Windows on 4 machines. `unity-versions` run 51371445833: editors 6000.3, 6000.6, 6000.7, and a new game built and played |
+| 3A | row 1 on the branch `wave-3a-kits` | not yet | |
+| 3B | not started | | |
 
 ## Counts
 
-| | `main` after 1B (`579e8ac8`) | wave 2 | goal |
+| | `main` after 1B (`579e8ac8`) | `main` after 2 (`6ded851b`) | goal |
 |---|---|---|---|
-| `harness/**/*.mjs` lines | 147,455 | 49,449 | 65,000 |
+| `harness/**/*.mjs` lines | 147,455 | 49,463 | 65,000 |
 | the same in bytes (lines were made longer, so both are given) | 9.67 M | 2.44 M | |
 | `harness/**/*.mjs` files | 722 | 274 | |
 | largest import cycle, modules | over 30 | 6 | 30 |
@@ -23,7 +24,7 @@ roadmap at 5209f233". Each number was counted on the commit it names; each check
 | required and deep gates | 37 | 15 | |
 | pages in `docs/` | 98 | 26 | ~25 |
 | rules, roles and skills an agent reads, bytes | 97,343 | 24,403 | |
-| `qa/**/*.mjs` lines | 122,182 | 19,981 | |
+| `qa/**/*.mjs` lines | 122,182 | 19,980 | |
 
 ## What is proven, and how
 
@@ -37,6 +38,8 @@ Everything about sessions, trains and money is proven on stand-ins: made-up repo
 
 ## What is not proven or not done
 
+- `main`'s own `ci` run after 1B (51306358933) is red in its summary: the old Windows self-test, shard 2, ran into its 90-minute limit.
+  Wave 2 took those self-tests out.
 - No real model session has worked in the smaller harness yet.
 - No paid Meshy or ElevenLabs call was made. `retextureMeshy()` has no command yet.
 - The purity check of the C# rules reads text (N20). It needs a Roslyn analyzer.
