@@ -24,7 +24,7 @@ import { testCases } from '../harness/nunit.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** The kit the copies are made of; the readers do not mind which. */
-const KIT = 'arena';
+const KIT = 'platformer';
 export const CASES = ['plan', 'red', 'broken', 'quarantine', 'mixed'];
 export const EXTRA_ASM = 'StudioRealExtraTests';
 export const EXTRA_DIR = 'Assets/Tests/RealExtra';
