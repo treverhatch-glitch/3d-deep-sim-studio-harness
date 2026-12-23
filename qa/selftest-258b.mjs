@@ -260,7 +260,7 @@ const L = '.studio/locks';
 fs.mkdirSync(L, { recursive: true });
 const tok = (o) => JSON.stringify({ n: 0, ...o });
 const tryLock = (name, timeoutMs, extra = {}) => { const t = Date.now(); try { return { ran: withFileLock(name, () => 'ran', { dir: L, timeoutMs, ...extra }), ms: Date.now() - t }; } catch (err) { return { code: err.code, ms: Date.now() - t }; } };
-const deadPid = spawnSync(process.execPath, ['-e', '0']).pid;
+const deadPid = 999999999; // no process has it: a real one that ended gets its number used again, soon on Windows
 fs.writeFileSync(L + '/dead.mutex', tok({ pid: deadPid, host: os.hostname(), at: Date.now() }));
 const dead = tryLock('dead', 3000);
 fs.writeFileSync(L + '/live.mutex', tok({ pid: process.ppid, host: os.hostname(), at: Date.now() - 60000 }));

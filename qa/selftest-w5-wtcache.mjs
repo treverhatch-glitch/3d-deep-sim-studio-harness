@@ -11,7 +11,7 @@ export async function selftest({ dir, report, tmpRoot }) {
   const W = await import(pathToFileURL(path.join(dir, 'harness', 'worktree-cache.mjs')).href);
   const J = await import(pathToFileURL(path.join(dir, 'harness', 'janitor.mjs')).href);
   const put = (p, size = 10) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, 'x'.repeat(size)); return p; };
-  const deadPid = spawnSync(process.execPath, ['-e', ''], { windowsHide: true }).pid;
+  const deadPid = 999999999; // no process has it: a real one that ended gets its number used again, soon on Windows
   const lockOf = (wt, body) => put(path.join(wt, '.studio-active'), 1) && fs.writeFileSync(path.join(wt, '.studio-active'), String(body));
   const cfg = { pruneGlobs: ['Library/cache'], activeLockFile: '.studio-active', sharedPaths: ['Library/shared'] };
   const newRoot = (name, wc = cfg) => {

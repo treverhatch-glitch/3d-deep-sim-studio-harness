@@ -55,7 +55,7 @@ function lockedTemp(s, name, { pid, hours, reason = `agent work (pid ${pid})`, d
   fs.utimesSync(lock, at, at);
   return dir;
 }
-const deadPid = spawnSync(process.execPath, ['-e', ''], { windowsHide: true }).pid;
+const deadPid = 999999999; // no process has it: a real one that ended gets its number used again, soon on Windows
 
 const EC = await imp('harness/engine-clean.mjs');
 const JC = await imp('harness/janitor-copies.mjs');
