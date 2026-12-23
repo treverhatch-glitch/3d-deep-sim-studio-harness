@@ -215,13 +215,16 @@ if (ONLY_ARG !== null || CHANGED_ARG !== null) {
 }
 if (JOBS_ARG !== null && !LIST_SHARDS) {
   const jobs = JOBS_ARG === '' || JOBS_ARG === 'auto' || JOBS_ARG.startsWith('--') ? Math.max(1, Math.min(4, Math.floor(os.cpus().length / 2))) : Number(JOBS_ARG);
-  if (!(Number.isInteger(jobs) && jobs >= 1 && jobs <= 16) || SHARD) {
-    console.error(`[selftest] --jobs N with 1 <= N <= 16 (or auto), not with --shard; got "${JOBS_ARG}"${SHARD ? ' and --shard' : ''}`);
+  if (!(Number.isInteger(jobs) && jobs >= 1 && jobs <= 16)) {
+    console.error(`[selftest] --jobs N with 1 <= N <= 16 (or auto); got "${JOBS_ARG}"`);
     process.exit(2);
   }
   process.exit(await runJobs(jobs));
 }
-/** `--jobs N`: this file N times with `--shard i/N`, the output line-prefixed, the timing merged. Returns the exit code. */
+/**
+ * `--jobs N`: this file N times with `--shard i/N`, the output line-prefixed, the timing merged. Returns the exit code. With
+ * `--shard i/M` as well: shard i of M, itself cut in N (shards i, i+M, … of N*M), so one CI machine uses its processors.
+ */
 async function runJobs(jobs) {
   const pass = [];
   if (ONLY_ARG !== null) pass.push(`--only=${ONLY_ARG}`);
@@ -229,12 +232,14 @@ async function runJobs(jobs) {
   if (BALANCE_ARG !== null) pass.push(`--balance=${BALANCE_ARG}`);
   const timingFiles = [];
   const t0 = Date.now();
+  const [first, step] = SHARD ? [SHARD.i, SHARD.n] : [1, 1];
+  const of = jobs * step;
   const children = Array.from({ length: jobs }, (_, k) => new Promise((resolve) => {
-    const i = k + 1;
-    const args = [fileURLToPath(import.meta.url), `--shard=${i}/${jobs}`, ...pass];
+    const i = first + k * step;
+    const args = [fileURLToPath(import.meta.url), `--shard=${i}/${of}`, ...pass];
     if (TIMING_FILE) { timingFiles.push(path.join(tmpRoot, `timing-${i}.json`)); args.push(`--timing=${timingFiles[k]}`); }
     const c = spawn(process.execPath, args, { windowsHide: true, cwd: root, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
-    const tag = (stream, out) => { let buf = ''; stream.on('data', (d) => { buf += d; let nl; while ((nl = buf.indexOf('\n')) >= 0) { out.write(`[${i}/${jobs}] ${buf.slice(0, nl)}\n`); buf = buf.slice(nl + 1); } }); stream.on('end', () => { if (buf) out.write(`[${i}/${jobs}] ${buf}\n`); }); };
+    const tag = (stream, out) => { let buf = ''; stream.on('data', (d) => { buf += d; let nl; while ((nl = buf.indexOf('\n')) >= 0) { out.write(`[${i}/${of}] ${buf.slice(0, nl)}\n`); buf = buf.slice(nl + 1); } }); stream.on('end', () => { if (buf) out.write(`[${i}/${of}] ${buf}\n`); }); };
     tag(c.stdout, process.stdout);
     tag(c.stderr, process.stderr);
     c.on('close', (status) => resolve({ i, status }));
@@ -243,13 +248,13 @@ async function runJobs(jobs) {
   if (TIMING_FILE) {
     const { timingReport, timingLines, writeTimingReport } = await import('../harness/selftest-timing.mjs');
     const units = timingFiles.flatMap((f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')).units || []; } catch { return []; } });
-    const rep = { ...timingReport(units, { shard: null, complete: true }), jobs, wallMs: Date.now() - t0 };
+    const rep = { ...timingReport(units, { shard: SHARD ? `${SHARD.i}/${SHARD.n}` : null, complete: !SHARD }), jobs, wallMs: Date.now() - t0 };
     const wrote = writeTimingReport(TIMING_FILE, rep);
     for (const l of timingLines(rep, 20)) console.log(l);
     console.log(`[selftest] timing ${wrote ? `written to ${path.relative(root, wrote)}` : `could not be written to ${TIMING_FILE}`} (${jobs} jobs, ${Math.round((Date.now() - t0) / 1000)} s wall)`);
   }
   try { fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-  const red = results.filter((r) => r.status !== 0).map((r) => `${r.i}/${jobs}`);
+  const red = results.filter((r) => r.status !== 0).map((r) => `${r.i}/${of}`);
   console.log(red.length ? `[selftest] ${red.length} of ${jobs} job(s) failed: ${red.join(', ')} (${Math.round((Date.now() - t0) / 1000)} s wall)` : `[selftest] ok — ${jobs} jobs, every shard passed (${Math.round((Date.now() - t0) / 1000)} s wall)`);
   return red.length ? 1 : 0;
 }

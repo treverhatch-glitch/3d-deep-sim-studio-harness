@@ -81,19 +81,22 @@ export async function selftest272D({ dir, run, report, tmpRoot }) {
   });
 
   // ---- CI ----
-  await guard('2.72.0 (d ci): CI runs the release checks without the self-test (release.mjs / run-gates --except selftest, Linux and Windows), the self-test in N parallel shard jobs on each (node qa/selftest.mjs --shard ${{ matrix.shard }}/N, shards 1..N, both Node versions on Linux), and a summary job that needs all of them and fails unless each succeeded (fails on 2.71.1: one serial self-test)', () => {
+  await guard('2.72.0 (d ci): a pull request runs the release checks, every suite once, the whole self-test in shards on Linux, and on Windows the gates and what the change names; every night runs the whole self-test on Windows and on Node 24; a summary job needs all of the pull request\'s and fails unless each succeeded', () => {
     const ci = fs.readFileSync(path.join(dir, '.github/workflows/ci.yml'), 'utf8').replace(/\r\n/g, '\n');
-    const jobs = Object.fromEntries([...(ci.split(/^jobs:\n/m)[1] || '').matchAll(/^ {2}([a-z0-9-]+):\n((?: {4}.*\n|\n)*)/gm)].map((m) => [m[1], m[2]]));
-    const shardJob = (name) => {
-      const b = jobs[name] || '';
-      const N = Number((b.match(/node qa\/selftest\.mjs --shard \$\{\{ matrix\.shard \}\}\/(\d+)/) || [])[1]);
+    const jobsOf = (y) => Object.fromEntries([...(y.split(/^jobs:\n/m)[1] || '').matchAll(/^ {2}([a-z0-9-]+):\n((?: {4}.*\n|\n)*)/gm)].map((m) => [m[1], m[2]]));
+    const jobs = jobsOf(ci);
+    const night = jobsOf(fs.readFileSync(path.join(dir, '.github/workflows/nightly.yml'), 'utf8').replace(/\r\n/g, '\n'));
+    const shardJob = (name, b = jobs[name] || '') => {
+      const N = Number((b.match(/node qa\/selftest\.mjs .*--shard \$\{\{ matrix\.shard \}\}\/(\d+)/) || [])[1]);
       const list = ((b.match(/shard: \[([\d, ]+)\]/) || [])[1] || '').split(',').map((x) => Number(x.trim()));
       return N >= 2 && JSON.stringify(list) === JSON.stringify(Array.from({ length: N }, (_, i) => i + 1)) && /fail-fast: false/.test(b);
     };
+    // Every night: the whole self-test (no --changed) on that machine.
+    const nightly = (name, os) => shardJob(name, night[name] || '') && !/--changed/.test(night[name]) && night[name].includes(`runs-on: ${os}`);
     const sum = jobs['release-gate-summary'] || '';
-    return [/node scripts\/release\.mjs --except selftest/.test(jobs['release-gate'] || '') && /run-gates\.mjs --required-only --deep --except selftest/.test(jobs.windows || '')
-      && shardJob('release-gate-selftest') && /node: \['22', '24'\]/.test(jobs['release-gate-selftest'] || '') && shardJob('windows-selftest') && /runs-on: windows-latest/.test(jobs['windows-selftest'] || '')
-      && /needs: \[release-gate, release-gate-selftest, windows, windows-selftest\]/.test(sum) && /if: always\(\)/.test(sum) && /!= "success"/.test(sum) && /exit 1/.test(sum),
+    return [/node scripts\/release\.mjs --except selftest,verify-suites/.test(jobs['release-gate'] || '') && /run-gates\.mjs --required-only --deep --except selftest,verify-suites/.test(jobs.windows || '')
+      && shardJob('release-gate-selftest') && !/--changed/.test(jobs['release-gate-selftest']) && /verify-all\.mjs --jobs \d+$/m.test(jobs['verify-suites'] || '') && shardJob('windows-selftest') && /runs-on: windows-latest/.test(jobs['windows-selftest'] || '') && /--changed "\$SINCE"/.test(jobs['windows-selftest']) && nightly('windows-selftest', 'windows-latest') && nightly('linux-node24-selftest', 'ubuntu-latest')
+      && /needs: \[release-gate, verify-suites, release-gate-selftest, windows, windows-selftest\]/.test(sum) && /if: always\(\)/.test(sum) && /!= "success"/.test(sum) && /exit 1/.test(sum),
     Object.keys(jobs).join(', ')];
   });
 }

@@ -6,7 +6,8 @@
  * and is totalled at the end. The required gate `verify-suites` in studio/gates.json runs this. Each suite starts with
  * a clean environment (suiteEnv): it says the same thing in a shell, in an agent's session and in the self-test. A
  * suite that a gate of studio/gates.json names is left to that gate (one line says which); --only runs it all the same.
- *   node scripts/verify-all.mjs [--only <text in the file name>] [--jobs N] [--json]
+ *   node scripts/verify-all.mjs [--only <text in the file name>] [--changed <ref>] [--jobs N] [--json]
+ * --changed: only the suites that changed since the ref, or that name a file that did; none is a pass.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -15,6 +16,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isMain } from '../harness/is-main.mjs';
 import { cleanEnv } from '../harness/helpers.mjs';
+import { changedFiles, changeNames, mentions } from '../harness/selftest-select.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SUITE_TIMEOUT_MS = 15 * 60 * 1000;
@@ -103,15 +105,19 @@ async function main() {
   };
   const only = arg('--only') || '';
   const gated = only ? [] : gatedSuites(ROOT, suitesOf());
+  const since = arg('--changed');
+  const names = since ? changeNames(changedFiles(ROOT, since).files) : [];
+  const same = since ? suitesOf(ROOT, only).filter((n) => !names.includes(n) && !names.some((x) => mentions(fs.readFileSync(path.join(ROOT, 'qa', n), 'utf8'), x))) : [];
+  if (since) console.error(`[verify-all] --changed ${since.slice(0, 12)}: ${same.length} suite(s) name no changed file and are left out`);
   if (gated.length) console.error(`[verify-all] left to their own gate: ${gated.map((x) => `${x.name} (${x.gate})`).join(', ')}`);
-  const results = await runSuites({ only, leave: gated.map((x) => x.name), jobs, say: json ? () => {} : line });
+  const results = await runSuites({ only, leave: [...same, ...gated.map((x) => x.name)], jobs, say: json ? () => {} : line });
   const bad = results.filter((r) => r.code !== 0 || r.fails.length);
   const notRun = results.reduce((n, r) => n + r.notRun, 0);
   if (json) console.log(JSON.stringify({ suites: results.length, failed: bad.map((r) => r.name), notRun, leftToGate: gated, results }));
   const failed = bad.length ? `; FAILED: ${bad.map((r) => r.name).join(', ')}` : '';
   const skipped = notRun ? `; ${notRun} check(s) not run here` : '';
   if (!json) console.log(`[verify-all] ${results.length - bad.length}/${results.length} suites pass${skipped}${failed}`);
-  process.exitCode = bad.length || !results.length ? 1 : 0;
+  process.exitCode = bad.length || (!results.length && !since) ? 1 : 0;
 }
 
 if (isMain(import.meta.url)) {

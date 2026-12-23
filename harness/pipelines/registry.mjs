@@ -156,10 +156,20 @@ function guardProblems(code, row) {
   });
 }
 
+/** Does `from` import `to`, itself or through the engine doors (harness/engines/) and nothing else? */
+function importsAdapter(graph, from, to) {
+  const seen = new Set([from]);
+  for (const f of seen) for (const d of graph.get(f) || []) {
+    if (d === to) return true;
+    if (d.startsWith('harness/engines/')) seen.add(d);
+  }
+  return false;
+}
+
 function stageProblems(code, graph, row) {
   const out = [];
   const near = [row.canonical, ...list(row.adapters)];
-  for (const a of list(row.adapters)) if (!graph.get(row.canonical)?.has(a)) out.push(`${row.canonical} does not import its adapter ${a}`);
+  for (const a of list(row.adapters)) if (!importsAdapter(graph, row.canonical, a)) out.push(`${row.canonical} does not import its adapter ${a}`);
   for (const s of list(row.stages)) {
     const to = `${s.module}#${s.symbol}`;
     const from = s.at ? [s.at] : near.filter((f) => code.has(f)).map((f) => `${f}#cli`);

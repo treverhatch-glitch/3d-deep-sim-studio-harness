@@ -64,8 +64,9 @@ The file ships with the harness; a studio's `npm run autonomy -- impact` scores 
   changed since `ref` touch (default: merge base with origin/main, else HEAD~1; uncommitted files count): a unit whose test
   file names a changed file (`--deep` also follows one hop through importing modules), and every unit when a shared file
   changed (package.json, studio/gates.json, qa/fixtures/). `--only a,b` runs named units (a label, `L1234`, a group, or a name
-  the block mentions); a selection matching nothing fails and says it is not the whole self-test. Before a merge the full
-  self-test runs on CI in shards, so a missed selection never lands.
+  the block mentions); a selection matching nothing fails and says it is not the whole self-test. A pull request
+  runs the whole self-test on Linux in shards, and on Windows only what `--changed` picks; the whole of it runs on Windows and
+  on Node 24 every night (`nightly.yml`; start it by hand on a branch for a change to how processes, paths or files work).
 - `npm run selftest:fast` (`--jobs 4`) runs the shards side by side as child processes on a big machine. `--timing [file]`
   prints the 20 slowest units and writes every unit's ms, subprocesses and checks to `.studio/selftest-timing.json` after each
   unit (a killed run keeps it). `--balance [file]` with `--shard` or `--list-shards` splits by those recorded times (greedy,
