@@ -57,7 +57,7 @@ export async function selftest284X({ dir, report, tmpRoot }) {
     const v = verify({ STUDIO_GATE_CHANGED: 'docs/GUIDE.md,studio/NEXT.md' });
     const nr = (v.text.match(/\[gates\] not run for this change: [^\n]*/) || [''])[0];
     return [v.r.status === 0 && same(v.ran, ['docs', 'secrets']) && /gates by track: on, this change covers docs/.test(v.text) && ['golden', 'vision', 'engine-u', 'hcheck', 'mystery'].every((id) => nr.includes(id)) && /golden, vision \(web track\)/.test(nr) && /mystery \(all track\)/.test(nr) && /touches docs only/.test(nr)
-      && v.rec?.tracks?.mode === 'by-track' && same(v.rec.tracks.covered, ['docs']) && v.rec.tracks.notRun.length === 6, show(v)];
+      && v.rec?.tracks?.mode === 'by-track' && same(v.rec.tracks.covered, ['docs']) && v.rec.tracks.notRun.length === 5, show(v)];
   });
   await guard('2.84 (x) a note inside the game\'s own folder (game/<name>/notes/x.md) stays on the game\'s track, since the game\'s checks may read it; a .md under docs/ or the studio board is docs', async () => {
     const gt = await import(pathToFileURL(path.join(S, 'harness', 'gate-tracks.mjs')).href);

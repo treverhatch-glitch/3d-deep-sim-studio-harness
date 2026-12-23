@@ -55,7 +55,7 @@ export async function selftest2781E({ dir, report, tmpRoot, root }) {
     const roles = (k) => [['builder', `builder-s${k}`, k === 1 ? 'claude-opus-5-5' : 'claude-sonnet-4-6', ids[k === 1 ? 0 : 1]], ['engine-porter', `engine-porter-${k}`, 'claude-opus-5-5', ids[k === 1 ? 2 : 3]], ['reviewer', `reviewer-r${k}`, k === 1 ? 'gemini-3-pro' : 'claude-opus-5-5', ids[k === 1 ? 4 : 5]], ['producer', `prod-${k}`, 'claude-opus-5-5', ids[k === 1 ? 6 : 7]]];
     const build = (k, off) => probe(S, `const OFF = ${off};
 if (OFF) { const RD = Date; globalThis.Date = class extends RD { constructor(...a) { if (!a.length) super(RD.now() + OFF); else super(...a); } static now() { return RD.now() + OFF; } }; }
-const ag = await import(${u(S, 'harness/tool-adapters.mjs')});
+const ag = await import(${u(S, 'harness/agent.mjs')});
 const k = await import(${u(S, 'harness/kickoff.mjs')});
 const pf = await import(${u(S, 'harness/pitfalls.mjs')});
 const pl = await import(${u(S, 'harness/prompt-layout.mjs')});
@@ -93,7 +93,7 @@ console.log(JSON.stringify(res));`, env);
   {
     const { S, env } = studio('points');
     const r = probe(S, `const sc = await import(${u(S, 'harness/session-cap.mjs')});
-const ag = await import(${u(S, 'harness/tool-adapters.mjs')});
+const ag = await import(${u(S, 'harness/agent.mjs')});
 const E = { STUDIO_SESSION_CONTEXT: '120000' };
 const pt = (role, model, extra = {}) => sc.sessionLimits({ ...E, ...extra }, { role, model }).context;
 const rule = ag.refreshRule({ task: 'T-1', role: 'reviewer', model: 'claude-opus-5-5' });
@@ -124,7 +124,7 @@ console.log(JSON.stringify({ builder: pt('builder', 'claude-opus-5-5'), reviewer
     writeIn(S, '.studio/gates/builder-f1.json', JSON.stringify({ at: new Date(Date.now() + 1000).toISOString(), rows: [{ id: 'lint', ok: true }, { id: 'game:test', ok: false }] }));
     const pa = task(S, ['pause', id, '--agent', 'builder-f1', '--note', 'out of turns'], who);
     const h = textIn(S, `studio/handoffs/${id}.md`);
-    const k = probe(S, `const ag = await import(${u(S, 'harness/tool-adapters.mjs')}); console.log(JSON.stringify({ k: ag.refreshKickoff ? ag.refreshKickoff(${JSON.stringify(id)}) : '' }));`, env);
+    const k = probe(S, `const ag = await import(${u(S, 'harness/agent.mjs')}); console.log(JSON.stringify({ k: ag.refreshKickoff ? ag.refreshKickoff(${JSON.stringify(id)}) : '' }));`, env);
     await guard('2.78.1 (e, hand-off): a hand-back carries, from harness state, the lane (game/toy/src/panel), the commits the task made (sha + subject, the task\'s own only), the last verify (red, game:test) and the exact next command (fix game:test, npm run verify -- --only game:test, then npm run verify); a refresh relaunch\'s prompt carries that block (fails on 2.78.0: no lane, commits, verdict or next command, and the relaunch only said "read the hand-off")', () => [
       st.status === 0 && pa.status === 0 && /- Lane: game\/toy\/src\/panel/.test(h) && new RegExp(`- Commits since [0-9a-f]{8} \\(2\\): [0-9a-f]{7,} ${id}: restock button; [0-9a-f]{7,} ${id}: restock count`).test(h) && !/T-999999/.test(h)
         && /- Last verify: red \(game:test\)/.test(h) && /- Next command: fix game:test .*npm run verify -- --only game:test, then npm run verify/.test(h)
@@ -139,7 +139,7 @@ console.log(JSON.stringify({ builder: pt('builder', 'claude-opus-5-5'), reviewer
 import path from 'node:path';
 const ev = await import(${u(S, 'harness/event.mjs')});
 const sc = await import(${u(S, 'harness/session-cap.mjs')});
-const ag = await import(${u(S, 'harness/tool-adapters.mjs')});
+const ag = await import(${u(S, 'harness/agent.mjs')});
 const gd = path.join(ev.STUDIO_STATE_DIR, 'gates');
 fs.mkdirSync(path.join(gd, 'out'), { recursive: true });
 const since = Date.now() - 5000;
@@ -163,8 +163,9 @@ const debug = check('builder-n5');
 red('reviewer-n6', 'game:test', 'FAIL a'); red('reviewer-n6', 'golden', 'FAIL b');
 const rev = check('reviewer-n6', { role: 'reviewer' });
 // claude: -c/-r are continue/resume; codex: the resume subcommand (its -c is a config flag).
+const ta = await import(${u(S, 'harness/tool-adapters.mjs')});
 const RESUME = { claude: /^(--resume|--continue|-r|-c|--session-id|--fork-session)$/, codex: /^(resume|--last)$/ };
-const argvs = ['claude', 'codex'].map((tool) => ({ tool, argv: ag.toolCommand(tool, { model: 'm', file: 'f', prompt: 'p', stream: true })?.argv || [] }));
+const argvs = ['claude', 'codex'].map((tool) => ({ tool, argv: ta.toolCommand(tool, { model: 'm', file: 'f', prompt: 'p', stream: true })?.argv || [] }));
 console.log(JSON.stringify({ first, second, endedBy: flag?.endedBy || null, same, off, early, debug, rev, noResume: argvs.every(({ tool, argv }) => argv.length && !argv.some((x) => RESUME[tool].test(x))) }));`, env);
     await guard('2.78.1 (e, fresh agent): a builder\'s verify red on a different cause (game:test, then golden) past half its refresh point hands off (the refresh flag\'s endedBy names both reds, so the launcher relaunches it fresh from the hand-back); the same cause again, STUDIO_REFRESH_ON_NEW_RED=off, under half the point, a session flagged mid-debug (session exception) and a reviewer keep going; a reviewer\'s launch never resumes a session (no --resume/--continue for claude or codex) (fails on 2.78.0: no new-red check: a session went on with the first red\'s context)', () => {
       const j = r.j || {};
@@ -242,7 +243,7 @@ console.log(JSON.stringify({ first, second, endedBy: flag?.endedBy || null, same
     const clean = launch();
     writeIn(W, 'Assets/Half.cs', 'class Half {}\n');
     const dirty = launch();
-    const run = probe(S, `const ag = await import(${u(S, 'harness/tool-adapters.mjs')}); const r = await ag.runAgent({ role: 'engine-porter', agent: 'porter-e2', tool: 'custom', model: 'm', task: ${JSON.stringify(id)} }); console.log(JSON.stringify({ ok: r.ok, skipped: r.skipped || false, message: r.message || '' }));`, { ...env, STUDIO_AGENT_CMD: `"${process.execPath}" -e "process.exit(0)"` });
+    const run = probe(S, `const ag = await import(${u(S, 'harness/agent.mjs')}); const r = await ag.runAgent({ role: 'engine-porter', agent: 'porter-e2', tool: 'custom', model: 'm', task: ${JSON.stringify(id)} }); console.log(JSON.stringify({ ok: r.ok, skipped: r.skipped || false, message: r.message || '' }));`, { ...env, STUDIO_AGENT_CMD: `"${process.execPath}" -e "process.exit(0)"` });
     const same = (p, q) => { try { return fs.realpathSync(p) === fs.realpathSync(q); } catch { return false; } };
     await guard('2.78.1 (e, B-119): an engine pass whose branch is checked out in another clean worktree works in that worktree (named in its note); with uncommitted work there, engineLaunch says where and what to do, and the launch is refused ("no code access") instead of running a session that can\'t reach the code (fails on 2.78.0: git worktree add failed and the session started anyway)', () => [
       id && same(clean.dir || '', W) && clean.reused === true && /already checked out there and clean/.test(clean.note || '') && /checked out in .*uncommitted work \(Assets\/Half\.cs\)/.test(dirty.error || '') && /commit or stash/.test(dirty.error || '') && run.j?.ok === false && /no code access/.test(run.j?.message || ''),

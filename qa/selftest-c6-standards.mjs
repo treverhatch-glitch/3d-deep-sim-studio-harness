@@ -1,6 +1,6 @@
 /**
  * qa/selftest-c6-standards.mjs: the autonomous-standards registry against its tree. The registry validates; every id
- * AS-01..AS-26 is present in order; the doc equals the render of the registry; the structural rules bite on broken
+ * ascends and only a retired one is missing; the doc equals the render of the registry; the structural rules bite on broken
  * copies; the land-contract template and its echo snippets match the table; auditRegistry sorts; and no task id
  * (T-nnn) appears in the registry, the doc or the templates. No child process, no network.
  */
@@ -95,7 +95,7 @@ export async function selftestC6Standards({ dir, report }) {
   const gapIds = reg.standards.filter((e) => e.status === 'P0_gap').map((e) => e.id);
   const realGaps = JSON.stringify(realAudit.gaps) === JSON.stringify(gapIds)
     && JSON.stringify(gapIds.slice(0, 4)) === JSON.stringify(['AS-23', 'AS-24', 'AS-25', 'AS-26']);
-  const realFired = realAudit.fired.includes('AS-01') && realAudit.fired.includes('AS-08') && !realAudit.fired.includes('AS-02');
+  const realFired = realAudit.fired.includes('AS-01') && realAudit.fired.includes('AS-38') && !realAudit.fired.includes('AS-02');
   report('C6 standards: auditRegistry sorts fired, silent and gaps as specified, and the real gaps are AS-23..AS-26',
     a1ok && realGaps && realFired, `${JSON.stringify(a1)} ${JSON.stringify(realAudit)}`);
 

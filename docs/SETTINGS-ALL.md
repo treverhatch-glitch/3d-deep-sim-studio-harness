@@ -659,7 +659,7 @@ The harness sets these in the environment of a command it runs for you (a game s
 ## TOOL_* (5)
 
 - `STUDIO_TOOL_*` · no simple default · harness/agent.mjs, harness/model-tool.mjs, harness/review-family.mjs (+3 more) · [AGENT-TOOLS.md:45](AGENT-TOOLS.md)
-- `STUDIO_TOOL_CLAUDE_CMD` · no simple default · qa/selftest-2585r.mjs, qa/selftest-259e.mjs, qa/selftest-276i.mjs (+7 more) · undocumented
+- `STUDIO_TOOL_CLAUDE_CMD` · no simple default · qa/selftest-2585r.mjs, qa/selftest-259e.mjs, qa/selftest-276i.mjs (+6 more) · undocumented
 - `STUDIO_TOOL_HERMES_CMD` · no simple default · qa/selftest-230o.mjs · undocumented
 - `STUDIO_TOOL_ZZALPHA_CMD` · no simple default · qa/selftest-230o.mjs · undocumented
 - `STUDIO_TOOL_ZZBETA_CMD` · no simple default · qa/selftest-230o.mjs · undocumented
