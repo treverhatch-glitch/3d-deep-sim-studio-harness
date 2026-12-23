@@ -4,6 +4,7 @@
  *   - versions 1 to Sim.CurrentSchemaVersion each have a golden v<N>.json, and a migration step leads from each to the next
  *   - a value an old golden holds has a field in today's classes, or a migration step names it: otherwise it is lost
  *   - the current golden holds exactly today's fields: a field added or removed needs a new version, a step and a golden
+ * A migration step changes the save as plain JSON (SimMigrations.State(save)["Morale"] = 50d), before today's classes read it.
  * Goldens are in the project's Assets/Tests/EditMode/Saves/; a version not there is taken from studio/fixtures/saves/.
  *   saveRules(dir, { root }) -> { problems, warnings }
  * SaveMigrationTests.cs runs the migration itself on the same files.
@@ -103,7 +104,7 @@ function goldenProblems({ label, file }, version, { classes, current, steps }) {
   if (save.SchemaVersion !== version) problems.push(`${label}: its SchemaVersion is ${JSON.stringify(save.SchemaVersion)}, not ${version}`);
   for (const at of got.wrong) problems.push(`${label}: ${at} does not fit the class of today`);
   const fix = `raise Sim.CurrentSchemaVersion to ${current + 1}, add the step from ${current} (SimMigrations) and`
-    + ` ${PROJECT_SAVES}/v${current + 1}.json`;
+    + ` ${PROJECT_SAVES}/v${current + 1}.json (tools/SimCli save)`;
   if (version === current) {
     for (const at of got.missing) problems.push(`${label}: ${at} is a field of today's save and not of version ${current}: ${fix}`);
     for (const at of got.unknown) problems.push(`${label}: version ${current} holds ${at}, which today's save has not: ${fix}`);

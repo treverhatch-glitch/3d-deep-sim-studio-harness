@@ -31,7 +31,7 @@ else {
   const r = spawnSync(dotnet, ['test', path.join(U, 'tools', 'EditorTests')], { encoding: 'utf8', windowsHide: true, timeout: 5 * 60000,
     env: { ...process.env, DOTNET_NOLOGO: '1', DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_CLI_UI_LANGUAGE: 'en' } });
   const m = /Passed!\s+-\s+Failed:\s+0, Passed:\s+(\d+), Skipped:\s+0/.exec(r.stdout || '');
-  ok('every rule holds: names, models and verdicts', r.status === 0 && Number(m?.[1]) >= 31, `${r.stdout}${r.stderr}${r.error || ''}`);
+  ok('every rule holds: names, models and verdicts', r.status === 0 && Number(m?.[1]) >= 49, `${r.stdout}${r.stderr}${r.error || ''}`);
 }
 console.log(`EDITOR-RULES verify summary: ${passed}/${total} ${passed === total ? 'PASS' : 'FAIL'}`);
 process.exit(passed === total ? 0 : 1);

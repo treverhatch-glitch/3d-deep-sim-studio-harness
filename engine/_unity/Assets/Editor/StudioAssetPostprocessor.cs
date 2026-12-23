@@ -59,6 +59,22 @@ namespace Studio.Editor
             public TextureRule[] textureRules = Array.Empty<TextureRule>();
             public int spritePixelsPerUnit;
             public int maxTextureSize;
+            /// <summary>What the asset ledger says a texture holds, for a name that says something else.</summary>
+            public TextureContentRow[] textureContents = Array.Empty<TextureContentRow>();
+        }
+
+        [Serializable]
+        sealed class TextureContentRow
+        {
+            public string path = "";
+            public string content = "";
+        }
+
+        static TextureContent ContentOf(string relPath, bool picture, ImportSettings settings)
+        {
+            foreach (var row in settings.textureContents ?? Array.Empty<TextureContentRow>())
+                if (string.Equals(row.path, relPath, StringComparison.OrdinalIgnoreCase) && StudioTextureNames.Stated(row.content) is TextureContent said) return said;
+            return StudioTextureNames.Read(Path.GetFileNameWithoutExtension(relPath), picture);
         }
 
         static string ImportSettingsPath() =>
@@ -73,7 +89,7 @@ namespace Studio.Editor
             AssetDatabase.RegisterCustomDependency(ImportSettingsDependency, Hash128.Compute(text));
         }
 
-        public override uint GetVersion() => 5;
+        public override uint GetVersion() => 6;
 
         /// <summary>The first texture rule whose pattern matches the path, or null (the 3D settings).</summary>
         static TextureRule RuleFor(string relPath) => RuleFor(relPath, out _);
@@ -165,15 +181,30 @@ namespace Studio.Editor
             }
         }
 
+        /// <summary>
+        /// A .glb is imported by glTFast, which is not a ModelImporter: OnPreprocessModel never hears of it. Its settings are
+        /// serialized fields of its importer (glTFast 6: ImportSettings.cs), set here at the first import of the studio's art.
+        /// </summary>
+        void OnPreprocessAsset()
+        {
+            string ext = Path.GetExtension(assetPath) ?? "";
+            if (!ext.Equals(".glb", StringComparison.OrdinalIgnoreCase) && !ext.Equals(".gltf", StringComparison.OrdinalIgnoreCase)) return;
+            if (assetImporter is ModelImporter || !StudioModelImport.TakesPresets(IsStudioArt(assetPath), assetImporter.importSettingsMissing)) return;
+            var fields = new SerializedObject(assetImporter);
+            foreach (var preset in StudioModelImport.GltfPresets(RiggedFolderRe.IsMatch(assetPath)))
+            {
+                var field = fields.FindProperty(preset.Key);
+                if (field == null) Debug.LogError($"[StudioAssetPostprocessor] {assetPath}: its importer has no {preset.Key}: the .glb presets are for another glTFast");
+                else if (field.propertyType == SerializedPropertyType.Boolean) field.boolValue = preset.Value != 0;
+                else field.intValue = preset.Value;
+            }
+            fields.ApplyModifiedPropertiesWithoutUndo();
+        }
+
         void OnPreprocessModel()
         {
             string ext = Path.GetExtension(assetPath) ?? "";
-            if (!ext.Equals(".fbx", StringComparison.OrdinalIgnoreCase)
-                && !ext.Equals(".glb", StringComparison.OrdinalIgnoreCase)
-                && !ext.Equals(".gltf", StringComparison.OrdinalIgnoreCase))
-            {
-                return;
-            }
+            if (!ext.Equals(".fbx", StringComparison.OrdinalIgnoreCase)) return;
             var imp = assetImporter as ModelImporter;
             if (imp == null) return;
 
@@ -212,10 +243,10 @@ namespace Studio.Editor
             context.DependsOnCustomDependency(ImportSettingsDependency);
             var rule = RuleFor(assetPath, out var settings);
             if (rule == null && !IsStudioArt(assetPath)) return;
-            var content = StudioTextureNames.Read(Path.GetFileNameWithoutExtension(assetPath));
+            bool isUi = UiSpriteFolderRe.IsMatch(assetPath);
+            var content = ContentOf(assetPath, isUi || rule != null, settings);
             bool isNormal = content == TextureContent.Normal;
             bool isLinearData = content != TextureContent.Color;
-            bool isUi = UiSpriteFolderRe.IsMatch(assetPath);
             if (settings.maxTextureSize > imp.maxTextureSize) imp.maxTextureSize = settings.maxTextureSize;
             if (rule != null && !isNormal)
             {

@@ -27,6 +27,8 @@ namespace Studio.Game.Day1Plumbing
         public AudioMixer MasterMixer;
         public GameSettingsProfile Profile = new GameSettingsProfile();
 
+        const int SettingsVersion = 1;
+
         public static string DefaultSettingsPath =>
             Path.Combine(Application.persistentDataPath, "studio-settings.json");
 
@@ -39,20 +41,7 @@ namespace Studio.Game.Day1Plumbing
         public void Load(string filePath = null)
         {
             string p = string.IsNullOrEmpty(filePath) ? DefaultSettingsPath : filePath;
-            if (!File.Exists(p))
-            {
-                Profile = new GameSettingsProfile();
-                return;
-            }
-            try
-            {
-                var loaded = JsonUtility.FromJson<GameSettingsProfile>(File.ReadAllText(p));
-                Profile = loaded ?? new GameSettingsProfile();
-            }
-            catch
-            {
-                Profile = new GameSettingsProfile();
-            }
+            Profile = StudioSaveFile.Read(p, JsonUtility.FromJson<GameSettingsProfile>, out _) ?? new GameSettingsProfile();
         }
 
         public void Save(string filePath = null)
@@ -60,10 +49,8 @@ namespace Studio.Game.Day1Plumbing
             string p = string.IsNullOrEmpty(filePath) ? DefaultSettingsPath : filePath;
             string dir = Path.GetDirectoryName(p);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            string tmp = p + ".tmp";
-            File.WriteAllText(tmp, JsonUtility.ToJson(Profile, true));
-            if (File.Exists(p)) File.Delete(p);
-            File.Move(tmp, p);
+            var why = StudioSaveFile.Write(p, JsonUtility.ToJson(Profile, true), SettingsVersion);
+            if (why != null) Debug.LogWarning("[settings] " + why);
         }
 
         public void Apply()

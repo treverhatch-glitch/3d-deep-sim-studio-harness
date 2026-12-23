@@ -17,7 +17,7 @@
   <ItemGroup>
     <Compile Include="../../Assets/Tests/EditMode/*.cs" />
     <!-- The save path has no engine types: its tests run here and in the editor. -->
-    <Compile Include="../../Assets/Game/StudioBridgeJson.cs;../../Assets/Game/StudioSaveFile.cs;../../Assets/Game/StudioSimSave.cs" />
+    <Compile Include="../../Assets/Game/StudioBridgeJson.cs;../../Assets/Game/StudioSaveFile.cs;../../Assets/Game/StudioSaveSlots.cs" />
     <Compile Include="../../Assets/Tests/PlayMode/StudioSaveFileTests.cs;../../Assets/Tests/PlayMode/SaveRoundTripTests.cs" />
   </ItemGroup>
   <ItemGroup>

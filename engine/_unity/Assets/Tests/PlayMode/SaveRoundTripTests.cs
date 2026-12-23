@@ -1,5 +1,5 @@
 // What the player saves is what comes back. Every public field of the state, however deep, gets a value of its own; a
-// field someone adds to the sim and forgets in StudioSimSave fails here by name. Plain .NET runs this file too.
+// field of a kind the save cannot hold fails here by name. Plain .NET runs this file too.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -57,13 +57,12 @@ namespace Studio.Game.Tests
             var folder = Path.Combine(Path.GetTempPath(), "studio-round-" + Guid.NewGuid().ToString("N"));
             try
             {
-                var file = Path.Combine(folder, "slot.json");
-                var w = new StudioJsonWriter().BeginObject();
-                StudioSimSave.Write(w, s);
-                StudioSaveFile.Write(file, w.EndObject().ToString());
-                var back = StudioSaveFile.Read(file, t => StudioSimSave.Read((Dictionary<string, object>)StudioJson.Parse(t)), out var why);
+                var slots = new StudioSaveSlots(folder);
+                Assert.IsNull(slots.Save("slot", s, 5, out _));
+                var back = slots.Load("slot", out var why);
                 Assert.IsNull(why);
-                return back;
+                Assert.AreEqual(5, back.Asked);
+                return back.State;
             }
             finally { Directory.Delete(folder, true); }
         }
@@ -89,6 +88,33 @@ namespace Studio.Game.Tests
                 Assert.AreEqual(Sim.ComputeStateHash(game), Sim.ComputeStateHash(loaded), $"tick {t}");
                 Sim.Advance(game, Sim.ExpandPolicy(game, t));
                 Sim.Advance(loaded, Sim.ExpandPolicy(loaded, t));
+            }
+        }
+
+        [Test]
+        public void EveryFieldOfTheStateIsInItsHash()
+        {
+            var state = Sim.CreateInitialState(3);
+            Sim.Advance(state, new[] { SimAction.Spawn("crate", "one", 1, 2) });
+            var same = new List<string>();
+            Touch(state, "state", state, same);
+            CollectionAssert.IsEmpty(same, "changed, and the hash did not notice: " + string.Join("; ", same));
+        }
+
+        /// <summary>Changes each value in turn, however deep, and puts it back.</summary>
+        static void Touch(object o, string at, SimState state, List<string> same)
+        {
+            foreach (var f in o.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance))
+            {
+                var was = f.GetValue(o);
+                var here = $"{at}.{f.Name}";
+                if (was is IList list) { foreach (var x in list) Touch(x, here + "[]", state, same); continue; }
+                if (was != null && !(was is string) && !was.GetType().IsPrimitive) { Touch(was, here, state, same); continue; }
+                object other = was is bool b ? !b : was is string t ? t + "x" : Convert.ChangeType(Convert.ToDouble(was) + 1, f.FieldType);
+                var before = Sim.ComputeStateHash(state);
+                f.SetValue(o, other);
+                if (Sim.ComputeStateHash(state) == before) same.Add(here);
+                f.SetValue(o, was);
             }
         }
     }

@@ -13,6 +13,14 @@ namespace Studio.Sim.Tests
         public void OnlyTheFirstImportOfTheStudiosArtTakesThePresets(bool studioArt, bool first, bool expected) =>
             Assert.AreEqual(expected, StudioModelImport.TakesPresets(studioArt, first));
 
+        [Test]
+        public void AGlbHasClipsOnlyInAFolderForRiggedModels()
+        {
+            int Clips(bool rigged) => StudioModelImport.GltfPresets(rigged).Single(p => p.Key == "importSettings.animationMethod").Value;
+            Assert.AreEqual(2, Clips(true));
+            Assert.AreEqual(0, Clips(false));
+        }
+
         static string Said(bool studioArt, float scale, bool readable, bool rig, bool folder) =>
             string.Join(",", StudioModelImport.Kept(studioArt, scale, readable, rig, folder).Select(k => k.Key));
 

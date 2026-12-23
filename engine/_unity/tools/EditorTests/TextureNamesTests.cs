@@ -20,6 +20,15 @@ namespace Studio.Sim.Tests
         [TestCase("wall_arm_1k", TextureContent.Data)]
         [TestCase("T_Metal_BaseColor", TextureContent.Color)]
         [TestCase("normal_guy_albedo", TextureContent.Color)]
+        [TestCase("Brick_NormalOpenGL", TextureContent.Normal)]
+        [TestCase("Brick_NormalDirectX", TextureContent.Normal)]
+        [TestCase("robot_arm", TextureContent.Color)]
+        [TestCase("iron_mask", TextureContent.Color)]
+        [TestCase("gold_metal", TextureContent.Color)]
+        [TestCase("lava_flow", TextureContent.Color)]
+        [TestCase("metal", TextureContent.Color)]
+        [TestCase("T_Iron_Mask", TextureContent.Data)]
+        [TestCase("iron_mask_2k", TextureContent.Data)]
         [TestCase("rough_seas_painting", TextureContent.Color)]
         [TestCase("robot_arm_diffuse_2k", TextureContent.Color)]
         [TestCase("hero", TextureContent.Color)]
@@ -27,5 +36,17 @@ namespace Studio.Sim.Tests
         [TestCase("", TextureContent.Color)]
         public void TheNameSaysWhatIsInside(string name, TextureContent expected) =>
             Assert.AreEqual(expected, StudioTextureNames.Read(name));
+
+        [TestCase("button_normal")]
+        [TestCase("T_Button_Normal_2k")]
+        [TestCase("icon_mask_1k")]
+        public void APictureForTheScreenIsAlwaysColour(string name) => Assert.AreEqual(TextureContent.Color, StudioTextureNames.Read(name, true));
+
+        [TestCase("Data", TextureContent.Data)]
+        [TestCase("normal", TextureContent.Normal)]
+        [TestCase("colour", TextureContent.Color)]
+        [TestCase("shiny", null)]
+        [TestCase(null, null)]
+        public void TheLedgerSaysOneOfThreeThings(string said, TextureContent? expected) => Assert.AreEqual(expected, StudioTextureNames.Stated(said));
     }
 }

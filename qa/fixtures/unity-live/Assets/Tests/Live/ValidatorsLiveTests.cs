@@ -32,17 +32,41 @@ public class ValidatorsLiveTests
         Assert.IsTrue(report.AllOk, string.Join("\n", said));
     }
 
-    [Test]
-    public void AMissingScriptIsRefused()
+    static string LostObject() => string.Join("\n", "%YAML 1.1", "%TAG !u! tag:unity3d.com,2011:",
+        "--- !u!1 &100", "GameObject:", "  m_ObjectHideFlags: 0", "  serializedVersion: 6", "  m_Component:", "  - component: {fileID: 400}",
+        "  - component: {fileID: 11400}", "  m_Layer: 0", "  m_Name: Lost", "  m_IsActive: 1", "--- !u!4 &400", "Transform:",
+        "  m_GameObject: {fileID: 100}", "  m_LocalScale: {x: 1, y: 1, z: 1}", "  m_Children: []", "  m_Father: {fileID: 0}",
+        "--- !u!114 &11400", "MonoBehaviour:", "  m_GameObject: {fileID: 100}", "  m_Enabled: 1",
+        "  m_Script: {fileID: 11500000, guid: 00000000000000000000000000dead01, type: 3}", "");
+
+    [TestCase("/Lost.prefab")]
+    [TestCase("/Lost.unity", Description = "a scene nobody has open")]
+    public void AMissingScriptIsRefused(string file)
     {
-        File.WriteAllText(Planted + "/Lost.prefab", string.Join("\n", "%YAML 1.1", "%TAG !u! tag:unity3d.com,2011:",
-            "--- !u!1 &100", "GameObject:", "  m_ObjectHideFlags: 0", "  serializedVersion: 6", "  m_Component:", "  - component: {fileID: 400}",
-            "  - component: {fileID: 11400}", "  m_Layer: 0", "  m_Name: Lost", "  m_IsActive: 1", "--- !u!4 &400", "Transform:",
-            "  m_GameObject: {fileID: 100}", "  m_LocalScale: {x: 1, y: 1, z: 1}", "  m_Children: []", "  m_Father: {fileID: 0}",
-            "--- !u!114 &11400", "MonoBehaviour:", "  m_GameObject: {fileID: 100}", "  m_Enabled: 1",
-            "  m_Script: {fileID: 11500000, guid: 00000000000000000000000000dead01, type: 3}", ""));
-        AssetDatabase.ImportAsset(Planted + "/Lost.prefab", ImportAssetOptions.ForceSynchronousImport);
-        StringAssert.Contains("Lost", string.Join("\n", Ask("missing-scripts")));
+        File.WriteAllText(Planted + file, LostObject());
+        AssetDatabase.ImportAsset(Planted + file, ImportAssetOptions.ForceSynchronousImport);
+        StringAssert.Contains(file.Substring(1) + ": Lost has 1 missing script", string.Join("\n", Ask("missing-scripts")));
+    }
+
+    /// <summary>A .glb of the studio's art gets the importer's presets once, and keeps what somebody chose afterwards.</summary>
+    [TestCase("Assets/Art/Live/crate.glb", 0)]
+    [TestCase("Assets/Art/Live/Characters/crate.glb", 2)]
+    public void AGlbGetsThePresetsAtItsFirstImport(string path, int clips)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.Copy("Assets/Tests/Live/Refinery/crate.glb", path, true);
+            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport);
+            var fields = new SerializedObject(AssetImporter.GetAtPath(path));
+            Assert.IsTrue(fields.FindProperty("importSettings.generateMipMaps").boolValue, "mipmaps");
+            Assert.AreEqual(clips, fields.FindProperty("importSettings.animationMethod").intValue, "clips");
+            fields.FindProperty("importSettings.generateMipMaps").boolValue = false;
+            fields.ApplyModifiedPropertiesWithoutUndo();
+            AssetImporter.GetAtPath(path).SaveAndReimport();
+            Assert.IsFalse(new SerializedObject(AssetImporter.GetAtPath(path)).FindProperty("importSettings.generateMipMaps").boolValue, "a person's choice is kept");
+        }
+        finally { AssetDatabase.DeleteAsset("Assets/Art/Live"); }
     }
 
     [Test]

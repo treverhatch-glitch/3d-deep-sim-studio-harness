@@ -30,7 +30,9 @@ namespace Studio.Game
         int captureHeight = DefaultHeight;
         readonly List<GameObject> helperObjects = new List<GameObject>();
 
+#if !SHIP_BUILD // no flag starts the tour in the store build
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+#endif
         static void AutoBoot()
         {
             string dir = Arg("-sliceShotTour", null);

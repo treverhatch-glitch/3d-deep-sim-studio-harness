@@ -11,37 +11,18 @@ namespace Studio.Sim
     public static partial class Sim
     {
         /// <summary>The save envelope's version (SimSaveEnvelope). It is not part of SimState or of its hash.</summary>
-        public const int CurrentSchemaVersion = 2;
+        public const int CurrentSchemaVersion = 3;
         public const int TicksPerDay = 10;
 
-        /// <summary>SHA-256 of the state as invariant text, the same on CoreCLR and Mono.</summary>
+        /// <summary>SHA-256 of every public field of the state (SimText), its tuning and action log too: the same on CoreCLR and Mono.</summary>
         public static string ComputeStateHash(SimState s)
         {
             if (s == null) return "";
-            var ci = CultureInfo.InvariantCulture;
-            var sb = new StringBuilder(256);
-            sb.Append("seed=").Append(s.Seed.ToString(ci))
-              .Append("|rng=").Append(s.RngState.ToString(ci))
-              .Append("|tick=").Append(s.Tick.ToString(ci))
-              .Append("|p=").Append(s.Paused ? '1' : '0')
-              .Append("|w=").Append(s.Won ? '1' : '0')
-              .Append("|l=").Append(s.Lost ? '1' : '0')
-              .Append("|c=").Append(s.Credits.ToString(ci))
-              .Append("|e=").Append(s.Energy.ToString(ci));
-            for (int i = 0; i < s.Entities.Count; i++)
-            {
-                var e = s.Entities[i];
-                sb.Append("|ent:").Append(e.Id).Append(',').Append(e.Kind).Append(',')
-                  .Append(e.X.ToString("R", ci)).Append(',')
-                  .Append(e.Y.ToString("R", ci)).Append(',')
-                  .Append(e.Z.ToString("R", ci)).Append(',')
-                  .Append(e.Speed.ToString(ci));
-            }
             using (var sha = SHA256.Create())
             {
-                var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString()));
+                var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(SimText.Write(s)));
                 var hex = new StringBuilder(hash.Length * 2);
-                for (int i = 0; i < hash.Length; i++) hex.Append(hash[i].ToString("x2", ci));
+                for (int i = 0; i < hash.Length; i++) hex.Append(hash[i].ToString("x2", CultureInfo.InvariantCulture));
                 return hex.ToString();
             }
         }
@@ -88,12 +69,11 @@ namespace Studio.Sim
         /// <summary>A run from tick 0.</summary>
         public static StepResult RunTick0ColdStart(uint seed, int ticks) => Step(seed, null, ticks, ExpandPolicy);
 
-        /// <summary>A run that starts from a saved envelope.</summary>
+        /// <summary>A run that starts from a save (SimSave.Load brings an older one up to date).</summary>
         public static StepResult StartMidgame(SimSaveEnvelope checkpoint, int ticks)
         {
             if (checkpoint == null || checkpoint.State == null) throw new ArgumentNullException(nameof(checkpoint));
-            var migrated = SimMigrations.Migrate(checkpoint, CurrentSchemaVersion);
-            return Step(migrated.Seed, migrated.State, ticks, ExpandPolicy);
+            return Step(checkpoint.Seed, checkpoint.State, ticks, ExpandPolicy);
         }
 
         public static SimSaveEnvelope CreateCheckpoint(uint seed, int day, string rulesHash, int ticksPerDay = TicksPerDay)

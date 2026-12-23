@@ -23,7 +23,11 @@ namespace Studio.Game
 
         static float Read(string name, float min, float max, float fallback)
         {
+#if SHIP_BUILD // a player's environment does not change the game's speed
+            string raw = null;
+#else
             var raw = Environment.GetEnvironmentVariable(name);
+#endif
             if (string.IsNullOrEmpty(raw) || !float.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var v)) return fallback;
             return v >= min && v <= max ? v : fallback;
         }

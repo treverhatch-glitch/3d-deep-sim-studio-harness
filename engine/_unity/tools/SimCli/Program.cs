@@ -9,6 +9,7 @@ using System.Text;
 using Studio.Sim;
 
 // dotnet run --project tools/SimCli -- parity 1,2,3,4,5
+// dotnet run --project tools/SimCli -- save [--seed 1337] [--ticks 70]: a golden save, by the writer the game saves with
 // dotnet run --project tools/SimCli -- sweep [--seeds 1,2,3] [--knob spawnCost --values 200,400] [--out report.json]
 //   The report of the harness's scripts/balance-sweep.mjs, for this sim: the same rules and the same JSON, which
 //   `npm run balance -- --from report.json` shows. Limits: --max-choice-share 0.6 --max-resource 1e9 --max-ticks 600
@@ -29,6 +30,7 @@ public static class Program
         var verb = args.Length > 0 ? args[0] : "";
         if (verb == "parity") return Parity(args);
         if (verb == "play") return PlayVerb.Run(args);
+        if (verb == "save") return PlayVerb.Save(args);
         if (verb != "sweep") return Refuse(Usage);
         try { return Sweep(args); }
         catch (Exception e) when (e is ArgumentException || e is FormatException || e is OverflowException) { return Refuse($"{e.Message}\n{Usage}"); }

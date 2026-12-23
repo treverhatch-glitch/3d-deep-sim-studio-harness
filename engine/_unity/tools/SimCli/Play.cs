@@ -24,6 +24,15 @@ public static class PlayVerb
         return 0;
     }
 
+    public static int Save(string[] args)
+    {
+        int At(string name, int otherwise) { int i = Array.IndexOf(args, name); return i < 0 ? otherwise : int.Parse(args[i + 1], CultureInfo.InvariantCulture); }
+        var state = Sim.CreateInitialState((uint)At("--seed", 1337));
+        for (int t = 1; t <= At("--ticks", 70); t++) Sim.Advance(state, Sim.ExpandPolicy(state, t));
+        Console.WriteLine(SimSave.Text(state, state.ActionLog.Count, "golden"));
+        return 0;
+    }
+
     static string Line(uint seed, int ticks, bool idle, Tuning tuning)
     {
         var state = Sim.CreateInitialState(seed, tuning);

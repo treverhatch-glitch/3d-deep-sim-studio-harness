@@ -212,11 +212,24 @@ const POSTPROCESSOR_REL = 'Assets/Editor/StudioAssetPostprocessor.cs';
 export const SPRITE_FOLDERS = Object.freeze(['Sprites', 'PixelArt', 'Tiles', 'Tilemaps']);
 
 /**
+ * What the ledger says a texture holds, for a name the importer would misread: a row of studio/assets/manifest.json with
+ * "texture": "color" | "normal" | "data". { textureContents: [{ path, content }] } with paths inside the project, or {}.
+ */
+function statedTextures(root, unityDir) {
+  if (!unityDir) return {};
+  const base = `${slash(path.relative(root, unityDir))}/`;
+  const rows = readJson(path.join(root, 'studio', 'assets', 'manifest.json'), null)?.assets;
+  const said = (Array.isArray(rows) ? rows : []).filter((r) => ['color', 'normal', 'data'].includes(r?.texture) && String(r.file).startsWith(base));
+  const list = said.map((r) => ({ path: r.file.slice(base.length), content: r.texture })).sort((a, b) => (a.path < b.path ? -1 : 1));
+  return list.length ? { textureContents: list } : {};
+}
+
+/**
  * The texture rules for the game's dimension: { version, dimension, textureRules: [{ name, match, filter, mipmaps,
  * lossless }] }. The first rule whose pattern matches the asset's path applies; no match keeps the 3D settings. 2d: every
  * texture is a sprite; 2.5d: those in the sprite folders; 3d: only in folders the game names (assets.sprites.folders).
  */
-export function importSettings(root) {
+export function importSettings(root, unityDir = null) {
   // Read here, not through unity-craft.mjs craftConfig: its imports reach engine.mjs, and the done gates import this file.
   const game = readJson(path.join(root, 'studio', 'game.json'), null);
   const dimension = ['2d', '2.5d'].includes(game?.dimension) ? game.dimension : '3d';
@@ -229,7 +242,7 @@ export function importSettings(root) {
   const sprite = { name: 'sprite', match, filter: own.filter === 'bilinear' ? 'bilinear' : 'point', mipmaps: false, lossless: true };
   const ppu = match && Number(game?.assets?.spritePpu) > 0 ? { spritePixelsPerUnit: Number(game.assets.spritePpu) } : {};
   const max = budgetsChosen(game?.assets) ? { maxTextureSize: flatCeilings(game.assets).maxTexturePx } : {};
-  return { version: 1, dimension, textureRules: match ? [sprite] : [], ...ppu, ...max };
+  return { version: 1, dimension, textureRules: match ? [sprite] : [], ...ppu, ...max, ...statedTextures(root, unityDir) };
 }
 
 /** The rule for one asset path, as the postprocessor picks it, or null (the 3D settings). */
@@ -246,15 +259,15 @@ export function importProjects(root) {
 
 export function writeImportSettings({ root, unityDir }) {
   const file = path.join(unityDir, IMPORT_SETTINGS_REL);
-  writeJson(file, importSettings(root));
+  writeJson(file, importSettings(root, unityDir));
   return file;
 }
 
 /** What is wrong with a project's import settings against game.json, or ''. No file at all means the 3D settings. */
 export function importSettingsProblem({ root, unityDir }) {
-  const want = importSettings(root);
+  const want = importSettings(root, unityDir);
   const has = readJson(path.join(unityDir, IMPORT_SETTINGS_REL), null);
-  if (has ? JSON.stringify(has) === JSON.stringify(want) : !want.textureRules.length) return '';
+  if (has ? JSON.stringify(has) === JSON.stringify(want) : !want.textureRules.length && !want.textureContents) return '';
   const rel = slash(path.relative(root, unityDir));
   return `${rel}/${IMPORT_SETTINGS_REL} ${has ? 'does not match' : 'is missing for'} studio/game.json (dimension ${want.dimension}):`
     + ` npm run asset -- import-settings ${rel}`;

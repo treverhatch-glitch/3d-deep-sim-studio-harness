@@ -13,6 +13,18 @@ namespace Studio.Editor
         /// </summary>
         public static bool TakesPresets(bool studioArt, bool firstImport) => studioArt && firstImport;
 
+        /// <summary>
+        /// The same choices for a .glb, by the names glTFast's importer keeps them under: mipmaps on (its own default is off, and a
+        /// far wall then flickers), no second copy in memory, and Mecanim clips in a folder for rigged models, no clips elsewhere.
+        /// </summary>
+        public static List<KeyValuePair<string, int>> GltfPresets(bool rigged) => new List<KeyValuePair<string, int>>
+        {
+            new KeyValuePair<string, int>("importSettings.generateMipMaps", 1),
+            new KeyValuePair<string, int>("importSettings.texturesReadable", 0),
+            new KeyValuePair<string, int>("importSettings.anisotropicFilterLevel", 4),
+            new KeyValuePair<string, int>("importSettings.animationMethod", rigged ? 2 : 0), // AnimationMethod: None, Legacy, Mecanim
+        };
+
         /// <summary>What a kept setting is warned about: (rule, what), the rule being what a waiver names.</summary>
         public static List<KeyValuePair<string, string>> Kept(bool studioArt, float scale, bool readable, bool hasRig, bool inRiggedFolder)
         {

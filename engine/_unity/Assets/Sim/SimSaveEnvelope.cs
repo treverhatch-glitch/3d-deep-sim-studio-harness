@@ -8,6 +8,8 @@ namespace Studio.Sim
         public uint Seed;
         public int Day;
         public int Tick;
+        /// <summary>How often the player asked for a unit: the game makes each unit's id from it.</summary>
+        public int Asked;
         public string StateHash = "";
         public SimState State;
     }

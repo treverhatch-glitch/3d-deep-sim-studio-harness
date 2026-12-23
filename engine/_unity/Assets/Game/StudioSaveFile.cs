@@ -1,22 +1,47 @@
-// A save file that outlives a crash. Write puts the whole text into a new file and swaps it in, and the save it replaces
-// stays beside it as <file>.bak. Read takes the save, or the backup when the save is cut off or damaged, and says so. No
-// engine types and no rules of the game: the caller turns the text into its state.
+// A save file that outlives a crash, a full disk and an older build. The text goes into a file of its own, is forced to the disk,
+// and is swapped in; the save it replaces stays beside it as <file>.bak. The last line of a file is its seal: the version of the
+// game that wrote it and a checksum. A damaged save never becomes the backup, and a build never writes over a save of a later
+// one. A file without a seal is from before there was one, and is read as it is. No engine types and no rules of the game.
 using System;
+using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Studio.Game
 {
     public static class StudioSaveFile
     {
+        const string Seal = "\n#studio-save ";
+        static readonly object gate = new object();
+
         public static string BackupOf(string file) => file + ".bak";
 
-        public static void Write(string file, string text)
+        /// <summary>null when the save is on the disk, else why it was not written: what was there before is untouched.</summary>
+        public static string Write(string file, string text, int version)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file)));
-            var next = file + ".tmp";
-            File.WriteAllText(next, text);
-            if (File.Exists(file)) File.Replace(next, file, BackupOf(file));
-            else File.Move(next, file);
+            // One write at a time in this process. Another process has a next file of its own, and the swap is one step for both.
+            lock (gate)
+            {
+                var next = $"{file}.{Guid.NewGuid():N}.tmp";
+                try
+                {
+                    int there = Math.Max(VersionIn(file), VersionIn(BackupOf(file)));
+                    if (there > version) return $"{Path.GetFileName(file)} is of a later version of the game ({there}, this is {version}): it is kept";
+                    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file)));
+                    var bytes = new UTF8Encoding(false).GetBytes(text + Seal + version.ToString(CultureInfo.InvariantCulture) + " " + Sum(text) + "\n");
+                    using (var f = new FileStream(next, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    {
+                        f.Write(bytes, 0, bytes.Length);
+                        f.Flush(true);
+                    }
+                    if (!File.Exists(file)) File.Move(next, file);
+                    else File.Replace(next, file, Whole(file) ? BackupOf(file) : null);
+                    return null;
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return $"{Path.GetFileName(file)} could not be written: {e.Message}"; }
+                finally { try { File.Delete(next); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { } }
+            }
         }
 
         /// <summary>
@@ -32,7 +57,7 @@ namespace Studio.Game
             {
                 try
                 {
-                    var state = parse(File.ReadAllText(from));
+                    var state = parse(Opened(File.ReadAllText(from), out _));
                     if (state != null)
                     {
                         if (why != null) why = $"loaded the backup: {why}";
@@ -44,6 +69,49 @@ namespace Studio.Game
                 catch (Exception e) { why = Join(why, $"{Path.GetFileName(from)}: {e.GetType().Name}: {e.Message}"); }
             }
             return null;
+        }
+
+        /// <summary>The text inside the seal. FormatException when the checksum is another's. version: 0 without a seal.</summary>
+        static string Opened(string all, out int version)
+        {
+            version = 0;
+            int at = all.LastIndexOf(Seal, StringComparison.Ordinal);
+            if (at < 0) return all;
+            var parts = all.Substring(at + Seal.Length).Trim().Split(' ');
+            var text = all.Substring(0, at);
+            if (parts.Length != 2 || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out version) || parts[1] != Sum(text))
+                throw new FormatException("the checksum does not fit: the save was cut off or changed");
+            return text;
+        }
+
+        /// <summary>Is the file worth keeping as the backup? With a seal the checksum says so; without one it must be whole JSON.</summary>
+        static bool Whole(string file)
+        {
+            try
+            {
+                var text = Opened(File.ReadAllText(file), out int version);
+                if (version == 0) StudioJson.Parse(text);
+                return true;
+            }
+            catch (Exception e) when (e is FormatException || e is IOException) { return false; }
+        }
+
+        /// <summary>The version of the game that wrote the file; 0 when it has no seal, is damaged or is not there.</summary>
+        public static int VersionIn(string file)
+        {
+            if (!File.Exists(file)) return 0;
+            try { Opened(File.ReadAllText(file), out int version); return version; }
+            catch (Exception e) when (e is FormatException || e is IOException) { return 0; }
+        }
+
+        static string Sum(string text)
+        {
+            using (var sha = SHA256.Create())
+            {
+                var hex = new StringBuilder(64);
+                foreach (var b in sha.ComputeHash(Encoding.UTF8.GetBytes(text))) hex.Append(b.ToString("x2", CultureInfo.InvariantCulture));
+                return hex.ToString();
+            }
         }
 
         static string Join(string a, string b) => a == null ? b : a + "; " + b;

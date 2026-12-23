@@ -95,17 +95,10 @@ namespace Studio.Sim.Tests
 
 
         [Test]
-        public void SaveSchemaMigrationRoundTripAndMissingMigrationFails()
+        public void AMissingMigrationStepIsAnErrorAndNotASkip()
         {
-            var env = Sim.CreateCheckpoint(1, 7, "test-rules");
-            env.SchemaVersion = 1;
-            var migrated = SimMigrations.Migrate(env, Sim.CurrentSchemaVersion);
-            Assert.AreEqual(Sim.CurrentSchemaVersion, migrated.SchemaVersion);
-            Assert.AreEqual(Sim.ComputeStateHash(migrated.State), migrated.StateHash);
-
-            var missing = Sim.CreateCheckpoint(1, 7, "test-rules");
-            missing.SchemaVersion = 1;
-            Assert.Throws<MissingMigrationException>(() => SimMigrations.Migrate(missing, 3));
+            var save = (System.Collections.Generic.Dictionary<string, object>)SimText.Parse(SimSave.Text(Sim.CreateInitialState(1)));
+            Assert.Throws<MissingMigrationException>(() => SimMigrations.Migrate(save, Sim.CurrentSchemaVersion + 1));
         }
 
         [Test]

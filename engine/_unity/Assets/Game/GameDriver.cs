@@ -58,7 +58,21 @@ namespace Studio.Game
         static void Boot()
         {
             if (Instance != null || !ShouldAutoBoot()) return;
-            new GameObject("Game").AddComponent<GameDriver>();
+            var game = new GameObject("Game").AddComponent<GameDriver>();
+            if (PlayerStartedIt(Environment.GetCommandLineArgs())) game.ContinueLastGame(); // GameDriver.Save.cs
+        }
+
+        /// <summary>False when a tool started the game for a picture, a playthrough or a comparison: it wants the same new game each time.</summary>
+        static bool PlayerStartedIt(string[] args)
+        {
+#if SHIP_BUILD
+            return true;
+#else
+            foreach (var arg in args)
+                if (arg.StartsWith("-studio", StringComparison.OrdinalIgnoreCase) || arg.StartsWith("-slice", StringComparison.OrdinalIgnoreCase)
+                    || arg == "-batchmode") return false;
+            return !Application.isEditor;
+#endif
         }
 
         void Awake()
@@ -113,6 +127,7 @@ namespace Studio.Game
 
         void Update()
         {
+            AutosaveWhenDue();
             foreach (var e in State.Entities)
             {
                 if (!views.TryGetValue(e.Id, out var go))
