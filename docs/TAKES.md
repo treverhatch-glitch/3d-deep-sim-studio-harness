@@ -15,10 +15,11 @@ npm run takes -- pick TK-1 b --by Hatch
 - Then each take is built and photographed: the same seed, the same shot list, so a difference between two pictures is a
   difference between two takes. That needs Unity with its Windows build module and a graphics card. Without them the takes are
   there with no pictures, and the reason is shown.
-- **Pick** lands the winner through every gate of the land script and removes the other takes, folders and branches. Only a
-  person can pick or drop. `--no-land` keeps the winner's branch and lands nothing.
-- A winner that a gate refuses is not lost: its branch stays, and `show` says what refused it.
+- **Pick** lands the winner through every gate of the land script. Only when it has landed are the other takes taken away, folders and
+  branches; a winner that a gate refuses leaves every take where it was, and `show` says what refused it. Only a person can pick or
+  drop. `--no-land` keeps the winner's branch, lands nothing and takes nothing away.
+- A take marked green was judged by the rules that are committed, not by rules it changed: one that changes what judges it says so.
 
 Three takes cost three sessions, and a set has a limit: `--max-usd` (5 dollars a take when you do not say). When its sessions
-together reach it, all of them are ended; what they had made by then can still be picked. The daily token cap and the spend budgets are asked before they start, and stopping the
-studio ends them within ten seconds. A session ends after 90 minutes. What each cost is in the studio's record.
+together reach it, all of them are ended; what they had made by then can still be picked. The daily token cap and the spend budgets are asked before they start, and
+stopping the studio ends them within ten seconds. If the runner itself is killed, the next `takes` command ends the sessions it left. A session ends after 90 minutes. What each cost is in the studio's record.

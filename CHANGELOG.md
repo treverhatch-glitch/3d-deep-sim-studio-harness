@@ -4,6 +4,24 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [4.1.0] — 2026-12-23
+"Hardened." The rest of the 23 December audit: what could lose a player's game, a studio's money or a check's meaning.
+- **A built player is played in CI.** On every pull request that touches the template: a new game is made, built for Linux and played for
+  a minute with real clicks and keys. A blank, pink or frozen picture, a dead button, a lost save or an exception is red.
+- **Saves.** A built game saves by itself (every minute, on pause, on quit) and goes on where it was. A save is sealed with a checksum,
+  written through to the disk, and an older one is brought up to date from its raw text before today's classes read it. The state hash
+  covers every field of the state; recorded games were made again, with the same endings.
+- **Checks nobody can study for.** A new game gets six seeds of its own outside every checkout, and the land plays them
+  ([docs/HOLDOUT.md](docs/HOLDOUT.md)). The recorded games and the tests the target has are read-only to a builder.
+- **Judged by the base.** `task done`, the merge train and the land run the protected-files check from the base branch's copy: a lane that
+  edits the check is not judged by its edit. What judges a land, and `.claude/`, are protected files now.
+- **Takes** keep every choice until the winner has landed, end the paid sessions a killed runner left, and stop at `--max-usd`.
+- **One lock that two cannot hold** for the lands and the trains; "the rules are green" counts for one tree only.
+- **Meshy and ElevenLabs** on models that are not about to retire; a bought mesh that was cut off is fetched, not bought again.
+- **Textures and models**: names decide by whole words, `.glb` files get import presets, missing scripts in scenes are found.
+- **Said out loud**: a command started through a linked folder runs (it did nothing and exited 0), a typo under `engines.unity.rules` is
+  an error, a rules gate with no game to judge says NOT RUN, and a Unity job without its licence is red on this repository.
+
 ## [4.0.0] — 2026-12-23
 "Unity first, and a floor to stand on." Read [docs/UPGRADE-4.0.md](docs/UPGRADE-4.0.md) before you take it; [docs/PROVEN.md](docs/PROVEN.md)
 says what ran in a real editor.
