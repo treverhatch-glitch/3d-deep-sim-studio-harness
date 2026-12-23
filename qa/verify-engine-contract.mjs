@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { adapterProblems, CONTRACT } from '../harness/engines/contract.mjs';
 import { editorEngines, editorOf } from '../harness/engines/editor.mjs';
 import { pipelineEngines } from '../harness/engines/pipelines.mjs';
@@ -138,7 +138,7 @@ console.log(JSON.stringify({ problems: adapterProblems('rocket', { project: proj
   build: editorOf('rocket').build(), still: editorOf().build === editorEngines().unity.build, kinds: Object.keys(pipelineAdapters('validation')) }));
 `,
   );
-  const run = spawnSync(process.execPath, [pathToFileURL(path.join(copy, 'try.mjs')).pathname.replace(/^\/([A-Za-z]:)/, '$1')], {
+  const run = spawnSync(process.execPath, ['try.mjs'], {
     cwd: copy,
     encoding: 'utf8',
     windowsHide: true,

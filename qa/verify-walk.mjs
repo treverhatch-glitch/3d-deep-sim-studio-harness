@@ -150,7 +150,8 @@ try {
     stdio: ['ignore', log, log],
     windowsHide: true,
   });
-  const till = Date.now() + 6 * 60000;
+  const t0 = Date.now();
+  const till = t0 + 12 * 60000; // GitHub's Windows machines take about three times as long as Linux; it goes on as soon as all is done
   const back = (id) =>
     events().some(
       (e) => e.task === id && /^(train\.dropped|lane\.dropped|engine\.train\.dropped|task\.handback|task\.returned)/.test(e.type),
@@ -159,6 +160,7 @@ try {
     await new Promise((r) => {
       setTimeout(r, 1000);
     });
+  console.log(`the loop needed ${Math.round((Date.now() - t0) / 1000)} s`);
   const board = npm('status').text;
   const said = {
     ok: false,

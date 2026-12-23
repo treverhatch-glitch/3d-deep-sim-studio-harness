@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * scripts/verify-all.mjs — runs every stand-alone feature suite (qa/verify-*.mjs), each as its own process, and
- * says one line per suite: PASS, FAIL (its FAIL lines follow) or the checks it could not run here ("not run": a tool
+ * says one line per suite: PASS, FAIL (its FAIL lines and what the first one saw follow) or the checks it could not run here ("not run": a tool
  * such as dotnet or a Unity editor is absent). Exit 1 when a suite fails or dies; "not run" never counts as a pass
  * and is totalled at the end. The required gate `verify-suites` in studio/gates.json runs this. Each suite starts with
  * a clean environment (suiteEnv): it says the same thing in a shell, in an agent's session and in the self-test. A
@@ -59,10 +59,13 @@ export function shardOf(names, spec) {
 /** What a suite's output says: its FAIL lines and how many checks it did not run. */
 export function readOutput(text) {
   const lines = String(text || '').split(/\r?\n/);
-  const fails = lines.filter((l) => /^\s*(\[[^\]]+\]\s*)?FAIL\b/.test(l)).map((l) => l.trim().slice(0, 300));
+  const isFail = (l) => /^\s*(\[[^\]]+\]\s*)?FAIL\b/.test(l);
+  const fails = lines.filter(isFail).map((l) => l.trim().slice(0, 300));
   const notRun = lines.filter((l) => /^\s*(\[[^\]]+\]\s*)?SKIP\b/.test(l)).length;
   const summary = lines.filter((l) => /summary|SUMMARY/.test(l)).pop() || '';
-  return { fails, notRun, summary: summary.trim().slice(0, 200) };
+  const from = lines.findIndex(isFail);
+  const seen = from < 0 ? lines.slice(-30) : lines.slice(from, from + 60); // what the first failing check saw
+  return { fails, notRun, summary: summary.trim().slice(0, 200), seen: seen.join('\n').slice(0, 6000) };
 }
 
 const TOOLS = 'CLAUDE|CODEX|CURSOR|AIDER|GEMINI|ANTHROPIC|OPENAI|VERTEX|XAI|GROQ|OPENROUTER|OLLAMA|NVIDIA';
@@ -130,7 +133,9 @@ async function main() {
     const tail = r.died || r.summary || `exit ${r.code}`;
     const skipped = r.notRun ? `, ${r.notRun} not run` : '';
     console.error(`[verify-all] ${ok ? 'PASS' : 'FAIL'} ${r.name} (${Math.round(r.ms / 1000)}s${skipped}) ${tail}`);
-    if (!ok) for (const f of r.fails.slice(0, 12)) console.error(`    ${f}`);
+    if (ok) return;
+    for (const f of r.fails.slice(0, 12)) console.error(`    ${f}`);
+    console.error(r.seen.replace(/^/gm, '      | '));
   };
   const only = arg('--only') || '';
   const gated = only ? [] : gatedSuites(ROOT, suitesOf());
