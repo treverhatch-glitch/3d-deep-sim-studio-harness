@@ -79,21 +79,21 @@ console.log(JSON.stringify({ grew: sizeGrowth('${t2}', ['game/pier/src/fees.test
     Array.isArray(grown.grew) && grown.grew.some((x) => /fees\.test\.ts \(anonymous, line \d+: describe\("fees"\) > it\("charges"\)\) is 72 lines \(was 66\), over the limit of 60/.test(x)) && grown.grew.every((x) => /\(was \d+\)/.test(x)), JSON.stringify(grown).slice(0, 1500));
   g('reset', '-q', '--hard', 'HEAD~1');
 
-  // Every item in the message (GDScript: four functions grown past a limit of 5), and past 10 the first 10 + where the rest are.
-  const gd = (n, grow) => Array.from({ length: n }, (_, k) => `func f${k}():\n${Array.from({ length: grow }, (_, i) => `\tvar v${i} = ${i}`).join('\n')}\n`).join('\n');
-  write('game/pier/src/many.gd', gd(4, 3));
-  commit('many', 'game/pier/src/many.gd');
+  // Every item in the message (four functions grown past a limit of 5), and past 10 the first 10 + where the rest are.
+  const src = (n, grow) => Array.from({ length: n }, (_, k) => `export function f${k}() {\n${Array.from({ length: grow }, (_, i) => `  g(${i});`).join('\n')}\n}\n`).join('\n');
+  write('game/pier/src/many.mjs', src(4, 3));
+  commit('many', 'game/pier/src/many.mjs');
   const t3 = add('Grow many functions');
   start(t3, 'sz-2');
-  write('game/pier/src/many.gd', gd(4, 8));
-  commitTask(t3, 'grow', 'game/pier/src/many.gd');
+  write('game/pier/src/many.mjs', src(4, 8));
+  commitTask(t3, 'grow', 'game/pier/src/many.mjs');
   const dc = run(dir, `node harness/done-check.mjs ${t3}`, as('sz-2', { STUDIO_FN_MAX_LINES: '5' }));
   const list = probe('list', `import { sizeList } from ${u('harness/done-check.mjs')};
 const items = Array.from({ length: 12 }, (_, i) => 'game/x.gd f' + i + '() is 90 lines, over the limit of 80');
 console.log(JSON.stringify({ s: sizeList('T-777', items) }));`);
   const listFile = path.join(dir, '.studio', 'size-growth', 'T-777.txt');
   report('2.58.3 (O2): the size message lists every grown function (4 here, not the first 3); past 10 it shows 10, "and 2 more" and the file with the full list',
-    dc.status !== 0 && [0, 1, 2, 3].every((k) => out(dc).includes(`many.gd f${k}() is 9 lines`)) && /4 items: /.test(out(dc))
+    dc.status !== 0 && [0, 1, 2, 3].every((k) => out(dc).includes(`many.mjs f${k}() is 10 lines`)) && /4 items: /.test(out(dc))
       && /12 items: .*f9\(\).*; and 2 more \(the full list: \.studio\/size-growth\/T-777\.txt\)/.test(list.s || '') && !/f10\(\)/.test(list.s || '') && fs.existsSync(listFile) && fs.readFileSync(listFile, 'utf8').trim().split('\n').length === 12,
     `${out(dc).slice(-1500)}\n---\n${JSON.stringify(list).slice(0, 800)}`);
   run(dir, `node harness/task.mjs done ${t3} --agent sz-2 --force --reason "selftest"`, as('sz-2'));
