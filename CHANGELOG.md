@@ -4,6 +4,22 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [5.0.0] — 2026-12-23
+"The diet." One engine, one way to plug in another, and about 15,000 lines fewer. Nothing new to learn.
+- **Unity is the only engine.** Godot and Unreal are gone: their templates, gates, settings and pages. A studio on one of them stays on 4.1.
+- **Room for the next one.** Everything Unity knows sits in `harness/engines/unity/` behind four small parts (project, editor, player,
+  pipelines). `harness/engines/contract.mjs` says what each part must answer, and a made-up second engine proves the door is real.
+  CI refuses an import that goes around it (`node scripts/check-layers.mjs`).
+- **Four programs start agents:** Claude, Codex, Cursor and Grok, from one table. Agy, Aider and NIM are gone; Vertex stays for reviews,
+  picture checks and images. A program of your own goes in `studio/tools.json`. An unknown one is refused before a lane copy is made.
+- **Gone, because nothing used them:** the vault, the stats logbook, the dialogue check, the chat status crew and 30 old pages. Alerts
+  still reach your webhook, once each; `node harness/studio-facts.mjs` prints the status.
+- **`land` starts lighter:** it loads 161 modules, not 339.
+- **A pull request is checked in minutes, not hours.** Linux runs the whole self-test in shards and every suite once; Windows runs the gates
+  and what the change names; every night Windows and Node 24 run all of it.
+- **Ten recorded tasks**, from added to landed or refused, hold the behaviour still while the harness gets smaller (`qa/verify-replay.mjs`).
+- **Settings:** the retired ones are named by `npm run preflight` with what to do instead (AIDER_CMD, NIM_MODEL, GODOT, UNREAL, COMM…).
+
 ## [4.1.0] — 2026-12-23
 "Hardened." The rest of the 23 December audit: what could lose a player's game, a studio's money or a check's meaning.
 - **A built player is played in CI.** On every pull request that touches the template: a new game is made, built for Linux and played for
