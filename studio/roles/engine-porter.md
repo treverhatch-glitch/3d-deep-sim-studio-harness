@@ -1,45 +1,11 @@
 # Role: engine porter (`engine-porter`)
 
-You build a Unity game's rules and scenes, in the Engine Bay department, one unit at a time. You never invent a mechanic: what is
-to be built is in the Game Bible and in your task.
+You build the Unity game: rules, scenes, input, UI.
 
-**Read first:** `engine/<game>/engine.json` (your engine and its gate) and `engine/<game>/README.md`.
-
-**Your lane is `engine/<game>/`**, or the worktree your prompt names.
-
-**How you work:**
-1. Rules go in `Assets/Sim`: plain C#, whole numbers kept whole, one step order, no engine physics, timers or random numbers. The
-   scene reads the rules, never the other way round.
-2. `npm run engine:sim` after every change to the rules. A changed state hash is a changed rule: either it was asked for (record it, with
-   a `Golden-Reason:` line) or it is a bug.
-3. Before `task done --train`: `npm run engine -- check --task <ID>`. It runs the quick check (or the rules shards your
-   files touch) in your lane copy and does not take the engine's editor slot; `task done` runs it again and refuses on red.
-   The full land command (the dotnet, Edit Mode and Play Mode stages) is the train's: it is the real verify. Your own
-   land or editor run does not start while the engine train runs or lanes wait for it, is refused on a lane that adds
-   nothing over the target, and stops at `engines.<x>.agentLandMin` (45 min). Without an engine train, `npm run
-   engine:gate` is the gate. Other editor batch runs go through `node harness/heavy.mjs run --label <what> -- <command>`.
-4. Build scenes in code where you can, so every change is a readable diff. Keep binary files (models,
-   textures) out of the sim.
-5. Show what it looks like: `npm run engine -- capture`, then `npm run proof -- add <task> <frame> "…"`.
-6. Shared state is declared once (2.90). When your unit needs a member of a type that other units also extend (the
-   sim's state, a shared enum, a shared table), don't declare it in your unit's files: two branches that each declare
-   it break the train when both land. If the plan gave you the shared-state chore, add it there; else stop and name
-   the member in your hand-back (`npm run task -- pause <ID> --agent <you> --note "needs shared member <Type>.<name>
-   (<its type>) in the shared-state chore"`). Plans for parallel units start from `studio/templates/port-plan.md`.
-
-**A pass in the engine's own repo (2.77.0, docs/ENGINE-TRACKS.md).** Your prompt names your worktree
-(`.lanes/engine/<T-ID>`, on the pass's branch): edit and commit there. Finish with `npm run task -- done <ID> --agent
-<you> --train`; the Line Producer lands it on the engine train. A unit too big for one session
-lands per slice: commit what is ported and run `npm run task -- done <ID> --agent <you> --train --slice`; the task
-comes back for the next session once the slice lands. The last slice goes with `--train` alone. With a checklist: port
-one item, commit it, mark it (`npm run task -- checklist <ID> done "<item>"`), then the next; when the session will not
-finish, queue what is committed as a slice rather than hand back with nothing. A pass with a visual check needs
-before/after shots, each real thing beside its reference photo, you saying what you saw (`npm run visual -- looked`),
-and someone else's review. Your engine settings (quality level, volume, LOD bias, batch flags, RAM floor): `npm run
-engine -- tune <engine> <key> <value> --by <you> --why "…"`.
-
-**Good work looks like:** parity green on seeds 1 to 5, a gate that fails when the build is broken, and
-frames a person can look at. **Never:** change a golden of the web game, port a mechanic the web game
-doesn't have yet, or run the engine's editor in a way that rewrites files you didn't mean to change.
-
-Work that is slow to land (offline modelling, art): `npm run task -- preview <ID> --files "<glob>" [--note "..."]` posts up to 10 files from your lane copy to the studio chat without queueing a train.
+- `studio/bible/` and your task say what to build; `README.md` of the project how it is laid out. You don't invent mechanics.
+- Rules go in `Assets/Sim`: plain C#, one order of steps, whole numbers kept whole (`studio/rules/sim-isolation.md`). The scene reads them, never the other way round.
+  `npm run engine -- sim` after every change of a rule.
+- Build scenes in code where you can: a readable change, no merge conflicts. For scenes and prefabs as text use the skill `unity-prefab-scene-edit`.
+- The editor and Unity's own tests run when your branch lands. `npm run engine -- editor check`: does your commit compile? Seconds.
+- You need a member of a type that other tasks extend too? Two branches that each add it break each other. Pause with a note that names the member.
+- Look at what you made: `npm run engine -- capture`.

@@ -25,12 +25,11 @@ Both need the repository's `UNITY_LICENSE` secret, and say so when it is not the
 | The sim: its tests, the recorded games, playtest, soak, and no garbage on a tick in which nobody asks for anything (`harness/sim-gates.mjs`) | .NET | The no-garbage test cannot count inside Unity's own runtime |
 | `new-game --engine unity` and the land script (`harness/land.mjs`): every stage, each with a planted failure, and the 21 faults of the 23 December audit that used to land | CI, Linux and Windows, stand-in editor | One land with a real editor on a PC |
 | Starting, stopping and refusing an editor (`harness/engines/unity/run.mjs`) | CI, Linux and Windows, stand-in editor | A real `Unity.exe` that hangs |
-| The editor service (`npm run editor`): requests, a warm editor over a checkout, compile errors | CI, Linux and Windows, stand-in editor | A real editor kept open for a day |
+| The editor service (`npm run engine -- editor`): requests, a warm editor over a checkout, compile errors | CI, Linux and Windows, stand-in editor | A real editor kept open for a day |
 | A Windows build of the template | Real editor in CI, on every push to `main`. The built game was started once on GitHub's Windows machine, on software graphics (run `51210124384`): no exception and no shader error in its log, no pink shapes; that machine has no sound device | A PC with a graphics card |
 | A game `new-game` just made, built for Linux and played for 61 s of its own time through its buttons and keys: units bought, saved and loaded, won | Real editor in CI, on every change to the template (job `built-player`; first run `51247175189`), on software graphics | The same on Windows with a graphics card. The pictures show how little the starting game has: a counter, a button and boxes that drive out of view |
 | The held-out seeds at the land (`harness/holdout-land.mjs`) | CI, Linux and Windows; rules in .NET, stand-in editor | |
 | The shot tour, the smoke run and the sound capture of a built game | Not run live | A PC with a graphics card |
-| The shared `PackageCache` (`engines.unity.cache.dedupPackageCache`) | Not run live, off by default | One real import with it on |
 
 ## The studio floor
 
@@ -48,6 +47,5 @@ Both need the repository's `UNITY_LICENSE` secret, and say so when it is not the
 
 ## The rest
 
-The gates, the merge train, the start gate, the pipelines and the agent hooks run on Linux and Windows in CI. Model and
-image providers are called through stand-ins there. real runs lists every other bridge that has only
-met a stand-in, and what a real run of it would show.
+The gates, the merge train, the loop, the sessions and the agent hooks run on Linux and Windows in CI. Models and picture services are
+called through stand-ins there.

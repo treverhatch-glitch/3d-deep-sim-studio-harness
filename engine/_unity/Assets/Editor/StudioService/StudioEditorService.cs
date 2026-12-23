@@ -1,9 +1,9 @@
 // StudioEditorService.cs — 2.84 (s): the editor side of the harness's editor service (harness/engines/unity/editor-service.mjs).
 //
 // The harness side is checked against a stand-in editor (qa/fixtures/fake-editor.mjs) speaking the same file protocol.
-// Read docs/NATIVE-ENGINE.md "The editor service"; docs/PROVEN.md lists what has not run.
+// Read docs/ENGINE.md "The editor service"; docs/PROVEN.md lists what has not run.
 //
-// Active ONLY when the editor was started with `-studioService <folder>` (the harness does that: `npm run editor --
+// Active ONLY when the editor was started with `-studioService <folder>` (the harness does that: `npm run engine -- editor --
 // start`). A person's own editor, without that argument, never runs any of this. CompiledTests also runs in batch mode.
 //
 // The protocol (files, no sockets), in <folder>:

@@ -1,5 +1,3 @@
 # The game (`studio/game/`)
 
-`npm run onboard -- --path <game folder> --name "<name>"` writes `GAME.md` (the fact sheet) and
-`inventory.json` (the scan) here.
-Guide: `docs/ONBOARDING-A-GAME.md`.
+What is known about a game that existed before the studio, in your own words: what it is, how it is built, what must not break. `npm run engine -- link unity <folder>` connects its project.

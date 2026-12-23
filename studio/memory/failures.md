@@ -1,6 +1,6 @@
 # Distilled Failure & Fix Memory (`studio/memory/failures.md`)
 
-> **Rule (Hermes Agent Pattern)**: Keep raw logs in `.studio/events.jsonl` and `qa/reports/` (append-only). After ANY bug is fixed and verified, append a concise 4-bullet distilled note below. Future tasks and `node harness/prepare-brief.mjs` start from these distilled notes; the raw logs stay available for the detail.
+Four lines for each fixed bug. The brief of a task quotes the ones that fit it.
 
 ---
 

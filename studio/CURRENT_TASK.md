@@ -9,4 +9,4 @@
 
 ## STATUS
 - **Phase**: READY
-- **Last Note**: Fresh studio. Producers: run `npm run handoff`; everyone else: `node harness/task.mjs next`.
+- **Last Note**: Fresh studio. Producers: run `npm run status`; everyone else: `node harness/task.mjs next`.

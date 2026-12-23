@@ -11,17 +11,15 @@ project `engine/_unity`; each game is a repository of its own.
 ## Quick start
 
 ```bash
-npm run setup                          # .env, git hooks, .studio/ state
-npm run verify                         # the required gates (add -- --deep for the self-test and every feature suite)
-npm run new-game my-game               # a Unity 6 game: rules in C#, tests, recorded games and a land script
-npm run console -- --by <your name>    # the Director Console: decisions, takes, sliders and cost on one page
-npm run studio:status                  # is the studio running, and what needs you
-npm run page                           # the owner's page: what landed, what waits for you, what is wrong (60 lines)
-npm run release                        # the one command before a merge
+npm run setup                  # packages, git hooks, .env
+npm run bible -- intake        # questions about your game
+npm run new-game my-game       # a Unity 6 project: rules in C#, tests, recorded games, a land script
+npm run preflight -- --fix     # is everything ready
+npm run studio -- start        # agents work, their work is checked and lands (docs/RUNNING.md)
+npm run console                # all of it in the browser: what waits for you, takes, sliders, cost
 ```
 
-To bring a game that already exists under the studio: `npm run onboard -- --path ../my-game --name "My Game" --adopt`
-(docs/ONBOARDING-A-GAME.md). `npm run help` lists the everyday commands; `npm run help -- --all` lists every one.
+`npm run help` lists all 24 commands. A project you have already: `npm run engine -- link unity ../my-game`.
 
 Keys go in `.env` only (gitignored). `node scripts/secret-scan.mjs` checks exactly what git would publish.
 
@@ -44,28 +42,20 @@ What of this ran in a real Unity editor, and what has only met a stand-in, is in
 
 | Path | What is in it |
 | --- | --- |
-| `studio/` | The queue, current task, roles, rules, gates list, decisions, memory, logs and notes |
-| `harness/` | The tooling: tasks, locks, events, model router, merge train, supervisor |
-| `qa/` | The self-test, the feature suites, bug regressions |
-| `docs/` | Longer guides, one per area (the settings map is `docs/SETTINGS.md`) |
-| `engine/` | The Unity starter project; your games beside it |
-
-Also: `scripts/` (gates, setup, release, hooks), `game/` or `web/` (an adopted game), `.studio/` (local state, not committed).
+| `studio/` | The board, the Game Bible, roles, skills, decisions, budgets, the list of gates |
+| `harness/` | The programs, in four layers: kernel, engine (Unity behind a small contract), work, studio |
+| `engine/` | The Unity template; your game beside it, a repository of its own |
+| `qa/` | The harness's own tests, the regressions of your game |
+| `scripts/` | Gates, setup, releases, hooks |
+| `docs/` | One page an area |
 
 ## What to read next
 
-- `AGENTS.md` (or `AGENTS.lite.md` in a Lite studio): the rules every agent follows, and the read order.
-- `docs/SECURITY.md`: what an agent may never do, and what stays the owner's.
-- `docs/AGENT-TOOLS.md`: plugging in Claude Code, Codex, Cursor, Grok or a program of your own.
-- `docs/RUN-UNATTENDED.md`: running the studio without watching it.
-- `docs/RELEASE.md`: the release and upgrade steps. `npm run help -- --all` lists every command.
-
-## Upgrading
-
-Read `docs/RELEASE.md`, then run `npm run upgrade -- --preflight --ref <ref>` (read-only), and take the new version with
-`npm run upgrade -- --merge <ref> --by <person>`; `npm run upgrade -- --rollback` undoes it. What changed, release by
-release, is in `CHANGELOG.md` (the newest four in full, older ones one line each; the rest is in git history:
-`git log -p -- CHANGELOG.md`) and in the newest `docs/RELEASE-<version>.md` notes.
+- `AGENTS.md` (or `AGENTS.lite.md`): the rules every agent follows.
+- [docs/WORK.md](docs/WORK.md): tasks, copies, the merge train. [docs/RUNNING.md](docs/RUNNING.md): leaving it alone, money, limits.
+- [docs/ENGINE.md](docs/ENGINE.md): the game in Unity, how it lands, how another engine would be added.
+- [docs/SECURITY.md](docs/SECURITY.md): what an agent may never do. [docs/AGENT-TOOLS.md](docs/AGENT-TOOLS.md): Claude Code, Codex, Cursor, Grok or your own.
+- [docs/RESEARCH.md](docs/RESEARCH.md): the papers behind the design. [docs/RELEASE.md](docs/RELEASE.md): upgrades and releases.
 
 ## Licence
 

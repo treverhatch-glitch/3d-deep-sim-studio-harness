@@ -50,7 +50,7 @@ lane session cannot `add`.
 
 `holdout` is a required gate in `studio/gates.json` (`"trainOnly": true`), command `node harness/holdout.mjs run`.
 It runs its cases only when `STUDIO_GATE_PRIORITY=landing`, which the merge train sets on its verify. In a lane's own verify it prints
-"skipped: runs at the train only" and passes. With no folder or no cases it says NOT RUN and is recorded as not run. A failure prints
+"NOT RUN" and is not counted. With no folder or no cases it says NOT RUN and is recorded as not run. A failure prints
 only the case id and its note, never the command or the expected values, because the builder reads the train's output in its hand-back.
 
 ## Who can read it

@@ -22,7 +22,7 @@ Each real bug leaves a file here, `qa/regressions/<bug-id>.json`, that names the
 - `{junit}` is required: the runner writes a JUnit XML result there (vitest `--reporter=junit --outputFile={junit}`,
   `node --test --test-reporter=junit --test-reporter-destination={junit}`, pytest `--junitxml={junit}`). That is how
   the harness tells "the test ran and failed" from "it never ran".
-- `node qa/fails-before.mjs <file> <fix>^` proves it: the test must pass on the current checkout, and fail on the
+- `node harness/fails-before.mjs <file> <fix>^` proves it: the test must pass on the current checkout, and fail on the
   commit before the fix (today's test file, run against the old code, with this checkout's `node_modules`). No JUnit
   result, the named test missing from it (the file didn't load there: it imports something only the fix adds, a
   dependency is missing), a skipped test or a timeout is an error, never a pass.

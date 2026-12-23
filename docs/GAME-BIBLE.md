@@ -1,20 +1,21 @@
-# The Game Bible, phases, layers and the Director
+# The Game Bible
 
-How a game starts in this studio, and how it stays the game it set out to be. Every piece is a
-file (`studio/bible/`) and a CLI, so a friendlier front end can drive the same flow later.
+What the game is, what it never becomes, and which part is built now: `studio/bible/`. `BIBLE.md` and `NOT-DOING.md` are written from `bible.json`; change them by command.
 
-## 1. Intake: what is this game?
+## The start
 
-```bash
-npm run intake                          # asks in the terminal; run again to fill in the rest
-npm run intake -- --answers game.json   # the same answers from a file (example: studio/templates/intake-example.json)
+```
+npm run bible -- intake                          about 20 questions; run it again to fill in the rest
+npm run bible -- intake --answers game.json      the same from a file (studio/templates/intake-example.json)
+npm run bible -- interview                       the direction, the systems and what each depends on, the technical choices
+npm run bible -- check                           what is missing before it can be signed
+npm run bible -- sign --by <person>
 ```
 
-About 19 questions: the fantasy, the main verb, genres, **play length**, one sitting, audience, three
-comparable games, what it must never be, how you win and lose, the first playable slice, platforms,
-art, the one thing that must feel great, 3 to 5 pillars, and the three phases.
+Until a person signs, build tasks wait. Studies, storyboards, documents and throw-away prototypes don't. After that a build task says which phase it is for and what it
+serves: `--phase 1 --serves pillar:Calm`.
 
-**Play length comes first for a reason.** Shorter games are much easier to finish:
+How long the game is decides how much fits:
 
 | Play length | Layers that fit | What it asks of you |
 | --- | --- | --- |
@@ -24,33 +25,14 @@ art, the one thing that must feel great, 3 to 5 pillars, and the three phases.
 | long (20 h+) | about 12 | A lot of your time; long games need a person steering often. Some people enjoy exactly that. |
 | endless | about 10 | Ongoing design, phase after phase. |
 
-Start with a demo, then grow it phase by phase.
+Start with a demo.
 
-**New or existing?** The first question. An existing game gets a read-only scan first
-(`npm run onboard -- --path <folder> --name "<name>"`), and the intake carries on with what you know.
+## Layers
 
-**Follow-up questions.** After the first round, the intake offers follow-ups: two fixed questions
-for each phase and for every layer you kept or are exploring ("How many tiers does the tech tree
-have, and what does the first unlock solve?"). They never need a model. Add `--model` and a cheap or
-local model writes a few more from your own answers; a script drops any that repeat, run long, or
-touch a crossed-out layer. Answer any time: `npm run intake -- --followups`, or tell the Producer. Answers land in `BIBLE.md` under "Details".
+The intake goes through every kind of system games like yours have (levels, a tech tree, crafting, currencies, markets, crises, story and more). Each gets a **yes** with its
+phase, an **explore** (try a light version first) or a **no**. A no is crossed out: `task add` refuses a title that touches it, and only a person brings it back.
 
-**The game's voice.** One intake question (how the game talks, in a few words) and three
-follow-ups (a line for winning, a line for failing, words it must never use) make a voice guide in
-the Bible. Add to it any time: `npm run bible -- voice --do "…" --dont "…" --never "a, b" --example "…"`.
-Every agent writing something the player reads or hears gets it in its brief.
-
-**The vision card (2.85).** Once the Bible is signed, the brief of every task that serves a pillar or a kept layer
-(`task add --serves`), and of every engine port, carries a short card from it (harness/vision-card.mjs): the pillar or
-layer, the "never" answer cut to six lines (three for a port), the "feel great" answer and the phase's goal, and how to
-hand back when the work would break one of them. A reviewer's brief shows the card of the task it reviews; `task show`
-gives it as `vision`. `STUDIO_VISION_CARD=off` leaves the card out of every brief. `STUDIO_VISION_CARD_WORDS` (default
-300) caps its length; the phase goal goes first, then the feel line, then never items from the end.
-A task filed with `--vision-fix` (Director, Producer, playtester or the overseer; needs `--serves pillar:<name>` and a
-`--why` naming what is broken on screen) is a vision fix, as is a fix of one: it starts before its role's other waiting
-work and goes to the front of the next web and engine train. `npm run score` counts both.
-
-## 2. Phases: the three parts of the game the player plays
+## Phases
 
 | Phase | The player | Moves on when |
 | --- | --- | --- |
@@ -58,77 +40,16 @@ work and goes to the front of the next web and engine train. `npm run score` cou
 | 2 Mid game | Builds the machine; new systems ease the early grind and add pressure | It runs on its own and opens bigger goals |
 | 3 Endgame | Peak tests, then a win, prestige, or endless play | It ends, resets with bonuses, or becomes self-directed |
 
-Build tasks say which phase they are for (`--phase 1|2|3`) and only open phases take build work.
-A phase opens only when the one before is proven, and a person opens it with
-`npm run bible -- phase open 2 --by <name>`. Proven means three things:
+Only the open phase takes build work. A person opens the next one (`npm run bible -- phase open 2 --by <name>`) once three things are there: the Director's review says
+`phase-ready`, every item of `studio/bible/PHASE-<n>-EXIT.md` is ticked, and a person played a build of this phase and said it is fun (`npm run bible -- verdict yes --by <name>`). No
+agent answers that last one. `--force "reason"` goes past them, and the reason is kept.
 
-1. **The Director is ready.** Its review says `Verdict: phase-ready`.
-2. **The exit checklist is done.** Every item in `studio/bible/PHASE-<n>-EXIT.md` is ticked, if the file exists.
-3. **A person says it's fun.** Someone played a real build since the phase opened and said yes, with the
-   Arcade's "Is it fun?" or `npm run verdict -- yes --by <name>`. Agents can't answer this.
+## References
 
-Both test runs so far went green on every gate while the person playing found the game wrong, so the
-person's verdict is what closes a phase. `--force "reason"` still overrides, and the reason is logged.
-A "not yet" goes to the Producer's inbox with its note. Designing later phases (studies,
-storyboards, docs) is always fine.
+`npm run asset -- add <file or url> --use reference --game "…" --feature "…"` keeps what you design from. References are for study and never ship. `STUDIO_REFERENCE_DIR` can name a
+synced folder.
 
-## 3. Layers: ask about everything, keep what fits, cross out the rest
-
-The intake asks about each kind of progression or system: levels and XP, skills, a tech tree,
-unlocks by licence or reputation, gear and crafting, collections, currencies, production chains,
-upkeep and loans, markets, map expansion, building, hazards and crises, NPC needs, automation,
-factions, politics and governance, multiplayer, narrative, quests, victory, endless play, prestige,
-meta-progression. It suggests the ones games like yours usually have, so you hear about systems you
-didn't know to ask for.
-
-Each is **yes** (and the phase it enters), **explore** (R&D tries two light versions first), or
-**no**. A no is crossed out in `NOT-DOING.md`, `task add` refuses titles that touch it, and the
-drift report flags it. Only a person brings one back. Players never see any of this as a checklist;
-it is so the studio builds what the game needs and nothing else.
-
-## 4. Pre-production
-
-Intake queues, once: a reference study, a storyboard of all three phases, an R&D study per
-"explore" layer, and a sign-off task for the person. Until a person signs
-(`npm run bible -- sign --by <name>`), build tasks wait. Allowed meanwhile:
-studies, docs, throwaway prototypes (`--prototype`) and tooling that isn't game content (`--infra`).
-
-After signing, every build task needs `--phase` and `--serves pillar:<name>` or
-`--serves layer:<id>`.
-
-## 5. The Director
-
-The Director (role `director`) guards the Bible; the Producer still creates and assigns every task.
-
-- **Pinged** daily by the supervisor, by the Producer before it generates tasks
-  (`npm run director -- ping --reason "…"`; `task add` warns if it hasn't) and on phase
-  changes.
-- **A ping** queues one `Director review` task (later pings add their reason to it), writes
-  `.studio/briefs/director.md` (docs to read, open phase, layers, what finished, the drift report),
-  and starts a Director agent if `STUDIO_DIRECTOR_CMD` is set, at most once an hour
-  and under the spend cap. To set it: run `npm run kickoff -- --role director --agent director-1 --tool claude`
-  once (it writes the prompt file) and put the printed launch line in `.env` as `STUDIO_DIRECTOR_CMD`.
-- **Its answer** is a dated file in `studio/bible/reviews/` with `Phase:`, `Verdict:` (on course,
-  drifting, off course, phase-ready), `Checked:` (pillars and layers) and a `## Next` list.
-- **The drift report** (`npm run director -- drift`) is a script: tasks that serve nothing, tasks on
-  crossed-out layers, work ahead of the open phase, a phase open too long, kept layers with no work.
-
-## 6. References: keep what you design from
-
-```bash
-npm run ref -- add <link or file> --game "A Short Hike" --feature "climbing stamina" --at 0:42 --take "…" --avoid "…"
-npm run ref -- attach R-001 <file>       # a clip you saved, a screenshot
-npm run ref -- frames R-001              # stills for agents whose model reads images (needs ffmpeg)
-```
-
-Each reference gets a folder with the media and a note. Set `STUDIO_REFERENCE_DIR` to a Google Drive,
-Dropbox or OneDrive folder on your computer and the library syncs and stays reachable as development
-goes on; otherwise it is `references/` in the repo (ignored by git). A link to a file is downloaded.
-A link to a web page (a YouTube video, a store page) is kept as a link with its timestamp: save the
-clip with the site's own download or offline feature, or record it yourself, and `attach` it. Check a
-source's terms before downloading from it. References are never shipped.
-
-## 7. Your own assets
+## Your own assets
 
 ```bash
 npm run asset -- add boat.glb --use game --owner "Hatch" --licence "own work" --by hatch
@@ -141,4 +62,3 @@ records the statement but can't verify it, and this isn't legal advice: a produc
 proper terms from a lawyer. **Reference only:** it goes to the reference library and never ships. The
 `assets` gate fails when a file in `assets/` has no record or changed since, or when game code points
 at the reference library.
-

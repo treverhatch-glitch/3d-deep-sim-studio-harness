@@ -9,7 +9,7 @@ into work. One command family: `npm run playthrough`.
 
 | Key | What it is |
 | --- | --- |
-| `launch` | The command that starts the game with its bridge. `{box}`, `{seed}`, `{start}` and `{save}` are filled in. It runs through the heavy lock (`npm run heavy -- start --kind <kind>`), so a playtest waits for a free slot like any heavy job. |
+| `launch` | The command that starts the game with its bridge. `{box}`, `{seed}`, `{start}` and `{save}` are filled in. It runs through the heavy lock (`npm run studio -- heavy run --kind <kind>`), so a playtest waits for a free slot like any heavy job. |
 | `box` | The mailbox folder (each run gets its own folder under it). |
 | `project` | The game's play copy. Never the engine train's gate folder: `start` refuses it. |
 | `startModes`, `seed` | How a run may start (the first is the default) and the default seed. |
@@ -131,15 +131,6 @@ same check and object). A new one is filed through the board's own add: `fix` as
 
 `scorecard`: for each milestone, from the newest run that reached it or ran past its budget: PLAYABLE (reached, no P0
 or P1 on the way), ROUGH (reached with a P1), BROKEN (not reached, or a P0).
-
-## The daily AI playtest (Unity)
-
-`npm run engine -- ai-playtest [--engine <x>] [--promote] [--duration-min 20] [--seed 1]` plays the promoted build for a
-set time and writes a dated report; findings become tasks as above. The nightly tick runs it when both
-`engines.<x>.playtest.nightly` and `engines.<x>.playtest.aiPlaytest.enabled` are `true`; by default it does not. The other keys
-under `aiPlaytest`: `durationMin` (20), `seed` (1), `persona` (`red` or `blue`; `red`), `start` (the first start mode of
-`studio/playthrough.json`), `script` (a JSON list of `{ "cmd" }` and `{ "waitSec" }` steps; unset, the run only looks),
-`uploadDir` (a folder the report and shots are copied to) and `launch` (must hold `{exe}`, `{box}` and `{log}`).
 
 ## The speed probe: `npm run playthrough -- perf`
 

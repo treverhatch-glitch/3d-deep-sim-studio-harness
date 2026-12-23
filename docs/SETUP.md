@@ -1,33 +1,19 @@
-# Studio Setup Guide (`docs/SETUP.md`)
+# Setting up
 
-## 1. Token Savers & MCP Bridges (Run First)
+You need Node 22.3 or newer, git, and for a game Unity 6 (6000.3 or newer) with a licence and the .NET 8 SDK. Agents need a coding tool that is signed in,
+Claude Code unless you choose another (docs/AGENT-TOOLS.md).
 
-```bash
-node scripts/setup-token-savers.mjs --check
 ```
-This audits `rtk`, `qmd`, `uvx` (`serena`), `jq`, and `duckdb`, and writes `.mcp.json` and the `.claude/settings.json` hooks (`SessionStart`, `PreCompact`) only if they are missing (both ship with the repo). Plain Node: it runs in PowerShell too. The `serena` entry (symbol-level code lookup over the language server, <https://github.com/oraios/serena>) is pinned to one release in that script.
-
-## 2. Passive Event Log (`.studio/events.jsonl`)
-
-Agents append 1-line JSON events to `.studio/events.jsonl` via `node scripts/append-event.mjs` or `node harness/event.mjs`:
-
-```bash
-node scripts/append-event.mjs RUNNING_VITEST src/sim/clock.ts P0-12 nvidia-glm-flash
+npm run setup                      packages, git hooks, .env from .env.example
+npm run bible -- intake            questions about your game; they fill the Game Bible
+npm run bible -- interview         the rest of it; then a person signs: npm run bible -- sign --by <name>
+npm run new-game my-harbour        a Unity project with rules, tests, recorded games and its land settings
+npm run preflight -- --fix         is everything ready
+npm run studio -- start            the studio works by itself (docs/RUNNING.md); npm run console shows it
 ```
 
-## 3. Multi-Model Failover Router (`harness/route.mjs`)
+One clone is one studio for one game. For another game: `npm run new-studio -- --name "Moss Garden"` makes a clone beside this one.
 
-Copy `.env.example` to `.env` and add any subset of keys (`GEMINI_API_KEY`, `NVIDIA_API_KEY`, `GROQ_API_KEY`, etc.):
+On Windows PowerShell may refuse `npm run …` because it blocks `npm.ps1`: use `npm.cmd run …`, `.\setup.cmd` or cmd.exe.
 
-```bash
-node harness/route.mjs --status
-node harness/route.mjs --role builder --dry-run
-```
-
-## 4. Bring the studio up and see it
-
-```bash
-npm run studio:boot     # the supervisor + a status card in one go (docs/RUN-UNATTENDED.md); npm.cmd on Windows
-npm run studio:status   # is it running, the last pass, what needs you
-```
-Reads `.studio/events.jsonl` and the board with **0% LLM token usage**.
+`.env` holds your keys and settings and is never committed. `npm run settings` lists every setting (docs/SETTINGS.md); you need none of them to start.

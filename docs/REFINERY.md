@@ -2,7 +2,7 @@
 
 ```
 npm run asset -- generate crate --kind mesh --size 1x1x1 --prompt "a wooden crate, one loose plank" --by art-1
-npm run art -- approve D-012 --by Hatch            (or the Approve button of the Director Console)
+npm run asset -- art approve D-012 --by Hatch            (or the Approve button of the Director Console)
 npm run asset -- prefab crate --by art-1
 ```
 

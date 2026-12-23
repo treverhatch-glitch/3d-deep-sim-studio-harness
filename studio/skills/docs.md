@@ -1,13 +1,5 @@
-# Skill: docs
+# Skill: documentation
 
-**When.** Writing or changing documentation, roles, skills or templates.
+The smallest file that answers the question. A command or a table beats a paragraph. Run every command you name. Write what is, not what was.
 
-**Steps.**
-1. Change the smallest file that answers the question; prefer a table or a command over a paragraph.
-2. Check commands you mention actually run.
-3. Run the full `npm run verify` (the secret scan and session checks read docs too).
-
-**Done means.** A changed `.md` file, and a full `npm run verify` after it.
-
-**Never.** Paste keys, tokens or private URLs into docs (git history keeps them). Turn advice into rules nobody asked
-for (every rule is something each later agent has to obey without knowing why).
+**Done:** a changed `.md` file and a green `npm run verify -- --only docs`. No new rules that nobody asked for: every later agent has to read them.

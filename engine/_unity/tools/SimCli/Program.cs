@@ -10,7 +10,7 @@ using Studio.Sim;
 
 // dotnet run --project tools/SimCli -- save [--seed 1337] [--ticks 70]: a golden save, by the writer the game saves with
 // dotnet run --project tools/SimCli -- sweep [--seeds 1,2,3] [--knob spawnCost --values 200,400] [--out report.json]
-//   The balance report `npm run balance -- --from report.json` shows. Limits: --max-choice-share 0.6 --max-resource 1e9 --max-ticks 600
+//   The balance report `npm run tune -- sweep --from report.json` shows. Limits: --max-choice-share 0.6 --max-resource 1e9 --max-ticks 600
 //   --no-progress-ticks 200 (0 turns a rule off); --sim <name> names the game. Exit 1 when a rule fails.
 public static class Program
 {

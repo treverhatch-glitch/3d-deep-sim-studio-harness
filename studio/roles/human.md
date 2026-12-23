@@ -1,16 +1,3 @@
----
-id: human
-title: Human Agent
----
+# Role: human (`human`)
 
-# Human
-
-The human reads notes and writes decisions. Agents do not mark a balance or fun result final.
-
-## How
-Write the decision files below by hand.
-
-## Writes
-- Balance decision: `studio/balance/decision-YYYY-MM-DD.md`
-- Fun review: `studio/fun/review-YYYY-MM-DD.md`
-
+Tasks for a person: a decision, a signature, an account, a purchase, playing the build. Agents don't start them. Write the question so that it can be answered in a minute.

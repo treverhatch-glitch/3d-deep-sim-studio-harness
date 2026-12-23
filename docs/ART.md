@@ -36,11 +36,11 @@ Waiting for you · In the works · Approved · References: every asset with its 
 dev's last words and earlier rounds (2.80: from the terminal; the War Room's view is gone):
 
 ```bash
-npm run art                                   # every asset, its round and status
-npm run art -- approve 4 --by <name>          # (no # on the command line: it starts a comment)
-npm run art -- changes 4 "slimmer barrel" --by <name>
-npm run art -- say "yellow gun #4 is still clunky" --by <name>
-npm run art -- ref photo.jpg --label "hotel lobby mood" --kind look --by <name>
+npm run asset -- art                                   # every asset, its round and status
+npm run asset -- art approve 4 --by <name>          # (no # on the command line: it starts a comment)
+npm run asset -- art changes 4 "slimmer barrel" --by <name>
+npm run asset -- art say "yellow gun #4 is still clunky" --by <name>
+npm run asset -- art ref photo.jpg --label "hotel lobby mood" --kind look --by <name>
 ```
 
 ## The asset ledger
@@ -111,7 +111,7 @@ https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/generate-images
 `candidates[0].content.parts[].inlineData`: https://docs.cloud.google.com/vertex-ai/generative-ai/docs/multimodal/image-generation .
 The page sends `["TEXT", "IMAGE"]`; the studio's own run sent `["IMAGE"]` and got a picture, so that stays. A 404 says
 which api and location were used and that the other api, or `global`, may be the fix. Each paid picture is one line in
-`.studio/vertex-usage.jsonl`, which `npm run budget` reads, and a spend budget cut on Vertex stops `target` too.
+`.studio/vertex-usage.jsonl`, which `npm run status` reads, and a spend budget cut on Vertex stops `target` too.
 
 The harness reads PNG only. The request asks for PNG (`target.png`: unset asks until a model's service answers 400 to
 the option, `ask` always asks, `never` never asks). On a 400 for a request that carried the option, the same request is

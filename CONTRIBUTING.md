@@ -1,24 +1,8 @@
-# Contributing & Customizing (`CONTRIBUTING.md`)
+# Changing the harness
 
-Thank you for contributing to the **3D Deep Simulation & AI Game Studio Harness**!
-
-This repository is a **generalized workflow harness**—not a specific finished game. Developers clone this template to build their own 3D simulations while keeping LLM token usage low and simulation logic 100% deterministic.
-
----
-
-## 1. How to Clone & Customize for Your Own Game
-
-See for the full walkthrough:
-1. Run `npm run setup` to initialize `.studio/`, `.env`, and verify `.studio/events.jsonl`.
-2. Make your game with `npm run new-game <name>`: rules in plain C# with a **deterministic seed + tick first**.
-3. Add or customize agent roles in `studio/roles/*.md` (no agent caps).
-
----
-
-## 2. Pull Request Checklist for the Upstream Harness
-
-Before opening a PR to this public template repository:
-1. **Zero Secrets**: Verify no real API keys or tokens exist anywhere (`docs/SECRETS.md`).
-2. **Game-Agnostic**: Keep a game's logic in the game's own repository, never in `harness/`.
-3. **Layers**: An import only goes down, and an engine is reached through `harness/engines/` (`node scripts/check-layers.mjs`).
-4. **Distilled Memory**: If fixing a harness or QA bug, record a 4-bullet entry in `studio/memory/failures.md`.
+1. A change makes something simpler, safer or cheaper to run, and says which. Counts that only go down: lines (`docs/harness-size-baseline.json`), settings
+   (`scripts/settings.json`), always-loaded text (`studio/brief-ceilings.json`), imports that go up a layer (`harness/layers.json`).
+2. An import goes down: Kernel, Engine, Work, Studio (`node scripts/check-layers.mjs`). Only `harness/engines/unity/` knows Unity. A game's own logic stays in the game's repository.
+3. A new check is shown to fail: `qa/verify-*.mjs` plants the fault it is for. A test with a stand-in says so in its first lines, and docs/PROVEN.md says what has met the real thing.
+4. `npm run verify -- --deep` runs everything. Files in `studio/protected.json` change in a commit of their own whose subject starts with `PROTECTED:`.
+5. No keys, no names of people or places of your computer, no text copied from elsewhere.

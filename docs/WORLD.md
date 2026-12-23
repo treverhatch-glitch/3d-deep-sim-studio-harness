@@ -1,6 +1,6 @@
 # The world: can an agent still walk there, and under which light (`docs/WORLD.md`)
 
-Two halves, one command (`npm run world`), one settings file (`studio/world.json`):
+Two halves, one command (`npm run engine -- world`), one settings file (`studio/world.json`):
 
 - **Walkable**: after any change to a level (props, fences, decoration), can an agent still walk from every spawn to
   every place it must reach? Code, no model.
@@ -71,7 +71,7 @@ board task for the level's lane (`paths`, `lane`) with that folder as its bundle
 
 ## When it runs
 
-- `npm run world -- walk --nav <file> [--level <name>] [--before <file>] [--radius <m>] [--no-task]` by hand; with no
+- `npm run engine -- world walk --nav <file> [--level <name>] [--before <file>] [--radius <m>] [--no-task]` by hand; with no
   `--nav`, every level of `studio/world.json` that names a nav file.
 - At a playthrough's start when the bridge's caps has `nav` (and `studio/world.json` exists): what fails becomes a
   playthrough finding (check `walkable`), filed at the run's end.
@@ -88,7 +88,7 @@ board task for the level's lane (`paths`, `lane`) with that folder as its bundle
   post: { bloom 0..10, contrast -100..100, saturation -100..100, vignette 0..1 }, palette: ["#rrggbb", ...] (1 to 16) }`.
 - Camera: `{ kind: orbit|top|follow|fixed, fov 10..120, distance: { min, max, start } 0..10000,
   pitch: { min, max, start } -90..90, height -1000..10000, damping 0..10, bounds?: { min: [x,y,z], max: [x,y,z] } }`.
-- `npm run world -- presets check | list | show <name>`. **FAIL**: a value out of its range, a colour that is not
+- `npm run engine -- world presets check | list | show <name>`. **FAIL**: a value out of its range, a colour that is not
   `#rrggbb`, a camera with no kind or fov, a level naming a preset that does not exist. **WARNING**: a preset no level
   names, a mood palette whose distance from the game's approved style palette (`studio/art/style.json`) is over
   `target.paletteMax` (the palette distance of harness/asset-look.mjs).

@@ -1,37 +1,5 @@
 {
-  "_comment": "NGS-1 (PR-05) starter studio/game.json template for new Unity games. Copy to studio/game.json during kickoff instead of editing the shipped harness template.",
-  "gates": {
-    "strictStopGate": false
-  },
-  "disk": {
-    "hardFloorGb": 10
-  },
-  "budget": {
-    "pacingMode": "enforced"
-  },
-  "kickoff": {
-    "requireSignedV2": true
-  },
-  "roles": {
-    "shadow": false
-  },
-  "engines": {
-    "unity": {
-      "twoPhase": {
-        "preempt": true,
-        "maxPreempt": 1,
-        "ladder": {
-          "start": 8,
-          "step": 2,
-          "max": 20
-        }
-      },
-      "bisect": {
-        "maxProbes": 6
-      },
-      "overseer": {
-        "windowMin": 12
-      }
-    }
-  }
+  "_comment": "What a new Unity game's studio/game.json starts with; npm run new-game fills in the rest.",
+  "gates": { "strictStopGate": false },
+  "kickoff": { "requireSignedV2": true }
 }

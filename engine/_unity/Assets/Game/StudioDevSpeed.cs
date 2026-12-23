@@ -1,4 +1,4 @@
-// The harness's dev speed (STUDIO_DEV_SPEED, docs/NATIVE-ENGINE.md "Dev speed"): a train's complete batch run may be told
+// The harness's dev speed (STUDIO_DEV_SPEED, docs/ENGINE.md "Dev speed"): a train's complete batch run may be told
 // STUDIO_GAME_SPEED (1 to 100), STUDIO_GAME_SPEED_SLIP (1 to 3) and STUDIO_GAME_SPEED_1X (test classes, ";"-separated,
 // that must run at normal speed). Apply() runs the game clock at Speed and prints "[game-speed] honoured <n>" once, to
 // the log and to $STUDIO_TEST_LINES when set; only then does the harness count the run as one at speed. A test's own

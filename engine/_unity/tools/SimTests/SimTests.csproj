@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The sim and its Edit Mode tests, built with plain .NET: no Unity editor, no licence.
-       npm run engine:sim (or: dotnet test engine/<game>/tools/SimTests). LangVersion 9 is Unity 6's C#,
+       node harness/engine.mjs sim (or: dotnet test engine/<game>/tools/SimTests). LangVersion 9 is Unity 6's C#,
        so syntax Unity can't compile fails here first. -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
