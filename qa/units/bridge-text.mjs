@@ -18,7 +18,7 @@ export default async function unit({ dir, report, tmpRoot }) {
     cwd: dir, encoding: 'utf8', windowsHide: true, env: { ...process.env, STUDIO_DOTNET: path.join(T, 'no-dotnet') },
   });
   report('3.60 (c1): the Unity template check knows the bridge files and passes, with or without .NET',
-    tc.status === 0 && /\[unity-template\] bridge: \d+ files/.test(tc.stdout), `${tc.status}\n${tc.stdout}\n${tc.stderr}`);
+    tc.status === 0 && (tc.stdout.match(/bridge and static checks/g) || []).length === 3, `${tc.status}\n${tc.stdout}\n${tc.stderr}`);
 
   let mod = null;
   let why = '';

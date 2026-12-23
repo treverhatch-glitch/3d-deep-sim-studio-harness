@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * qa/verify-land.mjs — a new Unity game (npm run new-game -- --engine unity) and the land script it gets (harness/land.mjs),
+ * qa/verify-land.mjs — a new Unity game (npm run new-game, of the self-tests' own kit) and the land script it gets (harness/land.mjs),
  * in a studio copied to a temp folder. git, the harness and .NET (when it is installed) are real; the Unity editor is a
  * stand-in (qa/fixtures/land-editor.mjs), so this proves what the land does with an editor's answers and not the editor.
  * Every check that a stage guards plants the failure that stage exists for, and asks that the target branch did not move.
@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cleanEnv, onPath } from '../harness/helpers.mjs';
 import { declaredValidators } from '../harness/engines/unity/validator-batch.mjs';
+import { LEDGER } from './fixtures/kits/ledger.mjs';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const T = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'verify-land-')));
@@ -136,7 +137,7 @@ function newGame() {
   }
   fs.rmSync(path.join(S, 'studio', 'game.json'), { force: true });
   const none = sh(S, process.execPath, ['scripts/check-engine.mjs']);
-  const made = sh(S, process.execPath, ['scripts/new-game.mjs', 'moth-run', '--engine', 'unity']);
+  const made = sh(S, process.execPath, ['scripts/new-game.mjs', 'moth-run', '--kit', LEDGER]);
   ok('a Unity game is made', made.code === 0 && none.code === 0, made.text);
   if (made.code !== 0) return false;
   const game = JSON.parse(fs.readFileSync(path.join(S, 'studio', 'game.json'), 'utf8'));
@@ -168,7 +169,7 @@ function newGame() {
   ok('every asset has its .meta', metas.code === 0, metas.text);
   const settings = sh(S, process.execPath, ['harness/game-config-check.mjs']);
   ok('every setting it starts with is one the harness knows', settings.code === 0, settings.text);
-  const again = sh(S, process.execPath, ['scripts/new-game.mjs', 'moth-run', '--engine', 'unity']);
+  const again = sh(S, process.execPath, ['scripts/new-game.mjs', 'moth-run', '--kit', LEDGER]);
   ok(
     'a second game of that name is refused and the first is left alone',
     again.code === 1 && /already exists/.test(again.text) && git('status', '--porcelain') === '',
@@ -274,12 +275,16 @@ function planted() {
     );
   });
   if (!DOTNET) return;
-  const sim = fs.readFileSync(path.join(G, 'Assets', 'Sim', 'Sim.cs'), 'utf8');
+  const rules = fs.readFileSync(path.join(G, 'Assets', 'Sim', 'Rules.cs'), 'utf8');
   const before = tip();
-  const r = land([lane('red-rule', { 'Assets/Sim/Sim.cs': sim.replace('state.Credits -= cost;', 'state.Credits -= 0;') })]);
+  const r = land([lane('red-rule', { 'Assets/Sim/Rules.cs': rules.replace('state.Credits -= cost;', 'state.Credits -= 0;') })]);
   ok(
     'a rule change nobody recorded: red at "sim" before any editor starts',
-    sim.includes('state.Credits -= cost;') && r.code === 1 && r.report.stages.sim.status === 'red' && !r.starts.length && tip() === before,
+    rules.includes('state.Credits -= cost;') &&
+      r.code === 1 &&
+      r.report.stages.sim.status === 'red' &&
+      !r.starts.length &&
+      tip() === before,
     r.text,
   );
 }
@@ -295,7 +300,7 @@ const swap = (f, from, to) => {
   return { [f]: s.replace(from, to) };
 };
 const GOLDEN = 'golden.json';
-const SIM = 'Assets/Sim/Sim.cs';
+const SIM = 'Assets/Sim/Rules.cs';
 const FREE = () => swap(SIM, 'state.Credits -= cost;', 'state.Credits -= 0;');
 const testFiles = () =>
   git('ls-files', 'Assets/Tests')

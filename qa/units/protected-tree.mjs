@@ -15,7 +15,7 @@ export default async function unit({ dir, run, report, tmpRoot }) {
   const ownerKey = path.join(tmpRoot, `owner-pu20-${process.pid}.pem`);
   const env = { STUDIO_OWNER_KEY: ownerKey };
   const check = () => run(dir, 'node qa/protected-check.mjs', env);
-  const qa = 'engine/_unity/golden.json';
+  const qa = 'engine/_unity/Kits/arena/golden.json';
   const edit = (tag) => fs.appendFileSync(path.join(dir, qa), `// ${tag}\n`);
   const failsOn = (r, file, since) =>
     r.status !== 0 &&

@@ -13,7 +13,7 @@
   "held": false,
   "onBoard": false,
   "landed": [
-   "M Assets/Game/GameDriver.cs e01eb9d582a8"
+   "M Assets/Game/Resources/LedgerWords.txt ab04dd1c63cc"
   ]
  },
  "cheap": {
@@ -69,8 +69,8 @@
   "held": false,
   "onBoard": false,
   "landed": [
-   "M Assets/Sim/Sim.cs 677403128ade",
-   "M golden.json 72833064bf94"
+   "M Assets/Sim/Rules.cs 74e5726f1690",
+   "M golden.json bcdc46345ff6"
   ]
  }
 }

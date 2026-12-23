@@ -9,9 +9,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { ledgerProject } from './fixtures/kits/ledger.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const TPL = path.join(ROOT, 'engine', '_unity');
+const OWN = fs.mkdtempSync(path.join(os.tmpdir(), 'ngs8-'));
+const TPL = ledgerProject(path.join(OWN, 'game'));
 const load = (rel) => import(pathToFileURL(path.join(ROOT, rel)).href);
 const read = (...p) => fs.readFileSync(path.join(TPL, ...p), 'utf8');
 const results = [];
@@ -40,7 +42,7 @@ await check(
     const sim = code('Assets', 'Sim', 'Sim.cs');
     const helper = code('Assets', 'Sim', 'Sim.Replay.cs');
     const names = [...helper.matchAll(/public (?:static|const) [\w<>, ]+? (\w+)\s*(?:\(|=)/g)].map((m) => m[1]).filter((n) => n !== 'Step');
-    assert(names.includes('ComputeStateHash') && names.includes('CurrentSchemaVersion'), names);
+    assert(names.includes('ComputeStateHash') && names.includes('CreateCheckpoint'), names);
     assert(!/SchemaVersion|UnknownAction|\bthrow\b/.test(sim), 'the core state or the step changed');
     const used = names.filter((n) => new RegExp(`\\b${n}\\b`).test(sim));
     assert(!used.length, `Sim.cs uses ${used.join(', ')}`);
@@ -149,6 +151,7 @@ if (spawnSync(dotnet, ['--version'], { windowsHide: true, encoding: 'utf8', time
     assert(r.ok, r.problems);
   });
 }
+fs.rmSync(OWN, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 const passed = results.filter(Boolean).length;
 console.log(`\nPR-09 verify summary: ${passed}/${results.length} PASS${skipped ? `, ${skipped} not run (no dotnet)` : ''}`);
 process.exit(passed === results.length ? 0 : 1);
