@@ -152,10 +152,7 @@ try {
   });
   const t0 = Date.now();
   const till = t0 + 12 * 60000; // GitHub's Windows machines take about three times as long as Linux; it goes on as soon as all is done
-  const back = (id) =>
-    events().some(
-      (e) => e.task === id && /^(train\.dropped|lane\.dropped|engine\.train\.dropped|task\.handback|task\.returned)/.test(e.type),
-    );
+  const back = (id) => events().some((e) => e.task === id && /^task\.train\.(\w+\.)?dropped$/.test(e.type));
   while (Date.now() < till && !(done(note) && done(harbour) && back(storm)))
     await new Promise((r) => {
       setTimeout(r, 1000);

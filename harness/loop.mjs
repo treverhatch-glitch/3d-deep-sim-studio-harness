@@ -20,19 +20,13 @@ import { liveAs, selfIdentity } from './proc-identity.mjs';
 import { readJson, writeJson, sleepMs } from './fsafe.mjs';
 import { flagOf, hhmm, parseUntil } from './helpers.mjs';
 import { mainRoot } from './main-root.mjs';
+import { loopAskFile as askFile, loopFile as statusFile, readDrain, runningLoop } from './busy.mjs';
 
 const EVERY_MS = 60000;
 const WAKE_MS = 30 * 60000;
 const HOUR = 3600000;
 const PLANNERS = ['producer', 'director'];
-const statusFile = (root = mainRoot()) => path.join(root, '.studio', 'loop.json');
-const askFile = (root = mainRoot()) => path.join(root, '.studio', 'loop-ask.json');
 
-/** The loop's own record while it works ({ pid, at, until, halted, started, why }), else null. */
-export function runningLoop(root = mainRoot()) {
-  const s = readJson(statusFile(root), null);
-  return s?.pid && s.status === 'running' && liveAs(s.pid, s.identity) ? s : null;
-}
 export const lastLoop = (root = mainRoot()) => readJson(statusFile(root), null);
 
 /** Sessions that ended badly within two minutes, one after another: starting more would only cost money. '' or what the last said. */
@@ -133,12 +127,11 @@ export async function pass(state, { now = Date.now(), until = null, deps = {} } 
   const task = deps.task || (await import('./task.mjs'));
   const lock = deps.lock || (await import('./lock.mjs'));
   const train = deps.train || (await import('./train.mjs'));
-  const busy = await import('./busy.mjs');
   const why = [];
   const t = tidy({ agent, task, lock });
   if (t.gone.length || t.back.length) why.push(`tidied: ${[...t.gone, ...t.back].join(', ')}`);
   const stop = task.readStop();
-  const drain = busy.readDrain();
+  const drain = readDrain();
   if (stop) return { started: [], why: [...why, `the studio is stopped by ${stop.by} (npm run studio -- resume --by <name>)`] };
   if (!drain.on)
     for (const x of train.startDue(mainRoot(), { by: 'loop', deps: { board: task.parseNextQueue } }))

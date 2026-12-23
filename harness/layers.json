@@ -18,5 +18,5 @@
     "scripts/scaffold-unity-systems.mjs", "scripts/unity-bridge-check.mjs", "scripts/unity-real.mjs",
     "scripts/unity-statics.mjs", "scripts/ut1-baseline.mjs"
   ],
-  "exceptions": { "engine-up": 30, "work-up": 0 }
+  "exceptions": { "engine-up": 29, "work-up": 0 }
 }

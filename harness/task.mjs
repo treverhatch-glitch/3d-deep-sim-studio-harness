@@ -21,7 +21,7 @@ import {
 } from './board.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { drainLine, landingNow, readDrain, setDrain } from './busy.mjs';
+import { drainLine, landingNow, readDrain, runningLoop, setDrain, wakeLoop } from './busy.mjs';
 import { diskWarning } from './machine.mjs';
 import { checkDone } from './done-check.mjs';
 import { engineNames, engineRepo, engineTarget, engineTask, setEngineTask } from './engine-tracks.mjs';
@@ -206,6 +206,11 @@ async function done(id, flags) {
     const t = await runTrain({ track, by: agent || 'task done', deps: trainDeps() });
     if (!t.landed.includes(id)) no(`${id} did not land: ${t.message}`);
     return t.message;
+  }
+  // The loop starts it, in the owner's environment: a train that judges an agent's work does not inherit that agent's.
+  if (runningLoop()) {
+    wakeLoop();
+    return `The studio's loop starts the train for it. It closes ${id} when it lands, or hands it back with the reason. You are done here.`;
   }
   const s = startDue(mainRoot(), { by: agent || 'task done', deps: trainDeps() }).find((x) => x.track === track);
   return s?.pid
