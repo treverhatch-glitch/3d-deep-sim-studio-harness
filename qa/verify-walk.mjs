@@ -151,7 +151,7 @@ try {
     windowsHide: true,
   });
   const t0 = Date.now();
-  const till = t0 + 12 * 60000; // GitHub's Windows machines take about three times as long as Linux; it goes on as soon as all is done
+  const till = t0 + 8 * 60000; // a stall is said here, with the log, before the CI job's own limit ends it without a word
   const back = (id) => events().some((e) => e.task === id && /^task\.train\.(\w+\.)?dropped$/.test(e.type));
   while (Date.now() < till && !(done(note) && done(harbour) && back(storm)))
     await new Promise((r) => {

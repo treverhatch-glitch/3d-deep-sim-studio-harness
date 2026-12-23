@@ -54,7 +54,8 @@ export function projectAt(root, engine, cfg) {
   if (!folder)
     throw new Stop('error', `no Unity project: set engines.${engine}.folder in studio/game.json (looked in engine/${game || '<game>'})`);
   const repo = must(folder, 'rev-parse', '--show-toplevel');
-  return { repo, project: slash(path.relative(fs.realpathSync(repo), fs.realpathSync(folder))) };
+  // git's own answer: on Windows git spells a folder out that the caller may have by its short name (RUNNER~1).
+  return { repo, project: must(folder, 'rev-parse', '--show-prefix').replace(/\/$/, '') };
 }
 
 /** The land's own worktree, at `commit`, with nothing left of an earlier run but the folders Unity keeps for speed. */
