@@ -1,0 +1,21 @@
+name: probe
+on:
+  push:
+    branches: ['unity-probe/**']
+jobs:
+  walk:
+    runs-on: windows-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v7
+        with: { node-version: '24' }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '8.0.x' }
+      - run: npm ci --no-audit --no-fund
+      - shell: pwsh
+        run: |
+          $p = Start-Process node -ArgumentList 'qa/verify-walk.mjs' -PassThru -NoNewWindow
+          foreach ($k in 1..9) { Start-Sleep 50; if ($p.HasExited) { break }; "=== $($k*50) s"; Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'node|git|dotnet|MSBuild|VBCS|cmd|sh' -and $_.CommandLine -notmatch 'Runner|pwsh' } | ForEach-Object { "$($_.ProcessId) <- $($_.ParentProcessId) $($_.CreationDate.ToString('HH:mm:ss')) $(([string]$_.CommandLine)[0..230] -join '')" } }
+          Wait-Process -Id $p.Id -Timeout 200 -ErrorAction SilentlyContinue
