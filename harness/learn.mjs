@@ -166,7 +166,7 @@ export function writeLearned(l = buildLearned()) {
     ...(l.repeats.length ? l.repeats.slice(0, 10).map((r) => `- ${r.type} on ${r.days.length} days (${r.days.at(-1)} last, ${r.count} times) [${r.id}]: ${r.sample}${r.lesson ? `\n  - There is a lesson for this (matched by ${r.matchedBy}), and it didn't stick: "${r.lesson}".${l.ladder?.[r.id] ? ` ${l.ladder[r.id].task} turns it into a check.` : ' Make it a check, or put it earlier in the skill.'}` : `\n  - No lesson covers it yet. The next fix should write one (name ${r.id} in it so it matches exactly).`}`) : ['- Nothing has repeated on two different days.']),
     '',
     '## Change records (studio/changes/)',
-    ...(l.changes?.length ? l.changes.slice(-15).map((c) => `- ${changeLine(c)}`) : ['- None yet. Record a harness, skill, pitfall or rule change with `npm run learn -- change add …` (docs/CLOSED-LOOP.md).']),
+    ...(l.changes?.length ? l.changes.slice(-15).map((c) => `- ${changeLine(c)}`) : ['- None yet. Record a harness, skill, pitfall or rule change with `npm run learn -- change add …`.']),
     '',
     '## Suggestions raised again and again',
     ...(l.stale.length ? l.stale.map((s) => `- Raised in ${s.retros.length} retros (${s.retros.join(', ')}), never handled: ${s.text}`) : ['- None.']),

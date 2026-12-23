@@ -69,7 +69,7 @@ console.log(JSON.stringify({
     fs.appendFileSync(env.AGENT_EVENTS_FILE, `${JSON.stringify({ ts: at, type: 'task.train.start', agent: `train-${id}`, msg: `train ${id} started`, meta: { train: id } })}\n`);
     fs.mkdirSync(path.join(S, '.studio', 'train', id), { recursive: true });
     const r = probe(S, `import fs from 'node:fs'; import path from 'node:path';
-import { commFacts } from ${u(S, 'harness/communicator.mjs')};
+import { commFacts } from ${u(S, 'harness/studio-facts.mjs')};
 const beat = path.join(process.cwd(), '.studio', 'train', ${JSON.stringify(id)}, 'beat');
 fs.writeFileSync(beat, String(Date.now() - 20000));
 const a = await commFacts({ root: process.cwd(), now: Date.now(), state: {}, deps: { machine: null, needs: [] } });

@@ -181,6 +181,6 @@ export async function selftestC6Doctor({ dir, report, tmpRoot }) {
   // The hints the table gives one engine: its own rows and the engine-free ones.
   report('C6 contract: contractHints gives the engine-free rows and the rows of that engine only',
     contractHints({ engine: 'unity' }).some((r) => r.name === 'STUDIO_UNITY_GRAPHICS_SPLIT')
-      && !contractHints({ engine: 'godot' }).some((r) => r.name === 'STUDIO_UNITY_GRAPHICS_SPLIT')
-      && contractHints({ engine: 'godot' }).some((r) => r.name === 'STUDIO_LAND_PROBE'));
+      && !contractHints({ engine: 'demo' }).some((r) => r.name === 'STUDIO_UNITY_GRAPHICS_SPLIT')
+      && contractHints({ engine: 'demo' }).some((r) => r.name === 'STUDIO_LAND_PROBE'));
 }

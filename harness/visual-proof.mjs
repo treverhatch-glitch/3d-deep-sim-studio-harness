@@ -4,11 +4,10 @@
  * .studio/proof/<TASK>/visual/before/<camera>.png and .../after/<camera>.png. Fails when a capture is missing, a frame
  * is blank, or a pair is near-identical (mean luminance change below STUDIO_VISUAL_DIFF_MIN, 0.01; or
  * STUDIO_VISUAL_NOISE_K times the camera's noise).
- *   node harness/visual-proof.mjs capture <TASK> before|after --godot <project> [--cams a,b] [--frames 30]
  *   node harness/visual-proof.mjs capture <TASK> before|after [--cams a,b]
  *   node harness/visual-proof.mjs check <TASK> [--json]           exit 1 when the visual proof fails
  *   node harness/visual-proof.mjs stats <file.png> | diff <a.png> <b.png>   numbers | change
- * A non-Godot game names its command in <game root>/studio.gates.json "visual": { "capture": "<command with {out}
+ * A game names its command in <game root>/studio.gates.json "visual": { "capture": "<command with {out}
  * {cams} {task} {phase}>" }.
  */
 import fs from 'node:fs';
@@ -174,99 +173,6 @@ export function captureBeforeTwice(capture, dir) {
   return { ...first, noise: second.ok, noiseWhy: second.ok ? '' : second.why };
 }
 
-/** The GDScript that captures named cameras; written fresh each run (harness-owned, not the game's). */
-export function captureScript() {
-  return `extends SceneTree
-# 2.30o studio capture: load the main scene, let it settle, save one PNG per named camera.
-var cams: PackedStringArray
-var out_dir := ""
-var settle := 30
-var frame := 0
-var queue: Array = []
-var current = null
-var wait := 0
-func _initialize() -> void:
-\tvar args := OS.get_cmdline_user_args()
-\tfor i in args.size():
-\t\tif args[i] == "--out": out_dir = args[i + 1]
-\t\telif args[i] == "--cams": cams = args[i + 1].split(",", false)
-\t\telif args[i] == "--frames": settle = int(args[i + 1])
-\tvar scene = load(ProjectSettings.get_setting("application/run/main_scene"))
-\tif scene == null:
-\t\tprint("ERROR: studio capture: the main scene did not load")
-\t\tquit(2)
-\t\treturn
-\troot.add_child(scene.instantiate())
-func _all_cams(n: Node, acc: Array) -> void:
-\tif n is Camera3D or n is Camera2D: acc.append(n)
-\tfor c in n.get_children(): _all_cams(c, acc)
-func _process(_d: float) -> bool:
-\tframe += 1
-\tif frame == settle:
-\t\tvar found: Array = []
-\t\t_all_cams(root, found)
-\t\tif cams.is_empty():
-\t\t\tfor c in found:
-\t\t\t\tif c.is_in_group("studio_capture"): cams.append(c.name)
-\t\tif cams.is_empty() and found.size() > 0: cams.append(found[0].name)
-\t\tfor name in cams:
-\t\t\tvar hit = null
-\t\t\tfor c in found:
-\t\t\t\tif c.name == name: hit = c
-\t\t\tif hit == null: print("ERROR: studio capture: no camera named ", name)
-\t\t\telse: queue.append(hit)
-\t\tif queue.is_empty():
-\t\t\tquit(3)
-\t\treturn false
-\tif frame > settle:
-\t\tif current == null:
-\t\t\tif queue.is_empty():
-\t\t\t\tquit(0)
-\t\t\t\treturn false
-\t\t\tcurrent = queue.pop_front()
-\t\t\tcurrent.make_current()
-\t\t\twait = 3
-\t\telif wait > 0:
-\t\t\twait -= 1
-\t\telse:
-\t\t\tvar img := root.get_viewport().get_texture().get_image()
-\t\t\tvar p := out_dir.path_join(String(current.name) + ".png")
-\t\t\timg.save_png(p)
-\t\t\tprint("studio capture: saved ", p)
-\t\t\tcurrent = null
-\treturn false
-`;
-}
-
-
-/** Capture a Godot project's named cameras into outDir. Returns { ok, files, why, log }. */
-export function captureGodot(project, outDir, { cams = [], frames = 30, bin = process.env.STUDIO_GODOT || 'godot', timeoutMs = 300000 } = {}) {
-  const proj = path.resolve(REPO_ROOT, project);
-  if (!fs.existsSync(path.join(proj, 'project.godot'))) return { ok: false, files: [], why: `no project.godot in ${project}` };
-  fs.mkdirSync(outDir, { recursive: true });
-  for (const f of pngs(outDir)) fs.rmSync(path.join(outDir, f));
-  const scriptFile = path.join(os.tmpdir(), `studio-capture-${process.pid}-${Date.now()}.gd`);
-  fs.writeFileSync(scriptFile, captureScript());
-  const shell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin);
-  const opts = { cwd: REPO_ROOT, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, shell };
-  let log = '';
-  const imp = spawnSync(bin, ['--headless', '--path', proj, '--import'], { windowsHide: true, ...opts });
-  log += `${imp.stdout || ''}${imp.stderr || ''}`;
-  if (imp.error) { fs.rmSync(scriptFile, { force: true }); return { ok: false, files: [], why: `could not run Godot (${bin}): ${imp.error.code || imp.error.message}`, log }; }
-  const runArgs = ['--path', proj, '--rendering-driver', 'opengl3', '--resolution', '1280x720', '--script', scriptFile, '--', '--out', path.resolve(outDir), '--frames', String(frames), ...(cams.length ? ['--cams', cams.join(',')] : [])];
-  const needX = process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY;
-  const r = needX && has('xvfb-run')
-    ? spawnSync('xvfb-run', ['-a', '-s', '-screen 0 1280x720x24', bin, ...runArgs], opts)
-    : spawnSync(bin, runArgs, opts);
-  log += `${r.stdout || ''}${r.stderr || ''}`;
-  fs.rmSync(scriptFile, { force: true });
-  const files = pngs(outDir);
-  const err = log.split('\n').find((l) => /studio capture: no camera|main scene did not load|SCRIPT ERROR|Parse Error/.test(l));
-  if (r.error) return { ok: false, files, why: `capture run failed: ${r.error.code || r.error.message}`, log };
-  if (!files.length) return { ok: false, files, why: `no frames saved (exit ${r.status})${err ? `: ${err.trim()}` : ''}`, log };
-  return { ok: !err, files, why: err ? err.trim() : '', log };
-}
-
 const quoteArg = (v) => (process.platform === 'win32' ? `"${String(v).replace(/"/g, '""')}"` : `'${String(v).replace(/'/g, `'\\''`)}'`);
 
 /**
@@ -288,7 +194,7 @@ function rendererEnv(outDir, phase, env = process.env) {
   return { env: e, note, done };
 }
 
-/** Run the game's own capture command into outDir. Returns { ok, files, why, log } like captureGodot. */
+/** Run the game's own capture command into outDir. Returns { ok, files, why, log }. */
 export function captureWithCommand(template, outDir, { cams = [], task = '', phase = '', timeoutMs = 300000 } = {}) {
   fs.mkdirSync(outDir, { recursive: true });
   for (const f of pngs(outDir)) fs.rmSync(path.join(outDir, f));
@@ -320,18 +226,10 @@ if (isMain(import.meta.url)) {
   if (['shots', 'asset', 'looked', 'review', 'send', 'status'].includes(cmd)) process.exit(spawnSync(process.execPath, [fileURLToPathOf('./visual-check.mjs'), ...a], { stdio: 'inherit', windowsHide: true }).status ?? 1); // a child: visual-check imports this module
   if (cmd === 'stats' && x) { console.log(JSON.stringify(imageStats(load(x)))); process.exit(0); }
   if (cmd === 'diff' && x && y) { console.log(JSON.stringify({ diff: imageDiff(load(x), load(y)) })); process.exit(0); }
-  if (cmd === 'capture' && x && /^(before|after)$/.test(y || '') && opt('--godot')) {
-    const cap = (d) => captureGodot(opt('--godot'), d, { cams: String(opt('--cams', '')).split(',').filter(Boolean), frames: num(opt('--frames'), 30) });
-    const res = y === 'before' ? captureBeforeTwice(cap, proofDir(x)) : cap(path.join(proofDir(x), y));
-    if (y === 'before' && res.ok) console.log(`[visual] noise baseline: ${res.noise ? `captured before twice (${NOISE_SIDE}/)` : `no second capture${res.noiseWhy ? ` (${res.noiseWhy})` : ''}; the check uses the plain ${(visualLimits().diffMin * 100).toFixed(2)}%`}`);
-    console.log(`[visual] ${res.ok ? 'captured' : 'FAIL'} ${y} for ${x}: ${res.files.join(', ') || 'nothing'}${res.why ? ` (${res.why})` : ''}`);
-    if (!res.ok && res.log) console.log(res.log.split('\n').slice(-15).join('\n'));
-    process.exit(res.ok ? 0 : 1);
-  }
-  if (cmd === 'capture' && x && /^(before|after)$/.test(y || '') && !opt('--godot')) {
+  if (cmd === 'capture' && x && /^(before|after)$/.test(y || '')) {
     const g = gameCapture();
     if (!g.capture) {
-      console.log(`[visual] FAIL ${y} for ${x}: no capture command. ${g.godot ? `This is a Godot project: add --godot ${g.root}.` : g.manifest ? `The owner adds "visual": { "capture": "..." } to ${g.manifest}.` : 'Pass --godot <project>, or set the game (studio/game.json) and its capture command.'}`);
+      console.log(`[visual] FAIL ${y} for ${x}: no capture command. ${g.manifest ? `The owner adds "visual": { "capture": "..." } to ${g.manifest}.` : 'Set the game (studio/game.json) and its capture command.'}`);
       process.exit(1);
     }
     const cap = (d) => captureWithCommand(g.capture, d, { cams: String(opt('--cams', '')).split(',').filter(Boolean), task: x, phase: y });
@@ -349,6 +247,6 @@ if (isMain(import.meta.url)) {
     else console.log(`[visual] ${res.ok ? 'PASS' : 'FAIL'} ${x}${res.why ? `: ${res.why}` : ''}${res.ok && res.noise?.length ? ` (noise baseline: ${res.noise.join('; ')})` : ''}${res.notes?.length ? ` (re-baselined: ${res.notes.join('; ')})` : ''}`);
     process.exit(res.ok ? 0 : 1);
   }
-  console.log('Usage: node harness/visual-proof.mjs capture <TASK> before|after [--godot <project>] [--cams a,b] | check <TASK> | stats <png> | diff <a> <b> | shots|asset|looked|review|send|status <TASK> … (the visual check, harness/visual-check.mjs)');
+  console.log('Usage: node harness/visual-proof.mjs capture <TASK> before|after [--cams a,b] | check <TASK> | stats <png> | diff <a> <b> | shots|asset|looked|review|send|status <TASK> … (the visual check, harness/visual-check.mjs)');
   process.exit(2);
 }

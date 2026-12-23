@@ -6,7 +6,7 @@
  *   landedAgeText   when the last landing was, so a number that stands still reads as "no landing", not "stuck".
  *   restartReuseSaid what the last restarted train kept from the train it came from;
  *   activityAt      when a named agent last did anything: a board event, a chat reply or a tool call.
- * truthFacts bundles the facts for harness/communicator.mjs. Only activityAt reads a file.
+ * truthFacts bundles the facts for harness/studio-facts.mjs. Only activityAt reads a file.
  */
 import path from 'node:path';
 import { readJson } from './fsafe.mjs';

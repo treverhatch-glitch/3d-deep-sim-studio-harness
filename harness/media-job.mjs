@@ -1,7 +1,7 @@
 /**
  * harness/media-job.mjs — pictures and a short film of the kept build, made by the game's own commands and posted.
  * studio/game.json engines.<x>.media = { tour, cut, post } (false: off). tour and cut: { cmd, files, timeoutMin } (files: the
- * globs under {out} the command promises); post: { files, text } (the harness posts them through the Communicator's
+ * globs under {out} the command promises); post: { files, text } (the harness posts them through the owner's
  * webhook) or { cmd }. Commands may use {build} {exe} {out} {run} {tour} {cut} {commit} {mark}. The harness only
  * sequences the steps, checks that every promised file exists and reports: a missing file fails the run loudly and
  * nothing is posted. The build is the newest runnable one kept (playtest.mjs newestPlayable), red or not; its mark is
@@ -79,7 +79,7 @@ function runFolder(root, engine, now) {
   return run;
 }
 
-/** The post step: the game's own command, or the promised files through the Communicator's webhook. { ok, why, sent } */
+/** The post step: the game's own command, or the promised files through the owner's webhook. { ok, why, sent } */
 async function postStep({ root, cfg, vars, run, env, deps }) {
   if (cfg.cmd) {
     fs.mkdirSync(path.join(run, 'post'), { recursive: true });
@@ -89,7 +89,7 @@ async function postStep({ root, cfg, vars, run, env, deps }) {
   }
   const files = cfg.files.flatMap((g) => matchFiles(fill(g, vars), run));
   if (!files.length) return { ok: false, why: `post: no file matches ${cfg.files.join(', ')}` };
-  const hook = deps.hook !== undefined ? deps.hook : (await import('./communicator.mjs')).commWebhook(env, root);
+  const hook = deps.hook !== undefined ? deps.hook : (await import('./report-post.mjs')).webhookFrom(env, root);
   if (!hook?.url) return { ok: false, why: `post: no webhook is set; the files are in ${slash(run)}` };
   const post = deps.postFiles || (await import('./report-post.mjs')).postFiles;
   const list = files.map((f) => ({ name: path.basename(f), path: f }));

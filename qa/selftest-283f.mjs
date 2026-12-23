@@ -95,7 +95,7 @@ console.log(JSON.stringify({ gate: p5.gates[0], before, afterFirst, total: fires
 import fs from 'node:fs';
 import path from 'node:path';
 import { linePlan, chainGateStep, planLead } from ${LP};
-import { readLineStatus, alertsNow } from ${u('harness/communicator.mjs')};
+import { readLineStatus, alertsNow } from ${u('harness/studio-facts.mjs')};
 const tasks = [row('T-548', 'running')];
 const holds = {};
 for (let i = 1; i <= 5; i++) { tasks.push(row('T-' + i, 'blocked', { kind: 'chain', why: 'waits for T-548' })); holds['T-' + i] = { after: ['T-548'] }; }

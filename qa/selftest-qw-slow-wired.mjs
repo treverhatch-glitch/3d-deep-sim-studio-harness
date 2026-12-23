@@ -133,7 +133,7 @@ async function stuck({ st, repo, guard }) {
       && al.length === 1 && al[0].meta.train === id && al[0].meta.parts[0] === 'Category=Move' && al[0].meta.kept === 2 && al[0].meta.total === 3 && al[0].meta.again === true
       && /Rules check of train 20261218-051938-2 \(unity\) timed out after 0\.15 min on Category=Move, and again when run alone/.test(al[0].msg) && /the land run runs every rules test itself/.test(al[0].msg),
     J({ r: { ...r, logs: (r.logs || []).slice(-10), _err: undefined }, raw: r._raw, err: String(r._err || '').slice(-600), al })]);
-  const a = st.probe(`import { alertsNow, routeAlert } from ${st.u('harness/communicator.mjs')};
+  const a = st.probe(`import { alertsNow, routeAlert } from ${st.u('harness/studio-facts.mjs')};
 const now = Date.now();
 const ev = ${J(al[0] || { type: 'none' })};
 const f = { now, events: [{ ...ev, ts: new Date(now - 1000).toISOString() }], workers: [], stopFiles: [], blockers: [], crewPaused: [], queue: [], held: [], needs: [], asks: [], sup: {}, line: null };

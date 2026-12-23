@@ -1,7 +1,7 @@
 /**
  * qa/selftest-230h.mjs — the 2.30h checks, run by qa/selftest.mjs on a copy of the repo.
- * Design fidelity, the Director's flow, reasoning-only replies, model limits as awareness, the CI watch,
- * the GDScript parse check and the lock version.
+ * Design fidelity, the Director's flow, reasoning-only replies, model limits as awareness, the CI watch
+ * and the lock version.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -174,31 +174,6 @@ process.exit(1);`;
     report('2.30h: a job that passes on its one re-run reads "green after one re-run", with no alert', green.status === 0 && rec2.state === 'green after one re-run' && !fs.existsSync(path.join(dir, 'notified.txt')), `${green.stdout}${green.stderr}`);
   }
 
-  // 7. A GDScript that doesn't parse fails the engine gate, by name.
-  {
-    const godot = program('fake-godot', `import fs from 'node:fs'; import path from 'node:path';
-const a = process.argv.slice(2); const p = a[a.indexOf('--path') + 1];
-if (a.includes('--check-only')) { const f = a[a.indexOf('--script') + 1].replace('res://', '');
-  if (/BROKEN/.test(fs.readFileSync(path.join(p, f), 'utf8'))) { console.log('SCRIPT ERROR: Parse Error: Expected parameter name.'); console.log('          at: GDScript::reload (res://' + f + ':2)'); process.exit(1); } }
-process.exit(0);`);
-    const proj = 'engine/example-sim';
-    write(`${proj}/project.godot`, '[application]\nconfig/name="x"\n');
-    write(`${proj}/.godot/.keep`, '');
-    write(`${proj}/main.gd`, 'extends Node\nfunc _ready():\n\tpass\n');
-    write(`${proj}/sim/boats.gd`, 'extends Node\nfunc _ready(:\n\tpass # BROKEN\n');
-    write(`${proj}/addons/lib/x.gd`, 'BROKEN but an addon');
-    write(`${proj}/engine.json`, JSON.stringify({ engine: 'godot', label: 'Godot 4', game: 'example-sim', folder: proj, track: 'engine:godot', gate: `"${godot}" --headless --path ${proj} --script res://tools/gate.gd` }));
-    const cli = run(dir, `node harness/gdscript-parse.mjs ${proj} --godot "${godot}"`);
-    const gate = run(dir, 'node scripts/check-engine.mjs', { STUDIO_CARTRIDGE: 'example-sim', STUDIO_GODOT: godot });
-    const gout = `${gate.stdout}${gate.stderr}`;
-    report('2.30h: the GDScript parse check names the script that doesn\'t parse and skips addons', cli.status === 1 && /1 of 2 script\(s\) don't parse/.test(cli.stderr) && /sim\/boats\.gd: SCRIPT ERROR: Parse Error/.test(cli.stderr) && !/addons/.test(cli.stderr), `${cli.stdout}${cli.stderr}`);
-    report('2.30h: the engine gate fails when a GDScript doesn\'t parse, even though the engine\'s own run exited 0', gate.status === 1 && /sim\/boats\.gd/.test(gout) && /1\/2 GDScript file\(s\) parse/.test(gout), gout.slice(-600));
-    write(`${proj}/sim/boats.gd`, 'extends Node\nfunc _ready():\n\tpass\n');
-    const ok = run(dir, 'node scripts/check-engine.mjs', { STUDIO_CARTRIDGE: 'example-sim', STUDIO_GODOT: godot });
-    report('2.30h: the engine gate passes once every GDScript parses', ok.status === 0 && /2\/2 GDScript file\(s\) parse/.test(ok.stdout), `${ok.stdout}${ok.stderr}`);
-    fs.rmSync(path.join(dir, proj), { recursive: true, force: true });
-  }
-
   // The release check sets package-lock.json's version itself (the 2.30d miss).
   {
     const lk = probe(`import fs from 'node:fs'; import { syncLockVersion } from ${u('scripts/lock-version.mjs')};
@@ -238,11 +213,6 @@ const freed = releaseDeadOwners((o) => o in known && !known[o]);
 const left = listLocks().map((l) => l.owner).sort();
 console.log(JSON.stringify({ freed, left }));`);
     report('2.30h: locks of an agent whose process is gone are freed; a live agent\'s and a person\'s stay', dl.freed?.length === 1 && /builder-dead/.test(dl.freed[0]) && dl.left?.includes('builder-live') && dl.left?.includes('hatch') && !dl.left?.includes('builder-dead'), JSON.stringify(dl));
-    const cp = probe(`import path from 'node:path'; import { engineCommand } from ${u('harness/engine.mjs')};
-const c = engineCommand({ engine: 'godot', capture: '{bin} --path engine/g --write-movie engine/g/captures/frame.png --quit-after {frames}' }, 'capture', { frames: 5 });
-const m = c.match(/--write-movie "([^"]+)"/);
-console.log(JSON.stringify({ c, abs: Boolean(m && path.isAbsolute(m[1]) && m[1].endsWith(path.join('engine', 'g', 'captures', 'frame.png'))) }));`);
-    report('2.30h: the Godot capture command writes frames to an absolute path (not relative to the project folder)', cp.abs === true, JSON.stringify(cp));
     const ml = probe(`import { limitsFor } from ${u('harness/model-limits.mjs')};
 console.log(JSON.stringify({ o: limitsFor('claude-opus-4-1').context, o1m: limitsFor('claude-opus-4-6[1m]').context, s: limitsFor('sonnet').context }));`);
     report('2.30h: Claude/Opus have a context ceiling in the model limits, like the free models (3.51 (e): the bare sonnet alias is a 1M model)', ml.o === 200000 && ml.o1m === 1000000 && ml.s === 1000000, JSON.stringify(ml));

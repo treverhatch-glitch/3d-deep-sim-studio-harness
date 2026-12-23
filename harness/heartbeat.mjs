@@ -5,7 +5,7 @@
  * Nothing set: nothing is watched and nothing runs. A beat is the newest event of that agent (agent or meta.by) or
  * `npm run heartbeat -- beat --as <name>` (.studio/heartbeat/<name>.json); the later one counts.
  * The supervisor's timed pass (studio-passes.mjs) posts one notice when a beat is older than staleMin, and one when
- * it is back (events studio.heartbeat.stale / .back; the post goes out with the Communicator when a webhook is set).
+ * it is back (events studio.heartbeat.stale / .back; the post goes out when a webhook is set).
  * 3.10: watch.heartbeats[].wake starts a studio command on events (harness/wake.mjs). A dispatcher's silence is judged
  * by its schedule (harness/dispatcher-watch.mjs silentNow): quiet between runs, an alert only when offline.
  * Commands: status | beat --as <name> [--note ".."] | catch-up --as <name> [--since <ISO>]. State: state.json beside the beats.

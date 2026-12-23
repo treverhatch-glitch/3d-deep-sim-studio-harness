@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * harness/report-post.mjs — the owner's reports, posted to a webhook.
- * npm run report -- post [--what status|next|digest|page] [--dry-run]
+ * npm run report -- post [--what status|next|digest|page|alerts] [--dry-run]
  * Builds text from what exists (status: `npm run status -- --brief`, read with peek; next: harness/next-board.mjs;
  * digest: studio/digest/<date>.md, else built now) and POSTs JSON: discord { content } (parts of at most 2000
  * characters, mentions off), slack { text }, json { what, text, at }. STUDIO_REPORT_FORMAT=discord|slack|json, else
@@ -21,7 +21,7 @@ import { loadDotEnv } from './dotenv.mjs';
 import { readJson, writeJsonQuiet as writeJson } from './fsafe.mjs';
 import { sleep as sleepMs, localDate } from './helpers.mjs';
 
-export const WHATS = ['status', 'next', 'digest', 'page'];
+export const WHATS = ['status', 'next', 'digest', 'page', 'alerts'];
 export const DISCORD_MAX = 2000;
 export const RETRY_MAX_MS = 30000;
 const STATE = (root) => path.join(root, '.studio', 'report-post.json');
@@ -163,13 +163,14 @@ export async function reportText(what, { root = REPO_ROOT, now = Date.now() } = 
   if (what === 'status') return { text: (await (await import('./brief-status.mjs')).briefStatus({ now, peek: true, root })).text };
   if (what === 'next') return { text: (await (await import('./next-board.mjs')).nextBoard({ root, now })).text };
   if (what === 'page') return { text: await (await import('./owner-page.mjs')).pageText({ root, now }) };
+  if (what === 'alerts') return { text: (await newAlerts({ root, now })).text };
   if (what === 'digest') {
     const d = await import('./digest.mjs');
     const file = d.digestFile(d.localDate(now), root);
     try { if (fs.existsSync(file)) return { text: fs.readFileSync(file, 'utf8').trim() }; } catch {}
     return { text: (await d.buildDigest({ now, root })).text.trim() };
   }
-  return { why: `unknown report "${what}" (status, next, digest or page)` };
+  return { why: `unknown report "${what}" (status, next, digest, page or alerts)` };
 }
 
 /**
@@ -209,6 +210,30 @@ export async function postReport({ what = 'status', dryRun = false, env = proces
   } catch (e) {
     return { ok: false, what, why: scrub(`the report failed: ${e?.message || e}`, hook?.url).slice(0, 300) };
   }
+}
+
+/**
+ * The alerts and notices not posted yet: { text, keys, open, facts }. An alert that closed and came back is new again; `st` is the
+ * posting state (posted: keys, lowSince and blockedSince: since when builders were idle or everything was blocked).
+ */
+export async function newAlerts({ root = REPO_ROOT, now = Date.now(), st = readJson(STATE(root), {}) || {}, deps = {} } = {}) {
+  const sf = await import('./studio-facts.mjs');
+  const state = { cursor: st.alertsAt || '', lowSince: st.lowSince, blockedSince: st.blockedSince };
+  const f = await sf.commFacts({ root, now, state, deps });
+  const alerts = sf.alertsNow(f, { state });
+  const had = new Set(st.posted || []);
+  const fresh = [...alerts, ...sf.pendingNotices(root, st.posted, now)].filter((a) => !had.has(a.key));
+  const text = fresh.map((a) => `- ${a.kind === 'decision' || a.kind === 'key' ? 'Needs you: ' : ''}${a.text}`).join('\n');
+  return { text, keys: fresh.map((a) => a.key), low: f.lowNow, blocked: f.blockedNow };
+}
+
+/** Post what newAlerts finds, once each. */
+async function alertsDue({ root, now, st, deps }) {
+  const a = await newAlerts({ root, now, st, deps });
+  const at = new Date(now).toISOString();
+  Object.assign(st, { alertsAt: at, lowSince: a.low ? st.lowSince || at : undefined, blockedSince: a.blocked ? st.blockedSince || at : undefined });
+  st.posted = [...(st.posted || []), ...a.keys].slice(-300);
+  return a.text;
 }
 
 /** Whether the board changed a lot: at least 3 items in or out, or half of the last board's items. */
@@ -255,7 +280,10 @@ export async function reportPass({ root = REPO_ROOT, env = process.env, now = Da
       const facts = await (await import('./next-board.mjs')).nextBoardFacts({ root, now, deps: { ...(deps.board || {}), needs: false } });
       if (changedALot(st.nextSig, facts.sig)) { st.nextAt = new Date(now).toISOString(); st.nextSig = facts.sig; due.push('next'); }
     }
+    const alerts = await alertsDue({ root, now, st, deps: deps.facts }).catch(() => '');
     writeJson(STATE(root), st);
+    if (alerts) await postReport({ what: 'alerts', text: alerts, env, root, now, auto: true, deps });
+    if (!due.length && alerts) return { posted: ['alerts'], line: `posted alerts to ${maskWebhook(hook.url)}` };
     if (!due.length) return { posted: [], why: 'nothing due' };
     if (inline) {
       const results = [];
@@ -276,7 +304,8 @@ export async function reportPass({ root = REPO_ROOT, env = process.env, now = Da
 
 /** The CLI: returns the exit code, never calls process.exit (2.77.1, M4: the Windows libuv exit race, see exit-drain.mjs). */
 export async function reportCli(argv = process.argv.slice(2)) {
-  const usage = 'Usage: npm run report -- post [--what status|next|digest|page] [--dry-run]   (posts to STUDIO_REPORT_WEBHOOK; STUDIO_REPORT_FORMAT=discord|slack|json)';
+  const usage = `Usage: npm run report -- post [--what ${WHATS.join('|')}] [--dry-run]   (posts to STUDIO_REPORT_WEBHOOK; `
+    + 'STUDIO_REPORT_FORMAT=discord|slack|json)';
   if (argv.includes('--help') || argv.includes('-h')) { console.log(usage); return (0); }
   if (argv[0] !== 'post') { console.error(usage); return (2); }
   const what = argv.includes('--what') ? String(argv[argv.indexOf('--what') + 1] || '') : 'status';

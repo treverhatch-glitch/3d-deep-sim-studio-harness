@@ -1,7 +1,7 @@
 /**
  * qa/selftest-281a.mjs — 2.81 (a): the round scorecard, the overseer's official role, engine first by default.
  *
- *   npm run score        fifteen fixed measures from a studio's logs (harness/score.mjs, docs/SCORECARD.md)
+ *   npm run score        fifteen fixed measures from a studio's logs (harness/score.mjs)
  *   npm run overseer     role | can <action> | pass (harness/overseer.mjs, docs/OVERSEER.md): a script's verdict from
  *                        the studio's own grants; lock release --owner for the owner's stand-ins
  *   engine first         a studio with exactly one engine gives it the push unless someone decided otherwise
@@ -144,16 +144,16 @@ export async function selftest281A({ dir, run, report, tmpRoot }) {
     };
     const now = Date.parse('2026-03-03T12:00:00Z');
     const one = mk('one', { unity: { folder: 'engine/demo' } });
-    const two = mk('two', { unity: {}, godot: {} });
+    const two = mk('two', { unity: {}, demo: {} });
     const none = mk('none', {});
     const off = mk('off', { unity: {} }, { on: false, engine: 'unity', by: 'pat', at: '2026-03-01T00:00:00Z' });
-    const on = mk('on', { unity: {}, godot: {} }, { on: true, engine: 'godot', by: 'pat', at: '2026-03-01T00:00:00Z', until: null });
+    const on = mk('on', { unity: {}, demo: {} }, { on: true, engine: 'demo', by: 'pat', at: '2026-03-01T00:00:00Z', until: null });
     const ended = mk('ended', { unity: {} }, { on: true, engine: 'unity', by: 'pat', at: '2026-03-01T00:00:00Z', until: '2026-03-02T00:00:00Z' });
     await guard('2.81 (a) engine first: a studio with exactly one engine in studio/game.json gives it the push when nobody decided (the engine line and the Line Producer read the same answer); two engines or none: no default; `engine-push off` stays off; an explicit push wins; a timed push that ended falls back to the default (fails on 2.80.0: no push unless someone switched it on)', () => {
       const read = (R) => { let m = {}; try { m = JSON.parse(fs.readFileSync(path.join(R, 'studio', 'mode.json'), 'utf8')); } catch { m = {}; } return { ram: er.pushEngine(R, now), mode: mode.enginePushOf(m, now, R)?.engine ?? null, auto: Boolean(mode.enginePushOf(m, now, R)?.auto) }; };
       const r = { one: read(one), two: read(two), none: read(none), off: read(off), on: read(on), ended: read(ended) };
       return [r.one.ram === 'unity' && r.one.mode === 'unity' && r.one.auto && r.two.ram === null && r.two.mode === null && r.none.ram === null && r.off.ram === null && r.off.mode === null
-        && r.on.ram === 'godot' && r.on.mode === 'godot' && !r.on.auto && r.ended.ram === 'unity' && r.ended.mode === 'unity' && r.ended.auto,
+        && r.on.ram === 'demo' && r.on.mode === 'demo' && !r.on.auto && r.ended.ram === 'unity' && r.ended.mode === 'unity' && r.ended.auto,
       JSON.stringify(r)];
     });
   }

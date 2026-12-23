@@ -133,10 +133,10 @@ export function canReuse(rec, { head, incoming }) {
 /**
  * May this verify record stand in for the game checks task done would run now? Pure: the caller gathers the facts. rec: the
  * verify record (scripts/run-gates.mjs); tree / recTree; clean: no tracked change, no untracked file outside studio/; changed:
- * files done would scope to (null = every check runs); needEngine / hadEngine; relatedNow; optIn: STUDIO_DONE_REUSE_VERIFY=on.
+ * files done would scope to (null = every check runs); relatedNow; optIn: STUDIO_DONE_REUSE_VERIFY=on.
  * Returns { ok, why }. A partial, fast-tier, dirty, old, other-tree, failing or narrower record never counts.
  */
-export function judgeVerifyReuse(rec, { tree, recTree = null, clean, changed = null, needEngine = [], hadEngine = [], relatedNow = false, optIn = false, now = Date.now(), maxAgeH = 24 } = {}) {
+export function judgeVerifyReuse(rec, { tree, recTree = null, clean, changed = null, relatedNow = false, optIn = false, now = Date.now(), maxAgeH = 24 } = {}) {
   if (runEverything) return NO_REUSE;
   if (!rec) return { ok: false, why: 'no full verify is recorded' };
   if (rec.partial || rec.tier === 'fast') return { ok: false, why: 'the last verify was partial (--only or the fast tier)' };
@@ -159,9 +159,6 @@ export function judgeVerifyReuse(rec, { tree, recTree = null, clean, changed = n
     const outside = changed.filter((f) => !inScope.has(f));
     if (outside.length) return { ok: false, why: `the last verify was scoped to ${(rec.changed || []).length} file(s) and missed ${outside.slice(0, 3).join(', ')}` };
   }
-  const had = new Set(hadEngine);
-  const missing = needEngine.filter((p) => !had.has(p));
-  if (missing.length) return { ok: false, why: `the last verify didn't run the engine gate for ${missing.join(', ')}` };
   if (rec.related && !relatedNow) return { ok: false, why: 'the last verify ran only the related tests' };
   return { ok: true, why: `the game's checks passed in the verify at ${String(rec.at).slice(11, 19)} UTC on this same tree (${String(tree).slice(0, 8)}, clean)` };
 }

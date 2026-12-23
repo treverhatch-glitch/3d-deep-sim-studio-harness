@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 2.30g: PreToolUse hook. Reads of generated folders (node_modules, build, dist, .godot, .import, Unity's Library) are
+// 2.30g: PreToolUse hook. Reads of generated folders (node_modules, build, dist, .import, Unity's Library) are
 // denied before they cost tokens; the reason names the cheaper lookup. STUDIO_GUARD_PATHS=off disables.
 // What a Bash or PowerShell command reads, and the two path rules, are harness/shell-reads.mjs.
 import path from 'node:path';
@@ -47,7 +47,7 @@ export function decide(tool, input, env = process.env, start = env.CLAUDE_PROJEC
   if (rules) return no(`${rules} is the rules agents work under; an agent does not change them. Hand it to the owner with the change you want and why.`);
   const hit = targets(tool, input).find((p) => GENERATED.test(p));
   if (!hit) return null;
-  return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `${hit} is a generated folder (node_modules, build, dist, .godot, .import or Unity's Library, but for Library/PackageCache/<package>/...); reading it wastes tokens. Find code with \`npm run map -- find <name>\`, or read the source file it came from.` } };
+  return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `${hit} is a generated folder (node_modules, build, dist, .import or Unity's Library, but for Library/PackageCache/<package>/...); reading it wastes tokens. Find code with \`npm run map -- find <name>\`, or read the source file it came from.` } };
 }
 
 if (process.env.STUDIO_GUARD_PATHS !== 'off' && process.argv[1] && import.meta.url.endsWith(process.argv[1].split(/[\/\\]/).pop())) {

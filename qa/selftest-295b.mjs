@@ -212,12 +212,12 @@ console.log(JSON.stringify({ text: scoreText(s) }));`);
 import { recordLandBuild, readLandBuilds, shortcutOf } from ${u('harness/playtest.mjs')};
 const f = path.join(process.cwd(), '.studio', 'probe-result.json');
 fs.writeFileSync(f, JSON.stringify({ commit: 'abcdef1', gates: { build: { status: 'failed', output: 'x/Game.exe' } } }));
-const red = recordLandBuild('godot', f, { cwd: process.cwd() });
+const red = recordLandBuild('demo', f, { cwd: process.cwd() });
 fs.writeFileSync(f, JSON.stringify({ commit: 'abcdef1', gates: { compile: { status: 'pass' } } }));
-const none = recordLandBuild('godot', f, { cwd: process.cwd() });
+const none = recordLandBuild('demo', f, { cwd: process.cwd() });
 const win = shortcutOf({ label: 'Unity', engine: 'unity', exe: 'C:\\\\Play Test\\\\2026-01-01-abcdef1\\\\Game Sim.exe', platform: 'win32' });
 const sh = shortcutOf({ label: 'Unity', engine: 'unity', exe: '/home/o/play test/2026-01-01-abcdef1/Game Sim.exe', platform: 'linux' });
-console.log(JSON.stringify({ red, none, kept: readLandBuilds(process.cwd(), 'godot').length, win, sh }));`);
+console.log(JSON.stringify({ red, none, kept: readLandBuilds(process.cwd(), 'demo').length, win, sh }));`);
     await guard('2.95 (b10) a land result whose build is not green, or has no build output, keeps nothing; the shortcut is a .cmd on Windows (cd /d to the build, start the exe) and a .sh elsewhere, with the same name every time (fails before this fix: there was no playtest record or shortcut)', () => [
       r.red === null && r.none === null && r.kept === 0 && r.win?.name === 'Playtest Unity.cmd' && /\r\ncd \/d "C:\\Play Test\\2026-01-01-abcdef1"\r\nstart "" "Game Sim\.exe"\r\n$/.test(r.win?.text || '')
         && r.sh?.name === 'playtest-unity.sh' && /cd '\/home\/o\/play test\/2026-01-01-abcdef1' && exec \.\/'Game Sim\.exe'/.test(r.sh?.text || ''), J(r)]);

@@ -42,7 +42,7 @@ See also `docs/READ-FIRST.md`.
    `npm run brief -- <ID> --model` drafts one and a script checks it (`.studio/briefs/<ID>.prepared.md`). It is a
    starting point: open the history itself whenever the brief doesn't answer your question.
 
-See `docs/ROUTING.md`.
+See.
 
 ---
 
@@ -88,7 +88,7 @@ Logging `editing` is not enough. Use the lock helper.
 - `node harness/lock.mjs release <key> --owner cursor-win2`
 - `node harness/task.mjs done <ID> --agent cursor-win2` (only the owner can finish a claimed task, and only once its
   done-check passes: `node harness/done-check.mjs <ID>` shows what is missing; how each kind of task finishes is in `studio/skills/`)
-- `--force` finishes anyway, but it is logged and the Producer gets a P1 `Check forced done` task. Agents don't force: ask the owner, who types it (docs/FORCED-CLOSE.md)
+- `--force` finishes anyway, but it is logged and the Producer gets a P1 `Check forced done` task. Agents don't force: ask the owner, who types it
 - Out of usage or being swapped? `node harness/task.mjs pause <ID> --agent <you> --note "where you stopped"` hands it back with a note for the next agent
 - A task that contradicts itself, or can't be done without bending a check? Use the honest exit, not a changed check: `npm run task -- impossible <ID> --why "<what contradicts what>" --agent <you>` releases it, holds it for the Producer and is not counted as a failure (no loop park, breaker or model escalation).
 - `npm run verify` before calling it done; `npm run release` before a merge
@@ -140,7 +140,7 @@ The sim must replay identically from a seed: that is what lets a change be check
 
 ## 8. External tools
 
-Optional external tools are listed in `docs/EXTERNAL-TOOLS.md`. Do not vendor them into this repo.
+Optional external tools are listed. Do not vendor them into this repo.
 
 
 ---

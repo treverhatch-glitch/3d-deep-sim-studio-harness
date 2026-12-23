@@ -129,7 +129,7 @@ console.log(JSON.stringify(r));`);
     const { S, env } = studio('comm', { git: false });
     fs.mkdirSync(path.join(S, '.studio', 'locks'), { recursive: true });
     const r = probe(S, env, `import fs from 'node:fs'; import path from 'node:path';
-import * as cm from ${u(S, 'harness/communicator.mjs')};
+import * as cm from ${u(S, 'harness/studio-facts.mjs')};
 const root = process.cwd(); const r = {};
 fs.writeFileSync(path.join(root, '.studio', 'locks', 'unity-train.lock'), JSON.stringify({ pid: process.pid, id: 'u-77', at: Date.now() }));
 r.wip = typeof cm.workInProgress === 'function' ? await cm.workInProgress(root, { env: process.env }) : null;

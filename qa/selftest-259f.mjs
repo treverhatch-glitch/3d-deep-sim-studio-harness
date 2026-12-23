@@ -1,8 +1,8 @@
 /**
- * qa/selftest-259f.mjs — 2.59.0: render tasks on games that aren't Godot projects can prove themselves with pictures.
+ * qa/selftest-259f.mjs — 2.59.0: render tasks can prove themselves with pictures.
  *
  * Found in a crew's studio (a web game): `task done` told render tasks "capture before/after (npm run visual -- capture
- * <T> before|after --godot <project>)", the only capture the harness had. The game has no Godot project, so the tasks
+ * <T> before|after)", the only capture the harness had. So the tasks
  * could not finish (refused 7 times; one parked, the rest forced). Now the game names its own capture command in its
  * check manifest (<root>/studio.gates.json, a protected file): "visual": { "capture": "..." }; `capture` runs it, and
  * the same check (missing, blank, unchanged frames) applies. The hint `task done` prints names the right route.
@@ -44,12 +44,12 @@ for (const cam of (cams || 'main').split(',').filter(Boolean)) fs.writeFileSync(
   const task = { id: 'T-901', title: 'Render: brighter lobby lighting', role: 'builder' };
   const hintNoCmd = probe(`import { summarize } from ${u('harness/verdict-split.mjs')};
 console.log(JSON.stringify(summarize('T-901', ${JSON.stringify(task)}, { parts: {} })));`);
-  report('2.59.0: a render task on a game with no Godot project is not told to capture with --godot; the hint names the game\'s manifest and the visual.capture command the owner adds (or visual: off)',
-    hintNoCmd.render === true && hintNoCmd.ok === false && !/--godot/.test(hintNoCmd.why || '') && /web\/demo259f\/studio\.gates\.json/.test(hintNoCmd.why || '') && /"capture"/.test(hintNoCmd.why || ''),
+  report('2.59.0: a render task on a game is told how: the hint names the game\'s manifest and the visual.capture command the owner adds (or visual: off)',
+    hintNoCmd.render === true && hintNoCmd.ok === false && /web\/demo259f\/studio\.gates\.json/.test(hintNoCmd.why || '') && /"capture"/.test(hintNoCmd.why || ''),
     hintNoCmd.why || hintNoCmd.raw);
 
   const noCmd = run(dir, 'node harness/visual-proof.mjs capture T-901 before', env);
-  report('2.59.0: capture with no --godot and no capture command fails and says where the command goes',
+  report('2.59.0: capture with no capture command fails and says where the command goes',
     noCmd.status === 1 && /no capture command/.test(out(noCmd)) && /studio\.gates\.json/.test(out(noCmd)), out(noCmd).slice(-600));
 
   // The owner adds the capture command to the manifest.
@@ -62,7 +62,7 @@ console.log(JSON.stringify(summarize('T-901', ${JSON.stringify(task)}, { parts: 
   const proof = path.join(dir, '.studio', 'proof', 'T-901', 'visual');
   const shots = ['before', 'after'].map((p) => (fs.existsSync(path.join(proof, p)) ? fs.readdirSync(path.join(proof, p)).sort().join(',') : ''));
   report('2.59.0: with "visual": { "capture": ... } in the game\'s manifest, capture runs the game\'s command (one PNG per camera, {out} {cams} {phase} filled) and the before/after check passes on a real change; the hint names that route',
-    b.status === 0 && a.status === 0 && c.status === 0 && shots[0] === 'gate.png,lobby.png' && shots[1] === 'gate.png,lobby.png' && /PASS T-901/.test(out(c)) && /the game's own capture command/.test(hintCmd.why || '') && !/--godot/.test(hintCmd.why || ''),
+    b.status === 0 && a.status === 0 && c.status === 0 && shots[0] === 'gate.png,lobby.png' && shots[1] === 'gate.png,lobby.png' && /PASS T-901/.test(out(c)) && /the game's own capture command/.test(hintCmd.why || ''),
     `before (${b.status}): ${out(b).slice(-300)}\nafter (${a.status}): ${out(a).slice(-300)}\ncheck (${c.status}): ${out(c).slice(-300)}\nshots: ${shots.join(' | ')}\nhint: ${hintCmd.why || hintCmd.raw}`);
 
   // The intent stays: a command that saves nothing fails, and an unchanged after fails the check.
@@ -77,12 +77,6 @@ console.log(JSON.stringify(summarize('T-901', ${JSON.stringify(task)}, { parts: 
     nothing.status === 1 && /saved no \.png/.test(out(nothing)) && same.status === 1 && /FAIL T-903/.test(out(same)),
     `nothing (${nothing.status}): ${out(nothing).slice(-300)}\nsame (${same.status}): ${out(same).slice(-300)}`);
 
-  // A Godot-track task keeps the Godot hint.
-  const godotHint = probe(`import { summarize } from ${u('harness/verdict-split.mjs')};
-console.log(JSON.stringify(summarize('T-904', { id: 'T-904', title: 'Port the lobby scene', role: 'engine-porter', track: 'engine:godot' }, { parts: {} })));`);
-  report('2.59.0: a Godot-track render task still gets the Godot capture hint, even when the main game has its own capture command',
-    godotHint.render === true && /--godot <project>/.test(godotHint.why || '') && !/the game's own capture command/.test(godotHint.why || ''),
-    godotHint.why || godotHint.raw);
 
   if (before === null) fs.rmSync(gameJson, { force: true }); else fs.writeFileSync(gameJson, before);
   fs.rmSync(path.join(dir, 'web', 'demo259f'), { recursive: true, force: true });

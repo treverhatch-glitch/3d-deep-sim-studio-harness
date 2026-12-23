@@ -127,7 +127,7 @@ console.log(JSON.stringify(pruneBuilds({ ...a, root: process.cwd() })));`);
   fs.writeFileSync(path.join(S, 'studio', 'game.json'), `${JSON.stringify({ engines: { unity: { land: 'echo {branch}', target: 'port/main', builds: { dir: fwd(B), keep: 2 } } } }, null, 2)}\n`);
   const bc = probe(`import { buildsConfig } from ${mod};
 const root = process.cwd();
-console.log(JSON.stringify({ a: buildsConfig('unity', { root, env: {} }), b: buildsConfig('unity', { root, env: { STUDIO_ENGINE_KEEP_BUILDS: '5' } }), c: buildsConfig('unity', { root, env: { STUDIO_ENGINE_KEEP_BUILDS: 'off' } }), d: buildsConfig('unity', { root, env: { STUDIO_ENGINE_KEEP_BUILDS: '0' } }), e: buildsConfig('godot', { root, env: {} }) }));`);
+console.log(JSON.stringify({ a: buildsConfig('unity', { root, env: {} }), b: buildsConfig('unity', { root, env: { STUDIO_ENGINE_KEEP_BUILDS: '5' } }), c: buildsConfig('unity', { root, env: { STUDIO_ENGINE_KEEP_BUILDS: 'off' } }), d: buildsConfig('unity', { root, env: { STUDIO_ENGINE_KEEP_BUILDS: '0' } }), e: buildsConfig('demo', { root, env: {} }) }));`);
   await guard('2.83 builds: engines.<x>.builds gives { dir, keep, pattern } (pattern default gate-*); STUDIO_ENGINE_KEEP_BUILDS overrides keep, 0 or off disables, an engine with no builds setting gives null', () => [
     bc.a?.keep === 2 && bc.a.pattern === 'gate-*' && path.resolve(bc.a.dir) === path.resolve(B) && bc.b?.keep === 5 && bc.c === null && bc.d === null && bc.e === null, JSON.stringify(bc)]);
 }

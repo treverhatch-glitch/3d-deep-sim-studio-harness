@@ -4,8 +4,6 @@
  * When a game is set (`task game <name>`, studio/game.json "game", STUDIO_GAME) and is not a cartridge:
  *   <game>/studio.gates.json   { "gates": [{ "id": "playtest", "command": "node tools/x.mjs", "required": true }] }
  *   else, by convention:       <sim>/qa.mjs (exit 1 fails), <sim>/playtest.mjs, <sim>/golden.mjs
- * Files in a Godot project (project.godot) also run Godot headless (--import, tools/gate.gd); binary STUDIO_GODOT,
- * else PATH.
  *   node harness/game-gates.mjs [--paths a,b] [--changed a,b] [--json]   exit 1 when a required check fails
  * No game set (or a cartridge): nothing extra runs. Manifest keys: "paths", "track", "shared", "slowTests", "tier",
  * "ratchet", "canary", "perfTests". Settings: STUDIO_GATE_CHANGED, STUDIO_GATE_FOCUS, STUDIO_TEST_TIMEOUT_SCALE,
@@ -15,7 +13,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { judgePass } from './silent-green.mjs';
-import { pinMode, checkGodotVersions } from './godot-version.mjs';
 import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { emitSampled } from './telemetry.mjs';
@@ -36,8 +33,8 @@ import { isOff, wholeMs } from './helpers.mjs'; import { simNotRun, wordOf } fro
 
 const exists = (rel) => fs.existsSync(path.join(REPO_ROOT, rel));
 
-/** Files Godot writes on import or in the editor; they never block a task or a merge. */
-export const isEngineChurn = (f) => /(^|\/)\.godot\//.test(f) || /\.import$/.test(f) || /\.(uid|tmp)$/.test(f) || /(^|\/)\.import\//.test(f);
+/** Files an editor writes on import (Unity's .tmp, others' .import and .uid); they never block a task or a merge. */
+export const isEngineChurn = (f) => /\.import$/.test(f) || /\.(uid|tmp)$/.test(f) || /(^|\/)\.import\//.test(f);
 
 /** The studio's game when it is not a cartridge: { name, root, sim } or null. */
 export async function studioGame() {
@@ -168,59 +165,10 @@ export function sharedPaths(game) {
   return out;
 }
 
-/** Godot projects that hold any of these paths (nearest folder with project.godot). */
-export function godotProjects(paths = []) {
-  const found = new Set();
-  for (const p of paths) {
-    let d = String(p).replace(/\\/g, '/').replace(/\/+$/, '');
-    while (d && d !== '.') {
-      if (fs.existsSync(path.join(REPO_ROOT, d, 'project.godot'))) { found.add(d); break; }
-      const up = path.posix.dirname(d);
-      if (up === d) break;
-      d = up;
-    }
-  }
-  return [...found].sort();
-}
-
-const ERR = /SCRIPT ERROR|Parse Error|^\s*ERROR:|Failed to load script|Failed loading resource/m;
-export const godotBin = () => process.env.STUDIO_GODOT || 'godot';
-
-export function engineGates(paths) {
-  return godotProjects(paths).map((p) => ({ id: `engine:${p}`, project: p, required: true }));
-}
-
-function runGodot(project) {
-  const bin = godotBin();
-  // The binary, the project, the export templates and gdUnit4 must agree on the version (harness/godot-version.mjs).
-  // Notes by default; STUDIO_GODOT_PIN=fail makes a mismatch fail the gate.
-  let notes = [];
-  if (pinMode() !== 'off') {
-    const v = checkGodotVersions(project, { bin });
-    notes = v.problems.map((p) => `Godot version: ${p}`);
-    if (pinMode() === 'fail' && v.problems.length) return { ok: false, why: notes.join('; '), notes: [] };
-  }
-  // tools/gate.gd presses every control in tools/controls.gd and writes one result per id here, for the controls
-  // check (qa/controls-check.mjs).
-  const reports = path.join(REPO_ROOT, 'qa', 'reports');
-  fs.mkdirSync(reports, { recursive: true });
-  const env = { ...gateEnv(), STUDIO_CONTROLS_OUT: path.join(reports, `controls-godot-${project.replace(/[^\w.-]+/g, '_')}.json`) };
-  const opts = { cwd: REPO_ROOT, encoding: 'utf8', env, timeout: 300000, maxBuffer: 32 * 1024 * 1024, shell: process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin) };
-  const steps = [['--headless', '--path', project, '--import']];
-  if (fs.existsSync(path.join(REPO_ROOT, project, 'tools', 'gate.gd'))) steps.push(['--headless', '--path', project, '--script', 'res://tools/gate.gd']);
-  for (const args of steps) {
-    const r = spawnSync(opts.shell ? `"${bin}"` : bin, args, { windowsHide: true, ...opts });
-    const text = `${r.stdout || ''}\n${r.stderr || ''}`;
-    if (r.error) return { ok: false, why: `could not run Godot (${bin}): ${r.error.code || r.error.message}`, notes };
-    const bad = text.split('\n').find((l) => ERR.test(l));
-    if (r.status !== 0 || bad) return { ok: false, why: `${args.includes('--import') ? 'import' : 'gate.gd'} ${r.status !== 0 ? `exited ${r.status}` : 'printed an error'}${bad ? `: ${bad.trim().slice(0, 200)}` : ''}`, notes };
-  }
-  return { ok: true, why: '', notes };
-}
 
 /**
  * Which of the game's checks a change runs, and the scope a pass covers, without running anything:
- * { game, all, shared, gates, skipped, scope, layout, layoutPaths, engine, why }. runGameGates runs this plan.
+ * { game, all, shared, gates, skipped, scope, layout, layoutPaths, why }. runGameGates runs this plan.
  * incoming (STUDIO_GATE_INCOMING_FILE): files main brought in; a check none of them touches is skipped.
  */
 export async function planGameGates({ paths = [], changed = null, incoming = null } = {}) {
@@ -239,8 +187,6 @@ export async function planGameGates({ paths = [], changed = null, incoming = nul
     try { const lp = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, game.root, 'studio.gates.json'), 'utf8')).layoutPaths; layoutPaths = Array.isArray(lp) && lp.length ? lp.map(String) : null; } catch {}
     scope = scope && layoutPaths ? [...scope, ...layoutPaths] : null;
   }
-  let engine = engineGates(paths);
-  if (scope) scope = [...new Set([...scope, ...engine.map((e) => `${e.project}/**`)])];
   let runLayout = layout;
   if (Array.isArray(incoming)) {
     const files = incoming.map((f) => String(f).replace(/\\/g, '/')).filter(Boolean);
@@ -254,16 +200,10 @@ export async function planGameGates({ paths = [], changed = null, incoming = nul
     }
     gates = keep;
     if (layout && layoutPaths && untouched(layoutPaths)) { runLayout = false; skipped.push({ id: 'game:layout', why }); }
-    const keepEngine = [];
-    for (const e of engine) {
-      if (untouched([`${e.project}/**`])) skipped.push({ id: e.id, why });
-      else keepEngine.push(e);
-    }
-    engine = keepEngine;
   }
   // Run by the verify for the tracks it covers (STUDIO_GATE_TRACKS, harness/gate-tracks.mjs): a game check on
-  // another track (a manifest check is web unless its "track" says otherwise), the layout rules (web) and a Godot
-  // project's gate (engine:godot) are skipped with that reason. Unset (task done, the train's re-checks): all of them.
+  // another track (a manifest check is web unless its "track" says otherwise) and the layout rules (web) are
+  // skipped with that reason. Unset (task done, the train's re-checks): all of them.
   {
     const gt = await import('./gate-tracks.mjs');
     const cov = gt.coveredFromEnv();
@@ -273,9 +213,6 @@ export async function planGameGates({ paths = [], changed = null, incoming = nul
       for (const g of gates) { const t = gt.gateTrack(g).tracks; if (gt.runsFor(t, cov)) keep.push(g); else skipped.push({ id: g.id, why: why(t) }); }
       gates = keep;
       if (runLayout && !gt.runsFor(['web'], cov)) { runLayout = false; skipped.push({ id: 'game:layout', why: why(['web']) }); }
-      const keepEngine = [];
-      for (const e of engine) { if (gt.runsFor(['engine:godot'], cov)) keepEngine.push(e); else skipped.push({ id: e.id, why: why(['engine:godot']) }); }
-      engine = keepEngine;
     }
   }
   // The slow tier. A verify (and a train) skips the slow checks; the slow tier runs only them, plus the test
@@ -292,7 +229,7 @@ export async function planGameGates({ paths = [], changed = null, incoming = nul
     }
     gates = keep;
     slowTier = { run: slowRun, globs: tierInfo.globs };
-    if (slowRun) { runLayout = false; engine = []; }
+    if (slowRun) { runLayout = false; }
   }
   let perf = null;
   if (game && !slowTierRun()) {
@@ -302,7 +239,7 @@ export async function planGameGates({ paths = [], changed = null, incoming = nul
       if (!perf.gates.length && all.some((g) => g.tier !== 'slow' && isTestCheck(g))) { skipped.push({ id: 'game:perf', why: 'none of the checks that run the perf tests is selected for this change' }); perf = null; }
     }
   }
-  return { game, all, shared, gates, skipped, scope, layout: runLayout, layoutPaths, engine, why: sel.why || '', slowTier, perf };
+  return { game, all, shared, gates, skipped, scope, layout: runLayout, layoutPaths, why: sel.why || '', slowTier, perf };
 }
 
 /** The slow-tier env one game check runs with: STUDIO_TEST_EXCLUDE in a verify, STUDIO_TEST_ONLY in the slow tier. */
@@ -424,7 +361,7 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
   if (game?.root) {
     try {
       const ls = await import('./lane-sparse.mjs');
-      ls.widenForChecks({ dir: REPO_ROOT, label: '[game-gates]', log: (m) => console.error(m), needs: ls.gameCheckNeeds({ root: REPO_ROOT, gameRoot: game.root, ids: gates.map((g) => g.id), engineProjects: (plan.engine || []).map((e) => e.project).filter(Boolean), layout: plan.layout, layoutPaths: plan.layoutPaths }) });
+      ls.widenForChecks({ dir: REPO_ROOT, label: '[game-gates]', log: (m) => console.error(m), needs: ls.gameCheckNeeds({ root: REPO_ROOT, gameRoot: game.root, ids: gates.map((g) => g.id), layout: plan.layout, layoutPaths: plan.layoutPaths }) });
     } catch (err) { console.error(`[game-gates] WARN sparse lane check: ${err.message}`); }
   }
   if (game) {
@@ -551,9 +488,9 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
     // skipped. Never in a verify: run-gates drops the variable from any other run.
     const focusMap = readFocus();
     // A merge train's related-first check (STUDIO_GATE_RELATED_ONLY=on with STUDIO_GATE_RELATED=on) runs
-    // only the checks that have related tests for these files; nothing else (no whole suite, no layout, no engine gate).
+    // only the checks that have related tests for these files; nothing else (no whole suite, no layout).
     const relatedOnly = relatedOn && /^(on|1|true|yes)$/i.test(process.env.STUDIO_GATE_RELATED_ONLY || '');
-    if (relatedOnly) { plan.layout = false; plan.engine = []; }
+    if (relatedOnly) { plan.layout = false; }
     for (const g of gates) {
       cmdLabel = g.id;
       curGate = g;
@@ -722,11 +659,6 @@ export async function runGameGates({ paths = [], changed = null, incoming = null
     const lay = runLayoutGate({ gameDir: game.root });
     rows.push({ id: 'game:layout', ok: lay.ok, required: true, why: lay.ok ? '' : lay.why.slice(0, 400) });
   }
-  for (const e of plan.engine) {
-    const r = slot(e.id, () => runGodot(e.project));
-    for (const n of r.notes || []) log(`[game-gates] WARN ${e.id}: ${n} (STUDIO_GODOT_PIN=fail makes this fail the gate)`);
-    rows.push({ id: e.id, ok: r.ok, required: true, why: r.why });
-  }
   // A failing check's test names, one JSON line, so the merge train can tell a red that is only the game's
   // declared pins (harness/train.mjs pinsOnlyRed) from any other.
   for (const r of rows) {
@@ -756,7 +688,7 @@ if (isMain(import.meta.url)) {
   // --plan prints which checks would run and the scope a pass covers, running nothing.
   if (a.includes('--plan')) {
     const p = await planGameGates({ paths, changed: ch.length ? ch : null });
-    console.log(JSON.stringify({ game: p.game?.name || null, gates: [...p.gates.map((g) => g.id), ...(p.layout ? ['game:layout'] : []), ...p.engine.map((e) => e.id)], skipped: p.skipped, scope: p.scope }));
+    console.log(JSON.stringify({ game: p.game?.name || null, gates: [...p.gates.map((g) => g.id), ...(p.layout ? ['game:layout'] : [])], skipped: p.skipped, scope: p.scope }));
     process.exit(0);
   }
   const t0 = Date.now();

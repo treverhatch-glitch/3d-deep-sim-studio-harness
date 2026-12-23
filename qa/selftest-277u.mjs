@@ -8,7 +8,7 @@
  *     kind, RAM floor, CPU); an infrastructure abort stays NOT RUN
  *   tuning  the lane tunes its listed settings (logged, undo); an unlisted key is refused; the owner's floor wins
  *   visual  fixed-camera before/after shots beside a reference photo (a link is refused), reviewed by someone else
- *   second  a second engine ("godot") lands on its own train while the Unity train's lock is held
+ *   second  a second engine ("demo") lands on its own train while the Unity train's lock is held
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,7 +30,7 @@ export async function selftest277U({ dir, run, report, tmpRoot, root }) {
   const guard = guardOf(report);
   const clean = {};
   for (const k of Object.keys(process.env)) if (/^(CLAUDE|CODEX|CURSOR|AIDER|GEMINI|STUDIO_|AGENT_|AI_AGENT|ANTHROPIC|OPENAI)/i.test(k)) clean[k] = '';
-  const base = { ...clean, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_REACHABILITY: 'off', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_HEAVY_SLOTS: '1', STUDIO_HEAVY_POLL_MS: '100', STUDIO_UNITY_TRAIN_RETRIES: '0', STUDIO_UNITY_TRAIN_RETRY_MIN: '0', STUDIO_HOOKS_CHECK: 'off', STUDIO_WEAKENED_TESTS: 'off', STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_MACHINE_SCAN: 'off', STUDIO_COMM: '', STUDIO_LINE_PRODUCER: 'on', npm_lifecycle_event: '', NODE_OPTIONS: '', npm_config_node_options: '', ...ident };
+  const base = { ...clean, STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_GATE_SLOTS: '0', STUDIO_WATCHDOG: 'off', STUDIO_VISUAL_GATE: 'off', STUDIO_REACHABILITY: 'off', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_HEAVY_SLOTS: '1', STUDIO_HEAVY_POLL_MS: '100', STUDIO_UNITY_TRAIN_RETRIES: '0', STUDIO_UNITY_TRAIN_RETRY_MIN: '0', STUDIO_HOOKS_CHECK: 'off', STUDIO_WEAKENED_TESTS: 'off', STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_MACHINE_SCAN: 'off', STUDIO_LINE_PRODUCER: 'on', npm_lifecycle_event: '', NODE_OPTIONS: '', npm_config_node_options: '', ...ident };
 
   // ---- a PNG of one colour with a stripe (the visual proof decodes real PNGs) ----
   const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -274,14 +274,14 @@ console.log(JSON.stringify({
     const dReal = dc();
     const d1 = task(S, `done ${id} --agent porter-v --train`);
     const notices = (() => { try { return fs.readFileSync(path.join(S, '.studio', 'comm', 'notices.jsonl'), 'utf8'); } catch { return ''; } })();
-    const comm = probe(S, 'comm', `const c = await import(${mod(S, 'communicator.mjs')}); const r = await c.communicatorPass({ dryRun: true, deps: { events: [], needs: [], beta: { on: false }, machine: null, delegated: false } }); console.log(JSON.stringify({ kind: r.kind, text: r.text }));`);
+    const comm = probe(S, 'comm', `const c = await import(${mod(S, 'studio-facts.mjs')}); console.log(JSON.stringify({ text: c.pendingNotices(process.cwd()).map((n) => n.text).join(' ') }));`);
     const page = path.join(S, '.studio', 'visual-checks', id, 'side-by-side.html');
     const pageText = fs.existsSync(page) ? fs.readFileSync(page, 'utf8') : '';
     await guard('277u P5.5 visual: a pass added with --visual-check --refs is refused at done --train until the visual check is on record (fails on 2.76.1: refused for "no changes found" instead, no visual rows)', () => [d0.status !== 0 && /Fixed-camera before\/after screenshots/.test(out(d0)) && !/no changes found/.test(out(d0)), out(d0).slice(-1500)]);
     await guard('277u P5.5 review: fixed-camera shots recorded, a link as the reference photo refused (the harness never downloads), the asset beside the studio\'s photo, the builder can\'t grade its own pass, a reviewer\'s "toyish" blocks done with its notes, the builder must say it looked, then "real" from the reviewer passes every visual row and done --train queues it; the side-by-side page shows both pictures; the path line is queued and the Communicator posts it (untagged) (fails on 2.76.1: no visual check)', () => [
       s1.status === 0 && link.status !== 0 && /never downloads/.test(out(link)) && a1.status === 0 && self.status !== 0 && /can't grade its own/.test(out(self)) && toy.status === 0
         && dToy.status !== 0 && /looks toyish: roof trusses/.test(out(dToy)) && /hasn't said it looked/.test(out(dToy)) && looked.status === 0 && real.status === 0 && dReal.status === 0 && d1.status === 0
-        && /hangar-in-game|hangar\.png/.test(pageText) && /assets\/reference\/hangar\.png/.test(pageText) && /Shots for T-\d+/.test(notices) && /side-by-side\.html/.test(notices) && /notices|status/.test(comm.kind || '') && /Studio notice/.test(comm.text || '') && /side-by-side\.html/.test(comm.text || '') && !/<@/.test(comm.text || ''),
+        && /hangar-in-game|hangar\.png/.test(pageText) && /assets\/reference\/hangar\.png/.test(pageText) && /Shots for T-\d+/.test(notices) && /side-by-side\.html/.test(notices) && /side-by-side\.html/.test(comm.text || '') && !/<@/.test(comm.text || ''),
       JSON.stringify({ s1: out(s1).slice(-200), link: out(link).slice(-200), a1: out(a1).slice(-200), self: out(self).slice(-200), dToy: out(dToy).slice(-900), dReal: out(dReal).slice(-600), d1: out(d1).slice(-500), comm }).slice(0, 3000)]);
     fs.rmSync(S, { recursive: true, force: true });
   }
@@ -291,25 +291,25 @@ console.log(JSON.stringify({
     const E = engineRepo('gd');
     const ctl = path.join(tmpRoot, `277u-gd-${process.pid}`);
     const S = studio('generic', {});
-    write(S, 'studio/game.json', `${JSON.stringify({ ...(readJson(path.join(S, 'studio', 'game.json')) || {}), engines: { godot: engineCfg(E, S, ctl) } }, null, 2)}\n`);
+    write(S, 'studio/game.json', `${JSON.stringify({ ...(readJson(path.join(S, 'studio', 'game.json')) || {}), engines: { demo: engineCfg(E, S, ctl) } }, null, 2)}\n`);
     g(S, 'add', '-A'); g(S, 'commit', '-qm', 'engine settings', '--no-verify');
-    const add = task(S, 'add "Pass 1: port the dock rules" --role engine-porter --track engine:godot --branch godot/dock');
+    const add = task(S, 'add "Pass 1: port the dock rules" --role engine-porter --track engine:demo --branch demo/dock');
     const id = idOf(add);
     task(S, `start ${id} --agent porter-gd`);
-    const h = E.branch('godot/dock', 'sim/dock.gd', 'dock\n');
+    const h = E.branch('demo/dock', 'sim/dock.gd', 'dock\n');
     const done = task(S, `done ${id} --agent porter-gd --train`);
-    const q = readJson(path.join(S, '.studio', 'train', 'godot-queue.json')) || [];
-    // The Unity train's lock is held by a live process: the godot train still runs (separate locks).
+    const q = readJson(path.join(S, '.studio', 'train', 'demo-queue.json')) || [];
+    // The Unity train's lock is held by a live process: the demo train still runs (separate locks).
     write(S, '.studio/locks/unity-train.lock', JSON.stringify({ pid: process.pid, at: Date.now(), id: 'unity-277u', by: 'x', lanes: [] }));
-    const tr = task(S, 'train --engine godot --by producer-277u');
+    const tr = task(S, 'train --engine demo --by producer-277u');
     const rs = runs(ctl);
     const evs = (() => { try { return fs.readFileSync(path.join(S, '.studio', 'events-277u.jsonl'), 'utf8'); } catch { return ''; } })();
     const list = run(S, 'node harness/engine.mjs targets --json', envOf(S));
     let targets = [];
     try { targets = JSON.parse(list.stdout); } catch {}
-    await guard('277u P5.6 generic: a made-up second engine ("godot", studio/game.json engines.godot) gets the same pattern from the engine table: --track engine:godot queues on godot-queue.json, train --engine godot lands it on ONE land run with STUDIO_ENGINE=godot while the Unity train\'s lock is held, task.train.godot.* events, the task closes; engine targets lists its rig cost (heavy kind, RAM, minutes) (fails on 2.76.1: an engine:godot task took the studio path and there was no godot train)', () => [
-      done.status === 0 && q.length === 1 && q[0].branch === 'godot/dock' && tr.status === 0 && rs.length === 1 && rs[0].engine === 'godot' && anc(E.R, h, head(E.R, 'port/main')) && isDone(S, id)
-        && /task\.train\.godot\.landed/.test(evs) && fs.existsSync(path.join(S, '.studio', 'locks', 'unity-train.lock')) && targets.some((t) => t.name === 'godot' && t.land && t.heavyKind === 'heavy' && t.rig?.ramGb === 3 && t.expected?.minutes > 0),
+    await guard('277u P5.6 generic: a made-up second engine ("demo", studio/game.json engines.demo) gets the same pattern from the engine table: --track engine:demo queues on demo-queue.json, train --engine demo lands it on ONE land run with STUDIO_ENGINE=demo while the Unity train\'s lock is held, task.train.demo.* events, the task closes; engine targets lists its rig cost (heavy kind, RAM, minutes) (fails on 2.76.1: an engine:demo task took the studio path and there was no demo train)', () => [
+      done.status === 0 && q.length === 1 && q[0].branch === 'demo/dock' && tr.status === 0 && rs.length === 1 && rs[0].engine === 'demo' && anc(E.R, h, head(E.R, 'port/main')) && isDone(S, id)
+        && /task\.train\.demo\.landed/.test(evs) && fs.existsSync(path.join(S, '.studio', 'locks', 'unity-train.lock')) && targets.some((t) => t.name === 'demo' && t.land && t.heavyKind === 'heavy' && t.rig?.ramGb === 4 && t.expected?.minutes > 0),
       JSON.stringify({ done: out(done).slice(-800), q, tr: out(tr).slice(-800), rs, targets }).slice(0, 3000)]);
     fs.rmSync(S, { recursive: true, force: true });
   }

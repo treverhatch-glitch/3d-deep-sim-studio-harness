@@ -3,7 +3,7 @@
  * harness/owner-page.mjs — `npm run page`: ONE page, at most 60 lines, for a person who has two minutes.
  * What landed in 24 h, what waits for you, what is wrong, the trains now, work outside the harness (only when there is
  * some: harness/outside.mjs), what it cost, three commands to try next.
- * It only composes what the status commands already compute (communicator commFacts and alertsNow, landings, the digest's
+ * It only composes what the status commands already compute (studio-facts commFacts and alertsNow, landings, the digest's
  * needsPerson, heartbeat, the known reds, the upgrade trial, the spend lines); nothing is collected a second way.
  * A section with nothing to say says "nothing". A source that cannot be read is skipped.
  *   npm run page [--post [--dry-run]] [--root <folder>]   --post sends it through the report road (STUDIO_REPORT_WEBHOOK)
@@ -23,7 +23,7 @@ const safe = async (fn, fallback) => { try { return await fn(); } catch { return
 /** The page's data, one source at a time: { landed, waits, wrong, trains, outside, cost }, each a list of lines. */
 export async function pageFacts({ root = boardRoot(), now = Date.now() } = {}) {
   const events = readRecentEvents(20000);
-  const comm = await safe(() => import('./communicator.mjs'), null);
+  const comm = await safe(() => import('./studio-facts.mjs'), null);
   const f = comm ? await safe(() => comm.commFacts({ root, now, deps: { events } }), null) : null;
   const landed = [];
   const measure = landedMeasure(events);

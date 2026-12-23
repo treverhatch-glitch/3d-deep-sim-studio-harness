@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * harness/layout-gate.mjs — checks the presentation layout a game exports against rules it declares. Generic.
- * A game exports its world layout as JSON (from a test hook or a Godot tool script):
+ * A game exports its world layout as JSON (from a test hook or an editor script):
  *   { "objects": [ { "id", "kind", "x", "z", "w", "d", "size"?, "berth"?, "at"? } ],
  *     "depth": { "origin": [x0, z0], "cell": n, "rows": [[d, ...], ...] } | null, "shoreline"?: number }  (x/z centre)
  * Rules JSON (studio.layout.json in the game folder): { "layout": "<file the hook writes>", "hook": "<command>",

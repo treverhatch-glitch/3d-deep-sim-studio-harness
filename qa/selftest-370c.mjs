@@ -5,7 +5,7 @@
  * names its Play run (full, selected, by name) and count; a completed red full Play run clears full_run_overdue. c4 a
  * retry that cannot run by name says it is a full run with its minutes; redRank on goes to the search. c5 a restart with
  * unchanged lanes runs no rules part again and says which train's greens it kept; a changed lane re-runs only its part.
- * Stand-ins only (a made-up repo, a land stub, a rules stub): docs/REAL-RUNS.md says what a real run shows.
+ * Stand-ins only (a made-up repo, a land stub, a rules stub) says what a real run shows.
  */
 import fs from 'node:fs';
 import path from 'node:path';

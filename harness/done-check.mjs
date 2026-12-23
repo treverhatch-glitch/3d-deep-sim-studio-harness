@@ -885,7 +885,7 @@ export function checkDone(task, since = startedAt(task.id), { noop = false } = {
   }
   if (type === 'study') {
     const studies = newestSince(filesUnder('studio/research', (n) => n === 'study.md', true), since);
-    check('study.md written since the task started', studies.length, 'no study.md under studio/research/ since this task started (layout ideas: docs/GAME-STUDY.md)');
+    check('study.md written since the task started', studies.length, 'no study.md under studio/research/ since this task started (layout ideas)');
     check('Study has substance (120+ words)', studies.some((f) => words(f) >= 120), 'the study is under 120 words; write the findings and the tasks they lead to');
   }
   if (type === 'review') {

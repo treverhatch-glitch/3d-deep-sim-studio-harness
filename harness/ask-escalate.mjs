@@ -1,7 +1,7 @@
 /**
  * harness/ask-escalate.mjs — an agent's question nobody answers (3.51 (e)).
  * An agent.ask from an agent to the Producer with no answer after 30 minutes is posted once to the Studio Status
- * (the Communicator's next post) naming the overseer (studio/overseer.json "agent"), with one ask.escalated event.
+ * (the next webhook post) naming the overseer (studio/overseer.json "agent"), with one ask.escalated event.
  * An answer is any later event sent to the asker, or one on the asked task by someone else who is not the harness.
  * The harness's own asks (harness/ask-post.mjs) are not counted. The Line Producer counts the unanswered asks that
  * block a P0 or a chain-breaker. The watchdog pass runs escalateAsks. State: .studio/ask-escalation.json (3.70).

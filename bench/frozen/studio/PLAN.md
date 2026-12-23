@@ -13,7 +13,7 @@ Windows, macOS, Linux or a cloud server.
 ## Now
 
 - **Stage**: harness phase 2, give every game a real start.
-- **Focus**: the first test run (docs/TEST-RUN.md), on a clone with the harness frozen. Then let
+- **Focus**: the first test run, on a clone with the harness frozen. Then let
   its report decide the next batch.
 - **Blocked on**: nothing.
 

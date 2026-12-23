@@ -92,9 +92,9 @@ console.log(JSON.stringify({ doc: laneOf('T-023', events, {}), build: laneOf('T-
   fs.mkdirSync(path.join(dir, 'engine', 'portland'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'engine', 'portland', 'engine.json'), JSON.stringify({ engine: 'unity' }));
   const cs = probe('cheat', `import { matchTricks, gameEngines } from ${u('harness/cheatsheet.mjs')};
-const text = 'godot api docs library version run debug scene engine';
+const text = 'demo api docs library version run debug scene engine';
 console.log(JSON.stringify({ engines: [...(gameEngines() || [])], unity: matchTricks(text, { tags: [] }).map((t) => t.id), none: matchTricks(text, { tags: [], engines: null }).map((t) => t.id) }));`, { STUDIO_GAME: 'portland' });
-  report('2.54.0 (P-026): a game with a Unity track gets no Godot tools from the cheat sheet; with no game yet nothing is filtered',
+  report('2.54.0 (P-026): a game with a Unity track gets no Demo tools from the cheat sheet; with no game yet nothing is filtered',
     cs.engines?.includes('unity') && !cs.unity?.some((id) => ['C-22', 'C-24', 'C-25', 'C-26', 'C-27'].includes(id)) && cs.none?.some((id) => ['C-22', 'C-24', 'C-27'].includes(id)), JSON.stringify(cs).slice(0, 900));
 
   // P-027: an empty refill is logged once an hour.

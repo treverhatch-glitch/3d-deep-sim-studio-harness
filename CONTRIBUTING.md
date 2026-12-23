@@ -8,7 +8,7 @@ This repository is a **generalized workflow harness**—not a specific finished 
 
 ## 1. How to Clone & Customize for Your Own Game
 
-See [`docs/CLONE-AND-CUSTOMIZE.md`](docs/CLONE-AND-CUSTOMIZE.md) for the full walkthrough:
+See for the full walkthrough:
 1. Run `npm run setup` to initialize `.studio/`, `.env`, and verify `.studio/events.jsonl`.
 2. Add your game simulation under `src/sim/` or `cartridges/<your-game>/` with a **deterministic seed + tick system first**.
 3. Add or customize agent roles in `studio/roles/*.md` (no agent caps).

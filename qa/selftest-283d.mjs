@@ -186,7 +186,7 @@ console.log(JSON.stringify({ rec: engineTask(${JSON.stringify(id || 'none')}, { 
     ]);
     // the pure function
     const mk = (name, game) => { const R = path.join(T, `web-${name}`); write(R, 'studio/game.json', JSON.stringify(game)); return fwd(R); };
-    const roots = { native: mk('n', { game: 'demo', native: 'unity', engines: { unity: {} } }), plain: mk('p', { game: 'demo', engines: { unity: {}, godot: {} } }), off: mk('o', { game: 'demo', native: false, engines: { unity: {} } }) };
+    const roots = { native: mk('n', { game: 'demo', native: 'unity', engines: { unity: {} } }), plain: mk('p', { game: 'demo', engines: { unity: {}, demo: {} } }), off: mk('o', { game: 'demo', native: false, engines: { unity: {} } }) };
     const p = probe(`import { webCodeNamed } from ${JSON.stringify(pathToFileURL(path.join(S, 'harness/native.mjs')).href)};
 const r = ${JSON.stringify(roots)};
 console.log(JSON.stringify({

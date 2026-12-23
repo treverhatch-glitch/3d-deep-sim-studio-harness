@@ -266,18 +266,18 @@ console.log(JSON.stringify({ dflt, sdk: sdk?.command, noFolder, own, obj, no }))
     const roots = {
       only: mk('only', { game: 'demo', engines: { unity: {} } }),
       web: mk('web', { game: 'demo', engines: { unity: {} } }, ['game/demo']),
-      said: mk('said', { game: 'demo', native: 'unity', engines: { unity: {}, godot: {} } }, ['game/demo']),
+      said: mk('said', { game: 'demo', native: 'unity', engines: { unity: {}, otherengine: {} } }, ['game/demo']),
       no: mk('no', { game: 'demo', native: false, engines: { unity: {} } }),
-      two: mk('two', { game: 'demo', engines: { unity: {}, godot: {} } }),
+      two: mk('two', { game: 'demo', engines: { unity: {}, otherengine: {} } }),
       template: mk('template', { engines: { unity: {} } }),
       cart: mk('cart', { game: 'demo', cartridge: 'demo', engines: { unity: {} } }),
       twins: mk('twins', { game: 'demo', engines: { unity: { twins: ['web/demo/sim/**'] } } }),
-      wrong: mk('wrong', { game: 'demo', native: 'unreal', engines: { unity: {} } }),
+      wrong: mk('wrong', { game: 'demo', native: 'thirdengine', engines: { unity: {} } }),
     };
     const r = probe(`import { nativeVerdict, nativeEngine, nativeBrief } from ${u('harness/native.mjs')};
 const roots = ${JSON.stringify(roots)};
 const v = Object.fromEntries(Object.entries(roots).map(([k, root]) => [k, nativeVerdict(root, {})]));
-console.log(JSON.stringify({ v, envOff: nativeEngine(roots.only, { STUDIO_NATIVE: 'off' }), envOn: nativeEngine(roots.web, { STUDIO_NATIVE: 'unity' }), envBad: nativeEngine(roots.web, { STUDIO_NATIVE: 'godot' }), brief: nativeBrief(roots.said, {}), none: nativeBrief(roots.web, {}) }));`);
+console.log(JSON.stringify({ v, envOff: nativeEngine(roots.only, { STUDIO_NATIVE: 'off' }), envOn: nativeEngine(roots.web, { STUDIO_NATIVE: 'unity' }), envBad: nativeEngine(roots.web, { STUDIO_NATIVE: 'otherengine' }), brief: nativeBrief(roots.said, {}), none: nativeBrief(roots.web, {}) }));`);
     await guard('2.82 native mode, the verdict: native when studio/game.json says "native": "<engine>", or names a game and exactly one engine with no web game; never by inference for a studio with a web game folder, a cartridge, engine twins, two engines, or no game of its own (the template); "native": false and STUDIO_NATIVE=off turn it off, STUDIO_NATIVE=<a configured engine> turns it on, a name that is no configured engine is refused with the reason; the kickoff lines exist only in a native studio', () => [
       r.v?.only?.native && r.v.only.engine === 'unity' && r.v.said?.native && r.v.said.from === 'studio/game.json "native"' && !r.v.web.native && /web game \(game\/demo\)/.test(r.v.web.why) && !r.v.no.native && !r.v.two.native
         && !r.v.template.native && /no game of its own/.test(r.v.template.why) && !r.v.cart.native && !r.v.twins.native && !r.v.wrong.native && /names no engine/.test(r.v.wrong.why)

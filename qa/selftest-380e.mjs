@@ -27,7 +27,7 @@ export async function selftest380E({ dir, report, tmpRoot }) {
   const settings = (args) => node(['scripts/settings.mjs', ...args]);
   const imp = (rel) => import(pathToFileURL(path.join(dir, rel)).href);
   const names = Object.keys(JSON.parse(fs.readFileSync(path.join(dir, 'scripts', 'settings-presets.json'), 'utf8')));
-  const STRICT = { STUDIO_AGENT_CLEAN: 'strict', STUDIO_PROVE_TEST: 'block', STUDIO_REACHABILITY: 'fail', STUDIO_GODOT_PIN: 'fail',
+  const STRICT = { STUDIO_AGENT_CLEAN: 'strict', STUDIO_PROVE_TEST: 'block', STUDIO_REACHABILITY: 'fail', 
     STUDIO_ANCHORS: 'fail', STUDIO_GOLDEN_REASON: 'strict' };
   const odd = { one: 'valuezq1', two: 'valuezq2' };
   const custom = path.join(T, 'presets.json');

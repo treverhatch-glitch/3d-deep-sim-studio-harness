@@ -7,7 +7,7 @@
  *    node harness/verdict-split.mjs show <TASK> [--json]
  *    node harness/verdict-split.mjs gate <TASK> [--title "..."]   exit 1 when the task can't finish
  * STUDIO_VISUAL_GATE=off turns the requirement off (unset, it is off when the game has no capture command); =on keeps
- * it. renderDecision, in order: the owner's visual-proof decision (harness/reclassify.mjs); board flag, role, godot
+ * it. renderDecision, in order: the owner's visual-proof decision (harness/reclassify.mjs); board flag, role, engine
  * track or visual type; a valid owner type; then changed files against "visualPaths" in studio/game.json (tests never
  * render). "visualStrict" or STUDIO_VISUAL_STRICT=on requires it.
  */
@@ -41,7 +41,7 @@ export function setPart(task, part, { ok, why = '', evidence = [], by = process.
 }
 
 /** A task whose title/brief/track says it changes what the player sees. */
-export const RENDER_RX = /\b(godot|render(ing)?|graphics?|visuals?|scene|shader|mesh(es)?|3d models?|lighting|shadows?|water|foam|terrain|beach|palms?|piers?|docks?|boats? model|camera|sky|bloom|day\/night|hud port|texture)\b/i;
+export const RENDER_RX = /\b(render(ing)?|graphics?|visuals?|scene|shader|mesh(es)?|3d models?|lighting|shadows?|water|foam|terrain|beach|palms?|piers?|docks?|boats? model|camera|sky|bloom|day\/night|hud port|texture)\b/i;
 export function isRenderTask(t = {}) {
   return renderDecision(t).render;
 }
@@ -98,7 +98,6 @@ export function renderDecision(t = {}, { env = process.env } = {}) {
   // Only build work renders: an art, design or planning task proposing placeholders is not gated here.
   if (t.role && !/^(builder|engine-porter)$/.test(t.role)) return out(false, 'role', `a ${t.role} task`);
   if (t.visual === true || /^(on|yes|true)$/i.test(String(t.visual ?? ''))) return out(true, 'board', 'the board says visual: on');
-  if (/engine:godot/i.test(String(t.track || ''))) return out(true, 'track', 'a godot engine task');
   if (/^(visual|art|render)$/i.test(String(t.type || ''))) return out(true, 'type', `a ${t.type} task`);
   let ot = null;
   try { ot = id ? ownerType(id) : null; } catch { ot = null; }

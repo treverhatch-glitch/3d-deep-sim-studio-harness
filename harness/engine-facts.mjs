@@ -15,9 +15,7 @@ function unityTechProblems(tp) {
 }
 
 export const ENGINE_FACTS = Object.freeze({
-  godot: { corePaths: [], techProblems: none },
   unity: { corePaths: ['Assets/Core/', 'Assets/Sim/'], techProblems: unityTechProblems },
-  unreal: { corePaths: [], techProblems: none },
 });
 
 /** Every engine's core folders. */

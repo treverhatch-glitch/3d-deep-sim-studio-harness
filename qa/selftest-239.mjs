@@ -35,10 +35,10 @@ console.log(JSON.stringify({
   const bible = path.join(tmpRoot, `bible-239-${process.pid}.json`);
   const reports = path.join(tmpRoot, `reports-239-${process.pid}`);
   fs.mkdirSync(reports, { recursive: true });
-  fs.writeFileSync(bible, JSON.stringify({ tracks: ['web', 'godot'], controls: [{ id: 'buy', name: 'Buy', effect: { path: 'entities.length', change: 'up' } }, { id: 'pause', name: 'Pause' }] }));
+  fs.writeFileSync(bible, JSON.stringify({ tracks: ['web', 'demo'], controls: [{ id: 'buy', name: 'Buy', effect: { path: 'entities.length', change: 'up' } }, { id: 'pause', name: 'Pause' }] }));
   const write = (name, controls) => fs.writeFileSync(path.join(reports, name), JSON.stringify({ controls }));
   write('browser_1.json', [{ id: 'buy', ok: true }, { id: 'pause', ok: true }]);
-  write('controls-godot.json', [{ id: 'buy', ok: true }, { id: 'pause', ok: true }]);
+  write('controls-demo.json', [{ id: 'buy', ok: true }, { id: 'pause', ok: true }]);
   const cc = (tag) => probe(`import { controlsCheck } from ${u('qa/controls-check.mjs')};
 console.log(JSON.stringify(await controlsCheck({ bibleFile: ${JSON.stringify(bible)}, reportsDir: ${JSON.stringify(reports)}, template: false })));`);
   const old = cc();
@@ -46,7 +46,7 @@ console.log(JSON.stringify(await controlsCheck({ bibleFile: ${JSON.stringify(bib
   write('browser_2.json', [{ id: 'buy', ok: true, effects: [{ path: 'entities.length', change: 'up', before: 1, after: 2, ok: true }] }, { id: 'pause', ok: true }]);
   fs.utimesSync(path.join(reports, 'browser_2.json'), t, t);
   const fresh = cc();
-  report('2.39.0: the controls gate refuses a web pass for a control whose Bible effect the result does not show was checked, passes once it does, and notes that other tracks check effects on web only', !old.ok && old.problems.some((x) => /"buy" passed, but the result doesn't show the Game Bible's effect was checked/.test(x)) && fresh.ok && fresh.notes.some((x) => /godot: "buy"'s Game Bible effect is checked on the web track only/.test(x)), JSON.stringify({ old, fresh }));
+  report('2.39.0: the controls gate refuses a web pass for a control whose Bible effect the result does not show was checked, passes once it does, and notes that other tracks check effects on web only', !old.ok && old.problems.some((x) => /"buy" passed, but the result doesn't show the Game Bible's effect was checked/.test(x)) && fresh.ok && fresh.notes.some((x) => /demo: "buy"'s Game Bible effect is checked on the web track only/.test(x)), JSON.stringify({ old, fresh }));
 
   // 3. The template's own Bible names an effect for each control, and the proof script is wired into CI.
   const tb = JSON.parse(fs.readFileSync(path.join(dir, 'studio/bible/controls.json'), 'utf8'));

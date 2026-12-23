@@ -83,7 +83,7 @@ export async function selftest({ dir, report, tmpRoot, root }) {
   const now = Date.parse('2026-12-17T10:00:00Z');
   const ev = [{ type: 'task.train.unity.landed', ts: '2026-12-17T07:55:00Z', task: 'X-1', meta: { lanes: ['X-1'] } }];
   report('QW-N9: the landed line carries the age of the last landing', st.landedAgeText(ev, now) === ' (last one 2 h ago)' && /no landing/.test(st.landedAgeText([], now)), st.landedAgeText(ev, now));
-  const comm = await imp('communicator.mjs');
+  const comm = await imp('studio-facts.mjs');
   const text = comm.statusText({ now, t0: now - 2 * HOUR, supRunning: true, workers: [], landed: ['X-1'], perHour: 0.5, landedAge: tf.landedAge, queue: [], held: [],
     blockers: [], engines: [], heldLines: [] });
   report('QW-N9: the Studio Status landed line shows the age', /Landed since \d\d:\d\d: 1 \(0.5\/h\) \(last one|Landed since .*\(no landing seen\)/.test(text), text.split('\n').find((l) => /^Landed/.test(l)));

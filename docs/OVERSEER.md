@@ -168,7 +168,7 @@ One pass: read the facts, decide, act through the commands above, log what was d
    - **review**: evidence has to be read before deciding (a red main, a halt, a workaround repeated three times, a
      protected change to sign, a `claim` mismatch at `task done`).
 2. `npm run status -- --brief` for the studio in under 100 words; `npm run score` once a day for the fifteen measures
-   (docs/SCORECARD.md). The overseer's own footprint is measures 1 to 3: every step it takes on a task makes that task
+  . The overseer's own footprint is measures 1 to 3: every step it takes on a task makes that task
    not hands-free, so the aim of each pass is to remove the cause, not to repeat the step.
 3. A workaround used three times is a harness task, not a habit: `npm run workaround -- tasks`.
 

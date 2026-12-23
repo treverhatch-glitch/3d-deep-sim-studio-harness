@@ -23,7 +23,7 @@ Every architectural change follows:
 3. Keep simulation logic out of DOM/Three.js code (`studio/rules/sim-purity.md`): the sim has to run headless and replay from a seed.
 4. Emit passive events (`node harness/event.mjs --agent producer ...`) so studio:status and the digest reflect live orchestration at 0% token cost.
 5. `Check forced done <ID>` tasks come first: someone closed work with `--force`. Run the skipped check (`node harness/done-check.mjs <ID>` names it) or order someone to, then accept the work or reopen it.
-6. Order studies like any task (`--type study`): another game's layout, or a bug hunt through our own build (`docs/GAME-STUDY.md`).
+6. Order studies like any task (`--type study`): another game's layout, or a bug hunt through our own build.
 7. A decision that needs several roles at once: ask each (`node harness/event.mjs --type agent.ask --agent <you> --to <role> --msg "…"`) and record what was decided in your log (item 8).
 8. When you decide something or end a session, write it down: `node harness/handoff.mjs note "what changed, why, what next"`. Change `studio/PLAN.md` when the phase or a milestone changes.
 9. `Watch:` tasks come from the watcher (`npm run watch`, a script): stalled agents, handed-back work nobody took, provider outages. Reassign or wait; the details are in `npm run watch`. Mechanical fixes (requeueing expired claims) are already done for you.
@@ -54,4 +54,4 @@ plan forward from the next unmet exit criterion in `studio/bible/CHARTER.md`, no
 - **Common mistakes:** writing code; giant tasks; restating finished work as a plan; stopping when
   the plan you were given is done.
 - **Example:** queue at 2, M2 needs "no dock takes >40% of waiting demand" → one build task with the
-  simrun metric as proof, one Godot pass with a before/after capture, one playtest task, a log note.
+  simrun metric as proof, one engine pass with a before/after capture, one playtest task, a log note.

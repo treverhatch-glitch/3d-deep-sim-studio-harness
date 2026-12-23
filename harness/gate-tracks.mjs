@@ -1,8 +1,8 @@
 /**
  * harness/gate-tracks.mjs — gates run for the engine a task is on, so docs-only or other-engine work skips web gates.
  * Every gate has a track: `web`, `engine:<name>` (or `engine:*`), `harness`, or `all` (every change but a docs-only
- * one). GATE_TRACKS is the one table; a gate it doesn't name gets its kind's default (`game:<id>` is `web`, a Godot
- * project's `engine:<project>` is `engine:godot`, anything else `all`: never silently skipped). A `"track"` field
+ * one). GATE_TRACKS is the one table; a gate it doesn't name gets its kind's default (`game:<id>` is `web`,
+ * anything else `all`: never silently skipped). A `"track"` field
  * (string or list) on a gate in studio/gates.json or a game's studio.gates.json overrides it.
  * A verify covers a set of tracks (decideTracks): those of the changed paths (pathTracks) plus each task's
  * (taskTracks). A docs-only change covers `docs`: only DOCS_GATES run. No task and no diff, a path outside every
@@ -24,9 +24,7 @@ export const GATE_TRACKS = Object.freeze({
   purity: 'web', isolation: 'web', golden: 'web', 'golden-py': 'web', regressions: 'web', 'vertical-slice': 'web', playtest: 'web',
   'browser-play': 'web', soak: 'web', 'tick-budget': 'web', assets: 'web', fidelity: 'web', 'content-schema': 'web', balance: 'web',
   fun: 'web', 'renderer-budget': 'web', 'module-size': 'web', 'function-size': 'web', vision: 'web', journey: 'web',
-  // the game gate runs the web game's checks and, for a Godot project among the changed paths, the Godot gate
-  game: ['web', 'engine:godot'],
-  'godot-unit': 'engine:godot',
+  game: 'web',
   // the Game Bible's controls and the web/engine parity: either side
   controls: ['web', 'engine:*'], parity: ['web', 'engine:*'],
   // the engine track's own gate (engine/<game>/engine.json): the engines named there (gateTrack)
@@ -42,7 +40,7 @@ const asList = (t) => (Array.isArray(t) ? t : [t]).map((x) => String(x || '').tr
 /** STUDIO_GATES_BY_TRACK=off: every gate every time (default on). */
 export const byTrackOn = (env = process.env) => !off(env.STUDIO_GATES_BY_TRACK);
 
-/** The engines engine/<game>/engine.json names: ['godot', ...]. */
+/** The engines engine/<game>/engine.json names: ['unity', ...]. */
 export function engineFolderEngines(root = REPO_ROOT) {
   const out = new Set();
   try { for (const g of fs.readdirSync(path.join(root, 'engine'))) { const e = readJson(path.join(root, 'engine', g, 'engine.json'))?.engine; if (ENGINE_RE.test(String(e || ''))) out.add(e); } } catch {}
@@ -59,7 +57,6 @@ export function gateTrack(gate, { root = REPO_ROOT } = {}) {
   if (id === 'engine') { const es = engineFolderEngines(root); return { tracks: es.length ? es.map((e) => `engine:${e}`) : ['engine:*'], from: 'table' }; }
   if (Object.hasOwn(GATE_TRACKS, id)) return { tracks: asList(GATE_TRACKS[id]), from: 'table' };
   if (id.startsWith('game:')) return { tracks: ['web'], from: 'kind' };
-  if (id.startsWith('engine:')) return { tracks: ['engine:godot'], from: 'kind' };
   return { tracks: ['all'], from: 'default' };
 }
 
@@ -91,14 +88,12 @@ export function missingTracks(covered, need) {
   });
 }
 
-/** The nearest engine project holding a path (a folder with project.godot, a Unity ProjectSettings/, a .uproject): 'engine:<x>' or null. */
+/** The nearest engine project holding a path (a folder with a Unity ProjectSettings/): 'engine:<x>' or null. */
 function engineProjectOf(rel, root) {
   let d = path.posix.dirname(rel);
   while (d && d !== '.' && d !== '/') {
     const abs = path.join(root, ...d.split('/'));
-    if (fs.existsSync(path.join(abs, 'project.godot'))) return 'engine:godot';
     if (fs.existsSync(path.join(abs, 'ProjectSettings', 'ProjectVersion.txt'))) return 'engine:unity';
-    try { if (fs.readdirSync(abs).some((n) => n.endsWith('.uproject'))) return 'engine:unreal'; } catch {}
     const up = path.posix.dirname(d);
     if (up === d) break;
     d = up;
@@ -117,7 +112,6 @@ export function pathTrack(file, { root = REPO_ROOT, engines = null } = {}) {
   if (!f) return [];
   if (/^studio\//.test(f)) {
     if (!/\.json$/i.test(f)) return ['docs'];
-    if (f === 'studio/godot-unit.json') return ['harness', 'engine:godot'];
     return ['*'];
   }
   if (/^docs\//.test(f)) return ['docs'];

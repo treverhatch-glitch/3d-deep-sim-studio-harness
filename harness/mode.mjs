@@ -123,7 +123,7 @@ export function setAutostart(on, by) {
 
 /**
  * 2.79.1 (3.10): a boost that ran out said nothing, and the studio dropped from 8 agents to 4 mid-run. Once per boost:
- * a mode.boost_expired event and one Studio Status line (the Communicator's queueNotice) with the agent target it fell
+ * a mode.boost_expired event and one Studio Status line (comm-notice.mjs queueNotice) with the agent target it fell
  * back to. Called from the supervisor's loop. deps.queueNotice, deps.emit: selftests. Returns the line or null.
  */
 export function boostExpiryPass({ now = Date.now(), deps = {} } = {}) {

@@ -413,8 +413,8 @@ await wired('harness/heartbeat.mjs', 'activityAt(', '0C-5b', 'the watch pass rai
   const [busy, silent] = [go('pass-busy', true), go('pass-silent', false)];
   return [!busy.length && silent.includes('studio.heartbeat.stale'), { busy, silent }];
 });
-await wired('harness/communicator.mjs', 'f.restartReuse', '0C-2e', 'the Studio Status post prints the restart line of the event log', async () => {
-  const C = await imp('harness/communicator.mjs');
+await wired('harness/studio-facts.mjs', 'f.restartReuse', '0C-2e', 'the Studio Status post prints the restart line of the event log', async () => {
+  const C = await imp('harness/studio-facts.mjs');
   const line = '[restart-reuse] reason=shrink_only rules=1/2 play=1/3 saved=5m (parent=P1)';
   const ev = [{ type: 'signal.restart_reuse', msg: line, ts: new Date().toISOString(), meta: {} }];
   const root = path.join(TMP, 'status'); put(path.join(root, 'studio', 'game.json'), '{}'); put(path.join(root, 'studio', 'NEXT.md'), '');

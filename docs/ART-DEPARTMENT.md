@@ -51,7 +51,7 @@ npm run art -- ref photo.jpg --label "hotel lobby mood" --kind look --by <name>
 `npm run asset -- import-manifest <pack>/MANIFEST.json --by <name>` records a whole pack;
 `npm run asset -- update <file> --by <name>` re-records a re-export.
 
-Asset tools stay outside the repo (`docs/EXTERNAL-TOOLS.md`, `docs/BLENDER-ORCHESTRATOR.md`).
+Asset tools stay outside the repo.
 
 ## The factory
 

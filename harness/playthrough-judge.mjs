@@ -3,7 +3,7 @@
  * names one; the models rotate by run. The clip (clip.mp4, ffmpeg when installed) is kept for people. The harness's
  * model route (review-ask.mjs askTool: Vertex's chat endpoint or a tool's CLI) carries pictures, not video, and has no
  * file upload, so the judge gets up to judge.frames step shots inline; the agent never holds a key. Each remark's time
- * is mapped to the nearest step and its dump (judge.json). docs/REAL-RUNS.md has the row for a real video model.
+ * is mapped to the nearest step and its dump (judge.json). has the row for a real video model.
  */
 import fs from 'node:fs';
 import path from 'node:path';

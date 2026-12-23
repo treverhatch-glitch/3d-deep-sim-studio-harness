@@ -465,13 +465,13 @@ export function laneDiff() {
 
 /**
  * Uncommitted work in a lane copy, as task done judges it: { dirty: porcelain lines, eol: line-ending-only files }.
- * Engine cache files (.godot/, *.import, *.uid) and tracked files that differ only in line endings don't count; phantom
+ * Engine cache files (*.import, *.uid, *.tmp) and tracked files that differ only in line endings don't count; phantom
  * files (eol-only.mjs splitPhantom) are returned as `phantom` (paths). Shared with the merge train's lane check. Never
  * trim() before slice(3): it eats the first letter of the first path.
  */
 export function laneDirty(dir = REPO_ROOT) {
   const dirtyAll = (git(dir, 'status', '--porcelain').stdout || '').split('\n').filter((l) => l.length > 3)
-    .filter((l) => !/(^|\/)\.godot\/|\.import$|\.(uid|tmp)$|(^|\/)\.import\//.test(l.slice(3).replace(/^"|"$/g, '')));
+    .filter((l) => !/\.import$|\.(uid|tmp)$|(^|\/)\.import\//.test(l.slice(3).replace(/^"|"$/g, '')));
   const { real, eol } = splitEolOnly(dir, dirtyAll);
   // A file git reports as modified whose bytes are the committed blob (a filter rule, Git LFS) is no work.
   const ph = splitPhantom(dir, real);

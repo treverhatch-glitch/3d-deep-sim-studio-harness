@@ -13,7 +13,7 @@ Windows, macOS, Linux or a cloud server.
 ## Now
 
 - **Stage**: harness phase 2, give every game a real start.
-- **Focus**: the first test run (docs/TEST-RUN.md), on a clone with the harness frozen. Then let
+- **Focus**: the first test run, on a clone with the harness frozen. Then let
   its report decide the next batch.
 - **Blocked on**: nothing.
 
@@ -46,7 +46,6 @@ Windows, macOS, Linux or a cloud server.
 - Auto-starting a Director agent spends tokens. It runs under the daily spend cap and only on a ping.
 - Assets the dev says they own: the harness records the declaration and keeps reference-only assets
   out of the game, but it can't verify ownership. A product built on this needs real terms from a lawyer.
-- Port parity (web to Godot or Unity) is untested until a second engine build exists.
 
 ## Not doing yet
 

@@ -25,7 +25,7 @@ export const DEFAULT_DIVISIONS = [
   { id: 'narrative', name: 'Narrative', roles: ['writer', 'narrator'] },
   { id: 'release', name: 'Release & Store', roles: ['release-manager'] },
   { id: 'devlog', name: 'Devlog', roles: ['devlogger'] },
-  // 2.74.0: Engine Bay: engine workers (a Unity, Godot or other engine track's sessions) and their own train.
+  // 2.74.0: Engine Bay: engine workers (a Unity or other engine track's sessions) and their own train.
   { id: 'engine', name: 'Engine Bay', roles: ['engine-porter', 'engine-worker'] },
 ];
 

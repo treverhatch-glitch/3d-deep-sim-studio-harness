@@ -10,7 +10,7 @@
 
 ## 2. Why This Boundary Is Non-Negotiable
 
-Deep simulations (pathfinding heaps, multi-agent turnarounds, economy ticks, 50+ entity classes) stay headless-testable in milliseconds and portable to Tauri v2, Godot 4 (`ts2gd`), or Unity (`SharpTS`). Graphics can be pushed hard (PBR lighting, `InstancedMesh`, LOD, post-processing, headless Blender `.glb` assets) without contaminating deterministic logic.
+Deep simulations (pathfinding heaps, multi-agent turnarounds, economy ticks, 50+ entity classes) stay headless-testable in milliseconds and free of the engine. Graphics can be pushed hard (PBR lighting, `InstancedMesh`, LOD, post-processing, headless Blender `.glb` assets) without contaminating deterministic logic.
 
 ## 3. Agent Guidance
 

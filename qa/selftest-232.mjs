@@ -1,8 +1,8 @@
 /**
  * qa/selftest-232.mjs — the 2.32.0 checks, run by qa/selftest.mjs on a copy of the repo.
  * The Game Bible's controls list against each track's real-input results (qa/controls-check.mjs).
- * The Godot side (tools/gate.gd pressing tools/controls.gd, and a dead button failing it) is proven by
- * scripts/check-engine-template.mjs in CI's engine-godot job, which has a real Godot.
+ * The Demo side (tools/gate.gd pressing tools/controls.gd, and a dead button failing it) is proven by
+ * scripts/check-engine-template.mjs in CI's engine-demo job, which has a real Demo.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,26 +26,26 @@ export async function selftest232({ dir, run, report, tmpRoot }) {
   };
   const check = (d, template = false) => probe(`import { controlsCheck } from ${u('qa/controls-check.mjs')};
 console.log(JSON.stringify(await controlsCheck({ bibleFile: ${JSON.stringify(path.join(d, 'controls.json'))}, reportsDir: ${JSON.stringify(path.join(d, 'reports'))}, template: ${template} })));`);
-  const bible = { tracks: ['web', 'godot'], controls: [{ id: 'build-pier', name: 'Pier tool + click on the shore', expect: 'a pier appears' }, { id: 'take-loan', name: 'Bank: Take loan', expect: 'cash and debt go up' }] };
+  const bible = { tracks: ['web', 'demo'], controls: [{ id: 'build-pier', name: 'Pier tool + click on the shore', expect: 'a pier appears' }, { id: 'take-loan', name: 'Bank: Take loan', expect: 'cash and debt go up' }] };
   const web = { controls: [{ id: 'build-pier', ok: true }, { id: 'take-loan', ok: true }] };
-  const godotGood = { engine: 'godot', controls: [{ id: 'build-pier', ok: true }, { id: 'take-loan', ok: true }] };
+  const demoGood = { engine: 'demo', controls: [{ id: 'build-pier', ok: true }, { id: 'take-loan', ok: true }] };
 
-  const good = check(area('good', bible, { 'browser_1.json': web, 'controls-godot-g.json': godotGood }));
+  const good = check(area('good', bible, { 'browser_1.json': web, 'controls-demo-g.json': demoGood }));
   report('2.32.0: every Bible control passing by real input on every shipped track passes the controls check', good.ok === true && good.checked === 4, JSON.stringify(good));
 
   const none = check(area('none', null, { 'browser_1.json': web }));
   report('2.32.0: a real game with no controls list in the Bible fails (fail closed); the template passes with a note', none.ok === false && /lists no controls/.test(none.problems?.[0] || '') && check(area('none-t', null, {}), true).ok === true, JSON.stringify(none));
 
-  // The Marina failure: the Godot build's test never pressed the build controls.
-  const missing = check(area('missing', bible, { 'browser_1.json': web, 'controls-godot-g.json': { controls: [{ id: 'take-loan', ok: true }] } }));
-  report('2.32.0: a Bible control the Godot input test never pressed fails the check, naming the track and the control', missing.ok === false && missing.problems.some((p) => /^godot: "build-pier" .*never pressed/.test(p)), JSON.stringify(missing));
+  // The Marina failure: the Demo build's test never pressed the build controls.
+  const missing = check(area('missing', bible, { 'browser_1.json': web, 'controls-demo-g.json': { controls: [{ id: 'take-loan', ok: true }] } }));
+  report('2.32.0: a Bible control the Demo input test never pressed fails the check, naming the track and the control', missing.ok === false && missing.problems.some((p) => /^demo: "build-pier" .*never pressed/.test(p)), JSON.stringify(missing));
 
-  const dead = check(area('dead', bible, { 'browser_1.json': { controls: [{ id: 'build-pier', ok: true }, { id: 'take-loan', ok: false, why: 'cash unchanged' }] }, 'controls-godot-g.json': godotGood }));
-  const unchecked = check(area('unchecked', bible, { 'browser_1.json': { controls: [{ id: 'build-pier', ok: null }, { id: 'take-loan', ok: true }] }, 'controls-godot-g.json': godotGood }));
+  const dead = check(area('dead', bible, { 'browser_1.json': { controls: [{ id: 'build-pier', ok: true }, { id: 'take-loan', ok: false, why: 'cash unchanged' }] }, 'controls-demo-g.json': demoGood }));
+  const unchecked = check(area('unchecked', bible, { 'browser_1.json': { controls: [{ id: 'build-pier', ok: null }, { id: 'take-loan', ok: true }] }, 'controls-demo-g.json': demoGood }));
   report('2.32.0: a dead control fails, and a result with no check of its effect (ok: null) is not a pass', dead.ok === false && dead.problems.some((p) => /web: "take-loan" did nothing \(cash unchanged\)/.test(p)) && unchecked.ok === false && unchecked.problems.some((p) => /no check of what it should do/.test(p)), JSON.stringify({ dead, unchecked }));
 
   const noTrack = check(area('notrack', bible, { 'browser_1.json': web }));
-  report('2.32.0: a track the Bible ships with no real-input results at all fails', noTrack.ok === false && noTrack.problems.some((p) => /^godot: no real-input results/.test(p)), JSON.stringify(noTrack));
+  report('2.32.0: a track the Bible ships with no real-input results at all fails', noTrack.ok === false && noTrack.problems.some((p) => /^demo: no real-input results/.test(p)), JSON.stringify(noTrack));
 
   // Newest report wins: an old pass doesn't hide a new failure.
   const d = area('newest', { tracks: ['web'], controls: [{ id: 'take-loan' }] }, { 'browser_1.json': { controls: [{ id: 'take-loan', ok: true }] } });

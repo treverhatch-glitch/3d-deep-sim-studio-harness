@@ -181,9 +181,9 @@ console.log(JSON.stringify({ notes: r('studio/notes/x.md'), handoffs: r('studio/
     const c = task(['add', 'Port pass: tower', '--role', 'engine-porter'], { ...env, STUDIO_ENGINE_TRACK_INFER: 'off' }) // 2.79.1: as above;
     const idC = idOf(c);
     const t1 = task(['track', idC, 'unity', '--by', 'owner']);
-    const t2 = task(['track', idC, 'engine:godot', '--by', 'owner']);
+    const t2 = task(['track', idC, 'engine:demo', '--by', 'owner']);
     const t3 = task(['track', idC, 'web', '--by', 'owner']);
-    await guard('2.78.2 (g, item 18a): `task track <ID> unity` sets engine:unity (and says it read it so); engine:godot (not configured here) and "web" (no engine) are refused and leave the track as it was (fails on 2.78.1: "unity" was refused as no track, engine:godot was accepted)', () => [
+    await guard('2.78.2 (g, item 18a): `task track <ID> unity` sets engine:unity (and says it read it so); engine:demo (not configured here) and "web" (no engine) are refused and leave the track as it was (fails on 2.78.1: "unity" was refused as no track, engine:demo was accepted)', () => [
       t1.status === 0 && /read as engine:unity/.test(out(t1)) && t2.status !== 0 && /not an engine this studio configures/.test(out(t2)) && t3.status !== 0 && /not a track/.test(out(t3)) && rec(idC)?.track === 'engine:unity',
       `${out(t1).slice(-300)}\n---\n${out(t2).slice(-300)}\n---\n${out(t3).slice(-300)}\nrec=${JSON.stringify(rec(idC))}`]);
     // (c) done --train on an engine pass it can't queue says why
@@ -220,9 +220,9 @@ console.log(JSON.stringify({ notes: r('studio/notes/x.md'), handoffs: r('studio/
     await guard('2.78.2 (g, item 18b): `upgrade --merge` gives an open engine-porter task with no track the studio\'s only engine (engine:unity, inferred by the upgrade backfill) and lists it; a builder task is left alone (fails on 2.78.1: no backfill, the task stayed off the Unity train)', () => [
       one.m.status === 0 && new RegExp(`engine track set: ${one.id} -> engine:unity`).test(out(one.m)) && one.recs[one.id]?.track === 'engine:unity' && /upgrade backfill/.test(one.recs[one.id]?.inferred?.from || '') && !one.recs[one.web],
       `${out(one.m).slice(-900)}\nrecs=${JSON.stringify(one.recs)}`]);
-    const two = await upgradeWith(S18c, { unity: { land: 'node -e "process.exit(0)"' }, godot: { land: 'node -e "process.exit(0)"' } }, 'two');
+    const two = await upgradeWith(S18c, { unity: { land: 'node -e "process.exit(0)"' }, demo: { land: 'node -e "process.exit(0)"' } }, 'two');
     await guard('2.78.2 (g, item 18b): with two engines configured, `upgrade --merge` sets no track and lists the open engine-porter task for a person with the task track command (fails on 2.78.1: nothing listed)', () => [
-      two.m.status === 0 && new RegExp(`configures 2 engines \\(godot, unity\\).*track ${two.id} engine:<godot\\|unity>`).test(out(two.m)) && !two.recs[two.id],
+      two.m.status === 0 && new RegExp(`configures 2 engines \\(demo, unity\\).*track ${two.id} engine:<demo\\|unity>`).test(out(two.m)) && !two.recs[two.id],
       `${out(two.m).slice(-900)}\nrecs=${JSON.stringify(two.recs)}`]);
   }
 

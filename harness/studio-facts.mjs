@@ -1,100 +1,21 @@
-#!/usr/bin/env node
 /**
- * harness/communicator.mjs — the Communicator: harness code (no AI session, no model tokens, never reads the chat) that
- * posts a status to the chat every STUDIO_COMM_STATUS_MIN (30) minutes and alerts at once, tagging who must act.
- * The supervisor calls communicatorPass() once per pass. State: .studio/comm/state.json.
- *   npm run comm -- status [--json]     the set-up (webhook shown masked), what was sent, what is held, what is due
- *   npm run comm -- preview [--json]    what it would post now (status + every open alert); sends nothing
- *   npm run comm -- test                posts one line (no one tagged), to check the webhook
- * Alerts tag orchestrator, keys or owner (studio/communicator.json "mentions"). Settings: STUDIO_COMM_DEDUP_MIN (30),
- * STUDIO_COMM_REPEAT_MIN (120), STUDIO_COMM_QUIET, STUDIO_COMM_STUCK_MIN, STUDIO_COMM_MIN_BUILDERS,
- * STUDIO_COMM_DISK_GB, STUDIO_COMM_CRASHES, STUDIO_COMM_BLOCKED_MIN, STUDIO_COMM=on|off. Webhook:
- * STUDIO_COMM_WEBHOOK, else STUDIO_REPORT_WEBHOOK.
+ * harness/studio-facts.mjs — what the studio is doing now, read once (commFacts), the alerts that are open (alertsNow, with
+ * who must act), and both as text (statusText). No AI session, no tokens. harness/report-post.mjs posts them to the owner's
+ * webhook; harness/owner-page.mjs prints them.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { isMain } from './is-main.mjs';
-import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
-import { loadDotEnv } from './dotenv.mjs';
-import { webhookFrom, maskWebhook, scrub, formatFor, postOnce, DISCORD_MAX } from './report-post.mjs';
-import { digestHours as askDigestHours } from './ask-post.mjs';
-import { pidAlive as alive, readJson, writeJson } from './fsafe.mjs';
-import { pendingLandings, landingText } from './landing-post.mjs';
+import { REPO_ROOT, readRecentEvents } from './event.mjs';
+import { pidAlive as alive, readJson } from './fsafe.mjs';
 import { cut as short, hhmm, listCut as cut } from './helpers.mjs';
 
-export const CONFIG_REL = 'studio/communicator.json';
-export const ROLES = ['orchestrator', 'keys', 'owner'];
-export const DEFAULT_USERNAME = 'Studio Status';
-const RETRY_MS = 5 * 60000;
 const LOW_BUILDERS_MS = 10 * 60000;
+/** When a wait becomes an alert: free disk (GB), crashes in an hour, everything blocked or a lane stuck (minutes). */
+const LIMITS = { diskGb: 30, crashes: 3, blockedMin: 60, stuckMin: 120 };
 const LINE_FRESH_MS = 10 * 60000;
-const ID_RE = /^\d{5,25}$/;
-const stateFile = (root) => path.join(root, '.studio', 'comm', 'state.json');
 const mins = (ms) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 90 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };
 /** Harness data put into a post can't ping anyone: no raw mentions, no @everyone/@here. */
 const quiet = (s) => String(s ?? '').replace(/<@[!&]?(\d+)>/g, '@$1').replace(/<!(channel|here|everyone)>/g, '!$1').replace(/@(everyone|here)\b/g, '@​$1');
-
-// ---- settings ------------------------------------------------------------------------------------------------------
-
-const numEnv = (env, k, d, min = 0) => { const v = String(env[k] ?? '').trim(); const n = Number(v); return v !== '' && Number.isFinite(n) && n >= min ? n : d; };
-export function commSettings(env = process.env) {
-  return {
-    statusMin: numEnv(env, 'STUDIO_COMM_STATUS_MIN', 30, 1),
-    dedupMin: numEnv(env, 'STUDIO_COMM_DEDUP_MIN', 30, 0),
-    repeatMin: numEnv(env, 'STUDIO_COMM_REPEAT_MIN', 120, 0),
-    diskGb: numEnv(env, 'STUDIO_COMM_DISK_GB', 30, 0),
-    crashes: numEnv(env, 'STUDIO_COMM_CRASHES', 3, 1),
-    blockedMin: numEnv(env, 'STUDIO_COMM_BLOCKED_MIN', 60, 1),
-    stuckMin: numEnv(env, 'STUDIO_COMM_STUCK_MIN', 120, 1),
-    minBuilders: numEnv(env, 'STUDIO_COMM_MIN_BUILDERS', 0, 0),
-    quiet: /^\d{1,2}:\d{2}-\d{1,2}:\d{2}$/.test(String(env.STUDIO_COMM_QUIET || '').trim()) ? String(env.STUDIO_COMM_QUIET).trim() : '',
-  };
-}
-/** Local time inside "HH:MM-HH:MM" (wraps past midnight). An empty window is never in. */
-export function inQuiet(win, now = Date.now()) {
-  const m = String(win || '').match(/^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})$/);
-  if (!m) return false;
-  const d = new Date(now);
-  const t = d.getHours() * 60 + d.getMinutes();
-  const a = Number(m[1]) * 60 + Number(m[2]);
-  const b = Number(m[3]) * 60 + Number(m[4]);
-  return a === b ? false : a < b ? t >= a && t < b : t >= a || t < b;
-}
-
-/** studio/communicator.json: { mentions: {role: id}, names: {role: name}, username, agents: {orchestrator}, notes: [] }. */
-export function readCommConfig(root = REPO_ROOT) {
-  const f = path.join(root, CONFIG_REL);
-  const raw = readJson(f, null);
-  const notes = [];
-  if (raw === null && fs.existsSync(f)) notes.push(`${CONFIG_REL} isn't valid JSON: no one is tagged`);
-  const c = raw && typeof raw === 'object' ? raw : {};
-  const mentions = {}; const names = {};
-  for (const r of ROLES) {
-    const id = String(c.mentions?.[r] ?? '').trim().replace(/^<@!?(\d+)>$/, '$1');
-    if (id && ID_RE.test(id)) mentions[r] = id;
-    else if (id) notes.push(`mentions.${r} isn't a Discord user id (digits only): not tagged`);
-    names[r] = short(String(c.names?.[r] || '').trim(), 40) || r;
-  }
-  const username = short(String(c.username || '').trim(), 80) || DEFAULT_USERNAME;
-  return { exists: raw !== null, mentions, names, username, agents: { orchestrator: String(c.agents?.orchestrator || '').trim() || null }, notes };
-}
-
-/** The webhook: STUDIO_COMM_WEBHOOK (environment, then .env), else STUDIO_REPORT_WEBHOOK. { url, source, name } or null. */
-export function commWebhook(env = process.env, root = REPO_ROOT) {
-  let url = String(env.STUDIO_COMM_WEBHOOK || '').trim(); let source = 'env';
-  if (!url) { const file = {}; try { loadDotEnv(path.join(root, '.env'), file); } catch {} url = String(file.STUDIO_COMM_WEBHOOK || '').trim(); source = '.env'; }
-  if (url) return /^https?:\/\/[^\s/]+/i.test(url) ? { url, source, name: 'STUDIO_COMM_WEBHOOK' } : { url: null, bad: true, source, name: 'STUDIO_COMM_WEBHOOK' };
-  const r = webhookFrom(env, root);
-  return r ? { ...r, name: 'STUDIO_REPORT_WEBHOOK' } : null;
-}
-/** On or off, and why. */
-export function commEnabled({ env = process.env, root = REPO_ROOT, hook = commWebhook(env, root), config = readCommConfig(root) } = {}) {
-  const sw = String(env.STUDIO_COMM || '').trim().toLowerCase();
-  if (/^(off|0|no|false)$/.test(sw)) return { on: false, why: 'STUDIO_COMM=off' };
-  if (!hook?.url) return { on: false, why: hook?.bad ? `${hook.name} isn't an http(s) URL` : 'no webhook (STUDIO_COMM_WEBHOOK or STUDIO_REPORT_WEBHOOK, in the environment or .env)' };
-  if (hook.name === 'STUDIO_COMM_WEBHOOK' || config.exists || /^(on|1|yes|true)$/.test(sw)) return { on: true, why: '' };
-  return { on: false, why: `only the report webhook is set: add ${CONFIG_REL} or STUDIO_COMM=on to post status and alerts there` };
-}
 
 // ---- facts ---------------------------------------------------------------------------------------------------------
 
@@ -173,11 +94,8 @@ export async function commFacts({ root = REPO_ROOT, env = process.env, now = Dat
   try { f.asks = fs.readdirSync(path.join(root, 'studio', 'asks')).filter((n) => /^A-\d+\.json$/.test(n)).sort().map((n) => readJson(path.join(root, 'studio', 'asks', n))).filter((x) => x && x.status === 'open'); } catch { f.asks = []; }
   // Beta mode and delegation: may the orchestrator do it itself?
   try { f.beta = deps.beta !== undefined ? deps.beta : (await import('./beta-mode.mjs')).readBeta({ root }); } catch { f.beta = { on: false }; }
-  f.config = readCommConfig(root); f.delegatedRelease = false;
+  f.delegatedRelease = false;
   if (deps.delegated !== undefined) f.delegatedRelease = Boolean(deps.delegated);
-  else if (f.config.agents.orchestrator) {
-    try { const d = await import('./delegation.mjs'); f.delegatedRelease = Boolean(d.delegationFor({ action: 'train-release', by: f.config.agents.orchestrator, env: { STUDIO_LOCK_OWNER: f.config.agents.orchestrator }, root, now, lane: false, autonomy: false }).ok); } catch {}
-  }
   // 2.96 (d): how many open builder tasks can start now (harness/producer-refill.mjs); null when it cannot be read.
   try { f.stuck = deps.stuck !== undefined ? deps.stuck : await (await import('./producer-refill.mjs')).stuckCounts(); } catch { f.stuck = null; }
   Object.assign(f, (await import('./status-truth.mjs')).truthFacts(readLineStatus(root, now), f));
@@ -262,8 +180,8 @@ export function routeAlert(a) {
 }
 
 /** The alerts open now: [{ key, kind, text }] (text without mentions). */
-export function alertsNow(f, { env = process.env, state = {}, passWhy = [] } = {}) {
-  const s = commSettings(env);
+export function alertsNow(f, { state = {}, passWhy = [] } = {}) {
+  const s = LIMITS;
   const out = [];
   const add = (key, kind, text) => { if (!out.some((x) => x.key === key)) out.push({ key, kind, text: quiet(short(text, 380)) }); };
   const since = Date.parse(state.cursor || '') || f.now - 10 * 60000;
@@ -287,7 +205,6 @@ export function alertsNow(f, { env = process.env, state = {}, passWhy = [] } = {
   const stopped = f.stopFiles.length > 0 || Boolean(f.sup?.halted) || f.blockers.some((b) => b.kind === 'winddown');
   let low = null;
   if (f.line?.fresh && Number.isFinite(f.line.target) && Number.isFinite(f.line.running) && f.line.running < f.line.target) low = { have: f.line.running, want: f.line.target, from: 'the Line Producer' };
-  else if (!f.line?.fresh && s.minBuilders > 0 && f.supRunning && builders < s.minBuilders) low = { have: builders, want: s.minBuilders, from: 'STUDIO_COMM_MIN_BUILDERS' };
   // 2.90: idle builders while the ready work waits on an engine train are not "low".
   const wait = engineWait(f);
   if (low && wait && !(f.line?.fresh && f.line.ready > 0)) low = null;
@@ -300,7 +217,7 @@ export function alertsNow(f, { env = process.env, state = {}, passWhy = [] } = {
   for (const c of f.crewPaused) add(`breaker:${c.role}`, 'fix', `Crew breaker: launching ${c.role} is paused${c.why ? ` (${c.why})` : ''}. New work clears it, or: npm run crew -- resume ${c.role} --by <name>`);
   if (f.sup?.halted && f.supRunning) add('halted', 'fix', `The supervisor is halted: ${short(f.sup.halted.why || 'no reason recorded', 200)}. npm run studio:resume -- --by <name>`);
   for (const st of f.stopFiles) add(`stop:${st.key}`, 'fix', `Stop file: ${st.text}.`);
-  // Stuck lanes: queued, not held, past STUDIO_COMM_STUCK_MIN, no train running.
+  // Stuck lanes: queued, not held, past LIMITS.stuckMin, no train running.
   if (!f.train) for (const e of f.queue) { const t = Date.parse(e.at || '') || 0; if (!e.held && t && f.now - t >= s.stuckMin * 60000) add(`stuck:${e.task}`, 'fix', `Stuck lane: ${e.task} has waited for the train ${mins(f.now - t)}${e.waitTold ? ` (${short(e.waitTold, 60)})` : ''} and no train is running. npm run lanes`); }
   // Owner-key steps (none in beta mode; the orchestrator's own when it holds a delegation for releases).
   for (const e of f.held) {
@@ -331,10 +248,7 @@ export function alertsNow(f, { env = process.env, state = {}, passWhy = [] } = {
   return out;
 }
 
-// ---- text ----------------------------------------------------------------------------------------------------------
-const tag = (role, cfg, { preview = false } = {}) => (!preview && cfg.mentions[role] ? `<@${cfg.mentions[role]}>` : `@${cfg.names[role]}`);
-export const alertLine = (a, cfg, opts = {}) => `${routeAlert(a).map((r) => tag(r, cfg, opts)).join(' ')} ${a.text}`;
-
+// ---- text ---
 /** The fixed-format status post (no mentions). */
 export function statusText(f, { alerts = [] } = {}) {
   const L = [];
@@ -370,219 +284,12 @@ export function statusText(f, { alerts = [] } = {}) {
   return quiet(L.join('\n'));
 }
 
-/** Parts of at most `max` characters, cut at line ends; a longer line is cut at a space, never inside a mention. */
-export function splitSafe(text, max = DISCORD_MAX) {
-  const parts = []; let cur = '';
-  const push = () => { if (cur) parts.push(cur); cur = ''; };
-  for (let line of String(text || '').split('\n')) {
-    while (line.length > max) {
-      let at = line.lastIndexOf(' ', max);
-      const open = line.lastIndexOf('<@', at > 0 ? at : max);
-      if (open >= 0 && line.indexOf('>', open) >= (at > 0 ? at : max)) at = open;
-      if (at <= 0) at = max;
-      push(); parts.push(line.slice(0, at)); line = line.slice(at).replace(/^ /, '');
-    }
-    if (cur && cur.length + 1 + line.length > max) push();
-    cur = cur ? `${cur}\n${line}` : line;
-  }
-  push();
-  return parts.length ? parts : [''];
-}
-
-/** The request bodies for one post: Discord parts with username and only the ids tagged in each part. */
-export function commPayloads(text, format, { username = DEFAULT_USERNAME, kind = 'status', now = Date.now() } = {}) {
-  const ids = (p) => [...new Set([...p.matchAll(/<@(\d+)>/g)].map((m) => m[1]))].slice(0, 100);
-  if (format === 'discord') return splitSafe(text).map((content) => ({ content, username, allowed_mentions: { parse: [], users: ids(content) } }));
-  if (format === 'slack') return [{ text, username }];
-  return [{ what: 'comm', kind, text, username, mentions: ids(text), at: new Date(now).toISOString() }];
-}
-
-async function send(hook, text, { kind, env, cfg, now, deps = {} }) {
-  const format = formatFor(hook.url, env);
-  const bodies = commPayloads(text, format, { username: cfg.username, kind, now });
-  let sent = 0; let res = { ok: true, attempts: 0 };
-  for (const b of bodies) {
-    res = await postOnce(hook.url, b, { fetchImpl: deps.fetchImpl || globalThis.fetch, sleep: deps.sleep || ((ms) => new Promise((r) => setTimeout(r, Math.min(ms, 5000)))), timeoutMs: 10000 });
-    if (!res.ok) break;
-    sent += 1;
-  }
-  const why = res.ok ? '' : scrub(res.why || 'failed', hook.url);
-  return { ok: res.ok, format, parts: bodies.length, sent, why, target: maskWebhook(hook.url) };
-}
-
-// ---- the pass --------------------------------------------------------------------------------------------------------
-
-/**
- * One pass (the supervisor's, once per loop). { posted, kind, alerts, status, why, text? }. dryRun: nothing is sent or
- * written; the text comes back. passWhy: the supervisor's reasons for this pass (an "error: …" is a harness error).
- * Never throws.
- */
-export async function communicatorPass({ now = Date.now(), dryRun = false, env = process.env, root = REPO_ROOT, passWhy = [], deps = {} } = {}) {
-  let hook = null;
-  try {
-    hook = commWebhook(env, root);
-    const cfg = readCommConfig(root);
-    const en = commEnabled({ env, root, hook, config: cfg });
-    if (!en.on && !dryRun) return { posted: false, why: en.why };
-    const s = commSettings(env);
-    const st = readJson(stateFile(root), {}) || {};
-    if (!st.t0) st.t0 = new Date(now).toISOString();
-    st.sent = st.sent && typeof st.sent === 'object' ? st.sent : {};
-    const f = await commFacts({ root, env, now, state: st, deps });
-    if (f.supRunning && f.sup?.startedAt && st.runStartedAt !== f.sup.startedAt) { st.runStartedAt = f.sup.startedAt; st.lastStatusAt = null; }
-    const open = alertsNow(f, { env, state: st, passWhy });
-    // Conditions that must last before they alert.
-    st.lowSince = f.lowNow ? st.lowSince || new Date(now).toISOString() : null;
-    st.blockedSince = f.blockedNow ? st.blockedSince || new Date(now).toISOString() : null;
-    const quietNow = inQuiet(s.quiet, now);
-    const due = []; const held = [];
-    for (const a of open) {
-      const who = routeAlert(a);
-      const last = st.sent[a.key];
-      // 2.79 (c): an open question (ask:A-…) is tagged again at most once per STUDIO_ASK_DIGEST_HOURS (24), not every
-      // STUDIO_COMM_REPEAT_MIN: one alert when it opens, then the daily digest (harness/ask-post.mjs).
-      const repeat = a.key.startsWith('ask:') ? Math.max(s.repeatMin, askDigestHours(env) * 60) : s.repeatMin;
-      const gap = a.kind === 'disaster' ? s.dedupMin : Math.max(s.dedupMin, last?.cleared === false ? repeat : s.dedupMin);
-      if (last && now - (Date.parse(last.at) || 0) < gap * 60000) continue;
-      if (quietNow && a.kind !== 'disaster' && who.length === 1 && who[0] === 'owner') { held.push(a.key); continue; }
-      due.push(a);
-    }
-    const openKeys = new Set(open.map((a) => a.key));
-    const cleared = Object.keys(st.sent).filter((k) => st.sent[k].cleared === false && !openKeys.has(k));
-    const lastStatus = Date.parse(st.lastStatusAt || '') || 0;
-    const retryOk = now - (Date.parse(st.failedAt || '') || 0) >= RETRY_MS;
-    const statusDue = now - lastStatus >= s.statusMin * 60000;
-    const doStatus = statusDue && retryOk;
-    const doAlerts = due.length > 0 && retryOk;
-    // 2.77.0 (u, P5.5): notices other harness parts queued (the visual check's shots for the owner): one path line each,
-    // posted once, tagging nobody (harness/visual-check.mjs postShots writes .studio/comm/notices.jsonl).
-    const notices = retryOk ? pendingNotices(root, st) : [];
-    // 2.96 (d): each engine-train landing is posted once, after the alerts (engines.<x>.announce: false turns it off).
-    const lands = dryRun || !retryOk ? [] : pendingLandings(f.events, st.landings, { now, root });
-    const marked = lands.filter((x) => x.off).map((x) => x.key);
-    const landTexts = [];
-    for (const l of lands.filter((x) => !x.off).slice(-5)) landTexts.push(quiet(await landingText(l, { events: f.events, now, root, deps: deps.landing })));
-    const L = [];
-    if (doAlerts) { L.push(`Studio alert ${hhmm(now)}`); for (const a of due) L.push(alertLine(a, cfg)); }
-    if (notices.length) { if (L.length) L.push(''); L.push(`Studio notice ${hhmm(now)}`); for (const n of notices) L.push(quiet(short(n.text, 600))); }
-    if ((doAlerts || doStatus) && cleared.length) L.push(`Cleared: ${cut(cleared, 6)}`);
-    for (const t of landTexts) { if (L.length) L.push(''); L.push(t); }
-    if (doStatus) { if (L.length) L.push(''); L.push(statusText(f, { alerts: open })); }
-    const text = L.join('\n');
-    const kind = doAlerts && doStatus ? 'alerts+status' : doAlerts ? 'alerts' : doStatus ? 'status' : notices.length ? 'notices' : landTexts.length ? 'landing' : null;
-    const result = { posted: false, kind, alerts: due.map((a) => ({ key: a.key, kind: a.kind, who: routeAlert(a) })), held, cleared, open: open.length };
-    if (dryRun) return { ...result, dryRun: true, text, enabled: en };
-    if (!kind && marked.length) st.landings = [...(st.landings || []), ...marked].slice(-200);
-    if (kind) {
-      const r = await send(hook, text, { kind, env, cfg, now, deps });
-      result.posted = r.ok; result.parts = r.parts; result.why = r.why || '';
-      if (r.ok) {
-        st.failedAt = null;
-        if (doStatus) st.lastStatusAt = new Date(now).toISOString();
-        for (const a of due) st.sent[a.key] = { at: new Date(now).toISOString(), kind: a.kind, who: routeAlert(a), count: (st.sent[a.key]?.count || 0) + 1, cleared: false };
-        for (const k of cleared) st.sent[k].cleared = true;
-        st.notices = [...(st.notices || []), ...notices.map((n) => n.key)].slice(-200);
-        st.landings = [...(st.landings || []), ...lands.map((x) => x.key)].slice(-200);
-      } else st.failedAt = new Date(now).toISOString();
-      st.lastPost = { at: new Date(now).toISOString(), kind, ok: r.ok, parts: r.parts, sent: r.sent, why: r.why || null };
-      try { emitEvent({ type: 'comm.posted', agent: 'communicator', to: 'human', status: r.ok ? 'ok' : 'error', msg: r.ok ? `Posted ${kind}${due.length ? ` (${due.length} alert${due.length === 1 ? '' : 's'}: ${cut(due.map((a) => a.key), 4)})` : ''}` : `Couldn't post ${kind}: ${r.why}`, meta: { kind, ok: r.ok, parts: r.parts, sent: r.sent, alerts: due.map((a) => a.key), tagged: [...new Set(due.flatMap(routeAlert))], held, source: hook.source } }); } catch {}
-    }
-    // Forget alerts that closed long ago (a week).
-    for (const k of Object.keys(st.sent)) if (st.sent[k].cleared && now - (Date.parse(st.sent[k].at) || 0) > 7 * 86400000) delete st.sent[k];
-    st.held = held.map((k) => ({ key: k, since: (st.held || []).find((h) => h.key === k)?.since || new Date(now).toISOString() }));
-    st.cursor = new Date(Math.max(now, Date.parse(st.cursor || '') || 0)).toISOString();
-    st.checkedAt = new Date(now).toISOString();
-    try { writeJson(stateFile(root), st); } catch {}
-    return result;
-  } catch (e) {
-    return { posted: false, why: scrub(`the communicator failed: ${e?.message || e}`, hook?.url).slice(0, 300) };
-  }
-}
-
-/**
- * 2.77.0 (u): notices queued in .studio/comm/notices.jsonl ({ key, kind, text, at }) not posted yet (state.notices
- * holds the keys posted), the last 20 of the past day. queueNotice adds one.
- */
-export function pendingNotices(root = REPO_ROOT, st = {}, now = Date.now()) {
+/** The notices of the past day in .studio/comm/notices.jsonl (harness/comm-notice.mjs) that `sent` (keys) doesn't hold: 20 at most. */
+export function pendingNotices(root = REPO_ROOT, sent = [], now = Date.now()) {
   let lines = [];
   try { lines = fs.readFileSync(path.join(root, '.studio', 'comm', 'notices.jsonl'), 'utf8').split('\n').filter(Boolean); } catch { return []; }
-  const sent = new Set(st.notices || []);
+  const had = new Set(sent);
   const out = [];
-  for (const l of lines.slice(-200)) { try { const n = JSON.parse(l); if (n?.key && n.text && !sent.has(n.key) && now - (Date.parse(n.at) || 0) < 86400000 && !out.some((x) => x.key === n.key)) out.push(n); } catch {} }
+  for (const l of lines.slice(-200)) { try { const n = JSON.parse(l); if (n?.key && n.text && !had.has(n.key) && now - (Date.parse(n.at) || 0) < 86400000 && !out.some((x) => x.key === n.key)) out.push(n); } catch {} }
   return out.slice(-20);
-}
-export { queueNotice } from './comm-notice.mjs';
-
-/** `comm -- status`: the set-up and the state, nothing secret. */
-export function commStatus({ env = process.env, root = REPO_ROOT, now = Date.now() } = {}) {
-  const hook = commWebhook(env, root);
-  const cfg = readCommConfig(root);
-  const en = commEnabled({ env, root, hook, config: cfg });
-  const s = commSettings(env);
-  const st = readJson(stateFile(root), {}) || {};
-  const last = Date.parse(st.lastStatusAt || '') || 0;
-  return {
-    on: en.on, why: en.why, webhook: hook?.url ? `${maskWebhook(hook.url)} (${hook.name}, from ${hook.source})` : 'none', username: cfg.username,
-    tags: Object.fromEntries(ROLES.map((r) => [r, cfg.mentions[r] ? `@${cfg.names[r]} (<@${cfg.mentions[r]}>)` : `@${cfg.names[r]} (no id: written, not tagged)`])),
-    notes: cfg.notes, settings: s, quietNow: inQuiet(s.quiet, now),
-    lastStatusAt: st.lastStatusAt || null, nextStatus: last ? new Date(last + s.statusMin * 60000).toISOString() : 'next pass',
-    lastPost: st.lastPost || null, recent: Object.entries(st.sent || {}).filter(([, v]) => now - (Date.parse(v.at) || 0) < 86400000).map(([k, v]) => ({ key: k, at: v.at, who: v.who, count: v.count, open: v.cleared === false })), held: st.held || [],
-  };
-}
-
-/**
- * The CLI: the exit code, never process.exit. 2.77.1 (M4): on Windows process.exit() while fetch's keep-alive socket was
- * still closing printed "Assertion failed: !(handle->flags & UV_HANDLE_CLOSING), file src\win\async.c, line 76" (the
- * libuv exit race). The caller sets process.exitCode and lets the loop drain (exitWhenDrained).
- */
-export async function commCli(argv = process.argv.slice(2)) {
-  const usage = 'Usage: npm run comm -- status|preview|test [--json]   (posts to STUDIO_COMM_WEBHOOK or STUDIO_REPORT_WEBHOOK; tags from studio/communicator.json)';
-  const cmd = argv[0] || 'status';
-  const json = argv.includes('--json');
-  if (argv.includes('--help') || argv.includes('-h')) { console.log(usage); return (0); }
-  if (cmd === 'status') {
-    const r = commStatus();
-    if (json) { console.log(JSON.stringify(r, null, 2)); return (0); }
-    console.log(`[comm] ${r.on ? 'on' : `off (${r.why})`}; webhook: ${r.webhook}; posts as "${r.username}"`);
-    console.log(`[comm] tags: ${ROLES.map((k) => `${k} ${r.tags[k]}`).join('; ')}`);
-    for (const n of r.notes) console.log(`[comm] note: ${n}`);
-    console.log(`[comm] status every ${r.settings.statusMin} min (last ${r.lastStatusAt ? hhmm(Date.parse(r.lastStatusAt)) : 'never'}); an alert at most once per ${r.settings.dedupMin} min, again while open every ${r.settings.repeatMin} min; quiet hours ${r.settings.quiet || 'off'}${r.quietNow ? ' (now)' : ''}`);
-    if (r.lastPost) console.log(`[comm] last post ${hhmm(Date.parse(r.lastPost.at))}: ${r.lastPost.kind}, ${r.lastPost.ok ? 'sent' : `failed (${r.lastPost.why})`}`);
-    for (const x of r.recent) console.log(`[comm] ${x.open ? 'open' : 'cleared'} ${x.key}: tagged ${x.who.join(', ')} at ${hhmm(Date.parse(x.at))}${x.count > 1 ? ` (${x.count} times)` : ''}`);
-    for (const h of r.held) console.log(`[comm] held for quiet hours: ${h.key} since ${hhmm(Date.parse(h.since))}`);
-    return (0);
-  }
-  if (cmd === 'preview') {
-    const root = REPO_ROOT; const env = process.env; const now = Date.now();
-    const cfg = readCommConfig(root);
-    const st = readJson(stateFile(root), {}) || {};
-    const f = await commFacts({ root, env, now, state: { ...st, cursor: new Date(now - 30 * 60000).toISOString() } });
-    const open = alertsNow(f, { env, state: { ...st, cursor: new Date(now - 30 * 60000).toISOString() } });
-    const text = [...(open.length ? [`Studio alert ${hhmm(now)}`, ...open.map((a) => alertLine(a, cfg, { preview: true })), ''] : []), statusText(f, { alerts: open })].join('\n');
-    const hook = commWebhook(env, root);
-    const en = commEnabled({ env, root, hook, config: cfg });
-    if (json) { console.log(JSON.stringify({ on: en.on, why: en.why, target: hook?.url ? maskWebhook(hook.url) : 'none', username: cfg.username, alerts: open.map((a) => ({ ...a, who: routeAlert(a).map((r) => `@${cfg.names[r]}`) })), text }, null, 2)); return (0); }
-    console.log(`[comm] preview as "${cfg.username}" to ${hook?.url ? maskWebhook(hook.url) : 'no webhook'}${en.on ? '' : ` (off: ${en.why})`}. Nothing was sent.\n`);
-    console.log(text);
-    return (0);
-  }
-  if (cmd === 'test') {
-    const env = process.env; const root = REPO_ROOT;
-    const hook = commWebhook(env, root);
-    if (!hook?.url) { console.error(`[comm] not sent: ${hook?.bad ? `${hook.name} isn't an http(s) URL` : 'no webhook set: put STUDIO_COMM_WEBHOOK (or STUDIO_REPORT_WEBHOOK) in the environment or the studio\'s .env (never commit it)'}`); return (1); }
-    const cfg = readCommConfig(root);
-    const tagged = ROLES.filter((r) => cfg.mentions[r]).map((r) => cfg.names[r]);
-    const r = await send(hook, `${cfg.username} test ${hhmm(Date.now())}: the Communicator can post here. Tags set up for: ${tagged.length ? tagged.join(', ') : 'no one yet'} (${CONFIG_REL}); no one is tagged by this test.`, { kind: 'test', env, cfg, now: Date.now() });
-    try { emitEvent({ type: 'comm.posted', agent: 'communicator', to: 'human', status: r.ok ? 'ok' : 'error', msg: r.ok ? 'Posted the test line' : `Couldn't post the test line: ${r.why}`, meta: { kind: 'test', ok: r.ok, parts: r.parts, source: hook.source } }); } catch {}
-    if (r.ok) console.log(`[comm] posted the test line to ${r.target} (${r.format}).`);
-    else console.error(`[comm] not posted: ${r.why} (${r.target})`);
-    return (r.ok ? 0 : 1);
-  }
-  console.error(usage);
-  return (2);
-}
-
-if (isMain(import.meta.url)) {
-  const { exitWhenDrained } = await import('./exit-drain.mjs');
-  exitWhenDrained(await commCli());
 }

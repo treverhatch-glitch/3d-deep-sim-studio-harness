@@ -69,14 +69,14 @@ console.log(JSON.stringify({ lin, winOk, winSlow, calls }));`, {});
 
   // ================= c2: measured needs, one rule =================
   await guard('3.41 (c2): STUDIO_RIG_LIVE: a harness kind with 3+ recorded peaks is sized by them above its table figure (unity 10/11/12 -> 12 GB, not 8) and below it (browser-playtest 2/2.5/3 -> 3 GB, not 5); with 2 records under it it keeps the table (art-bake 4/4 -> 6); a studio kind set at 10 GB with peaks 4/5/6 -> 6 GB; an engine land with 1 passed run under its table keeps the table (16, not 7.5), with 3 runs it is the measured 8.5', async () => {
-    reset(); studio({ engines: { unreal: { land: 'node x.mjs' } }, machine: { kinds: { bake2: { ramGb: 10 } } } });
+    reset(); studio({ engines: { demob: { land: 'node x.mjs' } }, machine: { kinds: { bake2: { ramGb: 10 } } } });
     write('.studio/heavy-peaks.json', JSON.stringify({ unity: [10, 11, 12].map((gb) => ({ gb })), 'browser-playtest': [2, 2.5, 3].map((gb) => ({ gb })), 'art-bake': [4, 4].map((gb) => ({ gb })), bake2: [4, 5, 6].map((gb) => ({ gb })) }));
     const jobs = [{ label: 'u', kind: 'unity', release: true }, { label: 'b', kind: 'browser-playtest', release: true }, { label: 'a', kind: 'art-bake', release: true }];
     const pre = `import { kindNeed } from ${u('harness/heavy-kinds.mjs')}; import { engineFloor } from ${u('harness/engine-tracks.mjs')};
 const root = process.cwd(); const ramF = path.join(root, '.studio', 'engine-ram.json');
-const store = (peaks) => fs.writeFileSync(ramF, JSON.stringify({ unreal: { kinds: { 'land with-rules': peaks.map((gb, i) => ({ id: 'r' + i, at: Date.now() - 1000 * (9 - i), gb, cpu: 40, minutes: 30, when: 'end', code: 0, scope: 'whole' })) }, seen: ['r0', 'r1', 'r2'], pairs: {} } }));
-store([6]); const one = engineFloor('unreal', { root, kind: 'land with-rules' }).gb;
-store([6, 6.5, 7]); const three = engineFloor('unreal', { root, kind: 'land with-rules' }).gb;
+const store = (peaks) => fs.writeFileSync(ramF, JSON.stringify({ demob: { kinds: { 'land with-rules': peaks.map((gb, i) => ({ id: 'r' + i, at: Date.now() - 1000 * (9 - i), gb, cpu: 40, minutes: 30, when: 'end', code: 0, scope: 'whole' })) }, seen: ['r0', 'r1', 'r2'], pairs: {} } }));
+store([6]); const one = engineFloor('demob', { root, kind: 'land with-rules' }).gb;
+store([6, 6.5, 7]); const three = engineFloor('demob', { root, kind: 'land with-rules' }).gb;
 globalThis.EXTRA = { studio: kindNeed(root, 'bake2').ramGb, one, three };`;
     const code = takes(jobs, pre).replace('console.log(JSON.stringify({ got, logs }));', 'console.log(JSON.stringify({ got, logs, extra: globalThis.EXTRA }));');
     const on = probe(code, { ...ON, STUDIO_TEST_MACHINE: machine({ total: 64, free: 60 }), STUDIO_TEST_LIVE_MEM: live(60) }); clearLocks();
@@ -89,11 +89,11 @@ globalThis.EXTRA = { studio: kindNeed(root, 'bake2').ramGb, one, three };`;
   });
 
   // ================= c3: the engine line from the machine =================
-  const twoGates = (extra = {}) => ({ engines: { godot: { land: 'node x.mjs', gates: [{ land: 'node x.mjs', gateWorktree: 'gate2' }], ...extra } } });
-  const lands = [{ label: 'land 1', kind: 'heavy', ramGb: 3, engine: 'godot' }, { label: 'land 2', kind: 'heavy', ramGb: 3, engine: 'godot' }];
+  const twoGates = (extra = {}) => ({ engines: { demo: { land: 'node x.mjs', gates: [{ land: 'node x.mjs', gateWorktree: 'gate2' }], ...extra } } });
+  const lands = [{ label: 'land 1', kind: 'heavy', ramGb: 3, engine: 'demo' }, { label: 'land 2', kind: 'heavy', ramGb: 3, engine: 'demo' }];
   const parallelPreOf = (engine) => `import { parallelNow } from ${u('harness/unity-train.mjs')};
 globalThis.EXTRA = { slots: parallelNow(process.cwd(), '${engine}', JSON.parse(fs.readFileSync(path.join(process.cwd(), 'studio', 'game.json'), 'utf8')).engines['${engine}'], process.env).admit?.slots };`;
-  const parallelPre = parallelPreOf('godot');
+  const parallelPre = parallelPreOf('demo');
   // A Unity-type engine: its land runs take the "unity" kind (one editor at a time by default).
   const unityGates = (n) => ({ engines: { unity: { land: 'node x.mjs', ...(n === 2 ? { gates: [{ land: 'node x.mjs', gateWorktree: 'gate2' }] } : {}) } } });
   const uLands = [{ label: 'unity land 1', kind: 'unity', engine: 'unity' }, { label: 'unity land 2', kind: 'unity', engine: 'unity' }];
@@ -102,7 +102,7 @@ globalThis.EXTRA = { slots: parallelNow(process.cwd(), '${engine}', JSON.parse(f
   const big = { STUDIO_TEST_MACHINE: machine({ total: 128, cores: 64, free: 110 }), STUDIO_TEST_LIVE_MEM: live(110) };
   const small = { STUDIO_TEST_MACHINE: machine({ total: 32, cores: 28, free: 20 }), STUDIO_TEST_LIVE_MEM: live(20) };
   await guard('3.41 (c3): STUDIO_RIG_LIVE: a 128 GB, 64-thread stand-in with a second gate admits two engine land runs (need 11.5 GB measured) with no setting and parallelNow counts 2; the 32 GB stand-in with 20 GB headroom admits one (the second waits: the engine line is full); STUDIO_ENGINE_SLOTS=1 on the big one still gives one', async () => {
-    reset(); studio(twoGates()); ramStore({ godot: { 'land with-rules': [9, 9.5, 10] } });
+    reset(); studio(twoGates()); ramStore({ demo: { 'land with-rules': [9, 9.5, 10] } });
     const bigOn = probe(withExtra(takes(lands, parallelPre)), { ...ON, ...big }); clearLocks();
     const smallOn = probe(withExtra(takes(lands, parallelPre)), { ...ON, ...small }); clearLocks();
     const bigSet = probe(withExtra(takes(lands, parallelPre)), { ...ON, ...big, STUDIO_ENGINE_SLOTS: '1' }); clearLocks();
@@ -165,8 +165,8 @@ fs.appendFileSync(h, JSON.stringify({ at: new Date().toISOString(), ram: [23, 32
 fs.appendFileSync(h, JSON.stringify({ at: new Date().toISOString(), ram: [28.5, 32] }) + '\\n');
 if (process.env.STUDIO_LAND_RESULT) fs.writeFileSync(process.env.STUDIO_LAND_RESULT, JSON.stringify({ stages: [{ name: 'compile', status: 'pass', seconds: 1 }, { name: 'play', status: 'pass', seconds: 120 }] }));
 `);
-  const landStudio = () => { reset(); studio({ engines: { godot: { land: 'node land-stand.mjs' } }, machine: { sample: false } }); };
-  const gateRun = (env) => { const r = run(dir, 'node harness/unity-gate.mjs --json --engine godot --branch b1', { ...base, STUDIO_PLAY_MODE: 'full', ...env }); const line = String(r.stdout || '').trim().split('\n').filter((l) => l.startsWith('{')).pop(); try { return JSON.parse(line); } catch { return { _raw: out(r).slice(-1500) }; } };
+  const landStudio = () => { reset(); studio({ engines: { demo: { land: 'node land-stand.mjs' } }, machine: { sample: false } }); };
+  const gateRun = (env) => { const r = run(dir, 'node harness/unity-gate.mjs --json --engine demo --branch b1', { ...base, STUDIO_PLAY_MODE: 'full', ...env }); const line = String(r.stdout || '').trim().split('\n').filter((l) => l.startsWith('{')).pop(); try { return JSON.parse(line); } catch { return { _raw: out(r).slice(-1500) }; } };
   const landEv = () => evs().filter((e) => e.type === 'engine.land').pop() || null;
   await guard('3.41 (c5): STUDIO_RIG_LIVE: the engine.land event of a Play Mode land run carries ram { startHeadroomGb, minHeadroomGb, samples } for the Play Mode stage, from the supervisor\'s samples in that stage (9 GB, then 3.5 GB) and the live read', async () => {
     landStudio();
@@ -182,7 +182,7 @@ if (process.env.STUDIO_LAND_RESULT) fs.writeFileSync(process.env.STUDIO_LAND_RES
     const job = [{ label: 'job', kind: 'heavy' }];
     const a = probe(takes(job), { STUDIO_TEST_MACHINE: machine({ free: 20 }), STUDIO_TEST_LIVE_MEM: live(3) }); clearLocks();
     const b = probe(takes(job), { STUDIO_TEST_MACHINE: machine({ free: 3 }), STUDIO_TEST_LIVE_MEM: live(20) }); clearLocks();
-    reset(); studio(twoGates()); ramStore({ godot: { 'land with-rules': [9, 9.5, 10] } });
+    reset(); studio(twoGates()); ramStore({ demo: { 'land with-rules': [9, 9.5, 10] } });
     const c3 = probe(withExtra(takes(lands, parallelPre)), big); clearLocks();
     reset(); studio(unityGates(2)); ramStore({ unity: { 'land with-rules': [9, 9.5, 10] } });
     const c3u = probe(withExtra(takes(uLands, uPre)), big); clearLocks();
@@ -245,10 +245,10 @@ console.log(JSON.stringify({ out }));`;
   });
 
   // ================= c-i3: never more land runs than gate copies =================
-  await guard('3.41 (c-i3): STUDIO_RIG_LIVE: whatever the machine (16 to 1024 GB, 8 to 256 threads, any headroom), for a Godot-type and a Unity-type engine, the engine line and parallelNow never exceed the gate copies that exist (one gate: 1; two gates: at most 2), with one gate two land runs at once stay refused, and three Unity land runs on the 1024 GB stand-in admit no more than the copies', async () => {
-    reset(); ramStore({ godot: { 'land with-rules': [1, 1, 1] }, unity: { 'land with-rules': [1, 1, 1] } });
+  await guard('3.41 (c-i3): STUDIO_RIG_LIVE: whatever the machine (16 to 1024 GB, 8 to 256 threads, any headroom), for a Demo-type and a Unity-type engine, the engine line and parallelNow never exceed the gate copies that exist (one gate: 1; two gates: at most 2), with one gate two land runs at once stay refused, and three Unity land runs on the 1024 GB stand-in admit no more than the copies', async () => {
+    reset(); ramStore({ demo: { 'land with-rules': [1, 1, 1] }, unity: { 'land with-rules': [1, 1, 1] } });
     const res = [];
-    for (const engine of ['godot', 'unity']) for (const gates of [1, 2]) {
+    for (const engine of ['demo', 'unity']) for (const gates of [1, 2]) {
       studio({ engines: { [engine]: { land: 'node x.mjs', ...(gates === 2 ? { gates: [{ land: 'node x.mjs', gateWorktree: 'gate2' }] } : {}) } } });
       const code = `import fs from 'node:fs'; import path from 'node:path';
 import { engineSlotsAt } from ${u('harness/heavy.mjs')}; import { parallelNow } from ${u('harness/unity-train.mjs')};

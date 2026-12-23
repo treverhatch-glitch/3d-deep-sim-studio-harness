@@ -243,7 +243,7 @@ console.log(JSON.stringify({ argv: argv.filter((x) => /^Bash\\(git -C/.test(x)),
       const idOne = (out(one).match(/"id":\s*"(T-\d+)"/) || [])[1];
       const track1 = st.evs().find((e) => e.type === 'task.added' && e.task === idOne)?.meta?.track;
       const st2 = studio('add2');
-      withEngine(st2.S, ['unity', 'godot']);
+      withEngine(st2.S, ['unity', 'demo']);
       const two = task(st2.S, ['add', 'Port the clock', '--role', 'engine-porter', '--priority', 'P2'], st2.env);
       const st3 = studio('add3');
       const f1 = task(st3.S, ['add', 'Fix the clock in game/demo/src/clock.ts', '--role', 'builder', '--priority', 'P1'], st3.env);
@@ -256,7 +256,7 @@ console.log(JSON.stringify({ argv: argv.filter((x) => /^Bash\\(git -C/.test(x)),
       const id3 = (out(f3).match(/"id":\s*"(T-\d+)"/) || [])[1];
       const lane3 = st3.evs().find((e) => e.type === 'task.added' && e.task === id3)?.meta?.lane;
       await guard('2.79.1 (c, 3.8): task add --role engine-porter without --track goes on the studio\'s only engine (engine:unity), and with several engines is refused with the list (fails on 2.79.0: no track, the porter got a game lane)', () => [
-        one.status === 0 && track1 === 'engine:unity' && /engine:unity/.test(out(one)) && two.status === 1 && /engine:unity/.test(out(two)) && /engine:godot/.test(out(two)),
+        one.status === 0 && track1 === 'engine:unity' && /engine:unity/.test(out(one)) && two.status === 1 && /engine:unity/.test(out(two)) && /engine:demo/.test(out(two)),
         JSON.stringify({ one: out(one).slice(-300), track1, two: [two.status, out(two).slice(-300)] })]);
       await guard('2.79.1 (c, 3.8): task add with no --lane infers the lane from paths in the title that exist (the single file, or the common folder of several), says so, and an explicit --lane wins (fails on 2.79.0: no lane inferred)', () => [
         lane1 === 'game/demo/src/clock.ts' && /inferred game\/demo\/src\/clock\.ts/.test(out(f1)) && lane2 === 'game/demo/notes' && /inferred game\/demo\/notes/.test(out(f2)) && lane3 === 'game/demo/notes',

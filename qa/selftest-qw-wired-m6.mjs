@@ -264,7 +264,7 @@ async function n6({ st, guard }) {
   const { probe, u, setGame } = st;
   setGame({ engines: { unity: { land: 'node -e "process.exit(0)"', target: 'port/main', twoPhase: { on: true, maxUnverified: 8 } } } });
   const r = probe(`import { ladderStep } from ${u('harness/post-land-ladder.mjs')};
-import { commFacts, statusText } from ${u('harness/communicator.mjs')};
+import { commFacts, statusText } from ${u('harness/studio-facts.mjs')};
 const deps = { engines: [{ engine: 'unity', label: 'Unity', running: false, batch: 0, queued: 0, tasks: [] }], events: [], needs: [], machine: null };
 const before = statusText(await commFacts({ root: process.cwd(), deps }));
 const s = ladderStep({ root: process.cwd(), engine: 'unity', verdict: 'green', check: 'c1', deps: { signal: () => null } });

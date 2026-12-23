@@ -2,7 +2,7 @@
  * harness/silent-green.mjs — 2.36.0: a check that exits 0 but ran no tests is not a pass.
  *
  * The research pack measured it: GUT 9.5.0 with a test file that doesn't parse prints "Nothing was run" and
- * exits 0; gdUnit4 leaves an older report behind; vitest and jest can find no test files and still pass with
+ * exits 0; vitest and jest can find no test files and still pass with
  * the wrong flags. A gate built on such a runner goes green when the tests are broken.
  *
  * STUDIO_SILENT_GREEN: "fail" (the default since 3.4.0: the gate fails), "warn" (the gate still passes,

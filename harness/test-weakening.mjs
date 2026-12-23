@@ -40,7 +40,7 @@ export function isTestConfig(f) {
   return /(^|\/)(vitest|jest|playwright|karma|cypress|vite)\.config\.[^/]+$/.test(f) || /(^|\/)\.mocharc(\.[^/]+)?$/.test(f) || /(^|\/)(pytest\.ini|[^/]*\.runsettings)$/.test(f);
 }
 export function isTestPath(f) {
-  if (/(^|\/)(node_modules|\.git|addons\/gdUnit4)\//.test(f) || isGoldenPath(f)) return false;
+  if (/(^|\/)(node_modules|\.git)\//.test(f) || isGoldenPath(f)) return false;
   return /(^|\/)[^/]+\.(test|spec)\.[^/]+$/i.test(f)
     || /(^|\/)(tests?|__tests__|specs?|qa)\//i.test(f)
     || /(^|\/)[^/]*(\.Tests?|Tests)\//.test(f)

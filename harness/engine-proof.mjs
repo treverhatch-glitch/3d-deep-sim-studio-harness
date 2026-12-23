@@ -1,14 +1,14 @@
 /**
- * harness/engine-proof.mjs — an engine gate (Unity, Godot) passes only when it proves it ran.
+ * harness/engine-proof.mjs — an engine gate (Unity) passes only when it proves it ran.
  * A run counts only when all of these hold:
  *   fresh results   the results file was written by THIS run (its name carries the run's nonce, or it is a report
  *                   folder that didn't exist before) and its mtime is not older than the run's start;
  *   tests ran       more than 0 test cases, unless the manifest says "allowEmpty" (Unity: studio/game.json
- *                   engines.unity.allowEmpty: true or ["PlayMode"]; Godot: studio/godot-unit.json "allowEmpty": true);
+ *                   engines.unity.allowEmpty: true or ["PlayMode"]);
  *   a clean log     no compile error, licence (none counts against a green run that exited 0) or "Aborting batchmode" line;
  *   one story       the exit code agrees with the results (a non-zero exit, a kill or a timeout is not a pass).
  * Each failure kind has a plain line ([engine-gate] FAIL <kind>: …) and a Fix line (gate-fix.mjs ENGINE_FIXES). Pure
- * helpers; harness/unity.mjs judgeRun and harness/godot-unit.mjs call them.
+ * helpers; harness/unity.mjs judgeRun calls them.
  */
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -39,7 +39,7 @@ export function freshFile(file, startedAt, { slackMs = SLACK_MS } = {}) {
   return { ok: true, mtimeMs: st.mtimeMs, why: '' };
 }
 
-const COMPILE = { unity: /error CS\d+|Scripts have compiler errors|compilation errors? (?:found|occurred)/i, godot: /Parse Error|Failed to load script|Compile Error|Script compilation failed/i };
+const COMPILE = { unity: /error CS\d+|Scripts have compiler errors|compilation errors? (?:found|occurred)/i };
 const LICENCE = /No valid Unity Editor license|License is not active|Failed to activate|com\.unity\.editor\.headless|licen[cs]e (?:check|activation) failed|no valid licen[cs]e/i;
 const ABORTED = /Aborting batchmode/i;
 // com.unity.editor.headless is an entitlement's NAME: a licensed editor prints it too. A line that says it was granted is
@@ -72,7 +72,7 @@ const firstLines = (log, re, n = 3) => [...new Set(String(log || '').replace(/\r
 export function logSignatures(log, engine = 'unity', run = {}) {
   const out = [];
   const c = firstLines(log, COMPILE[engine] || COMPILE.unity);
-  if (c.length) out.push({ kind: 'compile-error', text: `the ${engine === 'godot' ? 'Godot' : 'editor'} log shows compile errors: ${c.join(' | ')}` });
+  if (c.length) out.push({ kind: 'compile-error', text: `the editor log shows compile errors: ${c.join(' | ')}` });
   if (engine === 'unity' && !greenRun(run.results, run.status)) {
     const l = licenceLines(log);
     if (l.length) out.push({ kind: 'licence', text: `the editor log shows a licence problem: ${l[0]}` });
@@ -97,7 +97,7 @@ const KILL_CODES = new Set([3221225786, -1073741510]);
  * runner's log (the land run), where a non-zero exit with an empty or cut-short log is the test host's.
  */
 export function infraAbort({ log = '', status = null, signal = null, spawnError = null, results = null, timedOut = false, engine = 'unity', runner = false } = {}) {
-  if (spawnError && spawnError.code !== 'ETIMEDOUT') return { kind: 'launch-failed', text: `the editor could not be started (${spawnError.code || spawnError.message || 'spawn failed'}): check STUDIO_${engine === 'godot' ? 'GODOT' : 'UNITY'} points at the editor and that it opens on this machine` };
+  if (spawnError && spawnError.code !== 'ETIMEDOUT') return { kind: 'launch-failed', text: `the editor could not be started (${spawnError.code || spawnError.message || 'spawn failed'}): check STUDIO_UNITY points at the editor and that it opens on this machine` };
   if (COMPILE[engine] && COMPILE[engine].test(String(log || ''))) return null;
   if (results && Number(results.failed) > 0) return null;
   const l = engine === 'unity' && !greenRun(results, status) ? licenceLines(log, { bare: !results }) : [];

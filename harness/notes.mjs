@@ -4,7 +4,7 @@
  * workarounds in use, and upgrade ideas. They survive `npm run studio:reset`, so every new project
  * (and every new Producer) starts with what the last ones learned about running the studio.
  *
- *   npm run notes -- add --kind well|bad|workaround|upgrade|eval "text" [--agent name] [--track web|engine:godot]
+ *   npm run notes -- add --kind well|bad|workaround|upgrade|eval "text" [--agent name] [--track web|engine:unity]
  *   (eval: the overseer's evaluation of a session or run: what worked, what didn't, a score, what to change)
  *   npm run notes -- list [--kind bad]
  *   npm run notes -- export          markdown to bring back upstream (harness only: no game code or data)

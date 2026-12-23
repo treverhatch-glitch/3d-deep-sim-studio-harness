@@ -247,7 +247,7 @@ if (task === 'T-952') { spawnSync(process.execPath, ['-e', "require('fs').writeF
     fs.writeFileSync(st.ev, `${lines.join('\n')}\n`);
     for (const id of ids) { fs.mkdirSync(path.join(st.S, '.studio', 'train', id), { recursive: true }); fs.writeFileSync(path.join(st.S, '.studio', 'train', id, 'beat'), String(Date.now() - 45 * 60000)); }
     fs.writeFileSync(path.join(st.S, '.studio', 'train', ids[1], 'life.json'), JSON.stringify({ id: ids[1], pid: 1, at, lanes: [], ended: { at, how: 'done', summary: 'discarded' } }));
-    const p = await probeAsync(st.S, `import { commFacts, alertsNow } from ${u(st.S, 'harness/communicator.mjs')};
+    const p = await probeAsync(st.S, `import { commFacts, alertsNow } from ${u(st.S, 'harness/studio-facts.mjs')};
 const f = await commFacts({ root: process.cwd(), now: Date.now(), state: {}, deps: { machine: null, needs: [] } });
 const a = alertsNow(f, { state: {} }).filter((x) => x.key.startsWith('train-dead:')).map((x) => x.key);
 console.log(JSON.stringify({ unended: (f.unendedTrains || []).map((t) => t.id), alerts: a }));

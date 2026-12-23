@@ -46,7 +46,7 @@ code and `CHANGELOG.md` showed no clear key name either way.
 ## Verifiable results and data (all opt-in)
 
 - **V4 / B1 Stamp.** Write the SHA-256 of a signed release manifest to a public ledger as a receipt that a build existed at a
-  time (`docs/SIGNED-RESULTS-AND-DATA.md`). Free route: OpenTimestamps (anchored in Bitcoin, no wallet); paid badge: a low-cost
+  time. Free route: OpenTimestamps (anchored in Bitcoin, no wallet); paid badge: a low-cost
   chain posted server-side so users never need a wallet. Verification stays off-chain (replays, gates, signatures); a receipt
   proves a hash existed at a time, not ownership or that the code works. No tokens. Later. Effort: easy.
 - **B2 Archive.** The web build stored on a permanent network (Arweave-style) with its stamp, so it can be played years later.

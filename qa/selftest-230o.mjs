@@ -1,7 +1,6 @@
 /**
  * qa/selftest-230o.mjs — the 2.30o checks, run by qa/selftest.mjs on a copy of the repo.
- * Session stall check and wall-clock cap, visual proof (blank / near-identical captures, real Godot
- * capture), the split verdict, the layout gate, the Producer refill and milestones, the profile check,
+ * Session stall check and wall-clock cap, visual proof (blank / near-identical captures), the split verdict, the layout gate, the Producer refill and milestones, the profile check,
  * credit tiers, and the always-on game-dev loop.
  */
 import fs from 'node:fs';
@@ -78,11 +77,11 @@ console.log(JSON.stringify({ rt: rt.width === 64 && rt.rgba[4 * 70] === scene.rg
   // 3. Split verdict and task done.
   const vs = probe(`import { summarize, isRenderTask, setPart } from ${u('harness/verdict-split.mjs')};
 setPart('T-950', 'build', { ok: true }); setPart('T-950', 'logic', { ok: true });
-console.log(JSON.stringify({ r1: isRenderTask({ title: 'Godot: palms and beach' }), r2: isRenderTask({ title: 'Loan interest formula' }), r3: isRenderTask({ title: 'x', track: 'engine:godot' }),
-  s: summarize('T-950', { title: 'Godot: palms and beach' }), l: summarize('T-950', { title: 'Loan interest formula' }) }));`, base);
-  report('2.30o: render tasks are recognised by title or the Godot track; logic tasks are not', vs.r1 === true && vs.r2 === false && vs.r3 === true, JSON.stringify(vs));
+console.log(JSON.stringify({ r1: isRenderTask({ title: 'Shader: palms and beach' }), r2: isRenderTask({ title: 'Loan interest formula' }), r3: isRenderTask({ title: 'x', role: 'art' }),
+  s: summarize('T-950', { title: 'Shader: palms and beach' }), l: summarize('T-950', { title: 'Loan interest formula' }) }));`, base);
+  report('2.30o: render tasks are recognised by title or role; logic tasks are not', vs.r1 === true && vs.r2 === false && vs.r3 === true, JSON.stringify(vs));
   report('2.30o: the split verdict lists unchecked parts and blocks a render task without a visual result, not a logic task', vs.s?.ok === false && vs.s.unchecked.includes('visual') && vs.s.unchecked.includes('runtime') && vs.l?.ok === true, JSON.stringify([vs.s, vs.l]));
-  const add = run(dir, 'node harness/task.mjs add "Godot: palm trees along the beach" --role builder --origin dev --asked "test"', base);
+  const add = run(dir, 'node harness/task.mjs add "Shader: palm trees along the beach" --role builder --origin dev --asked "test"', base);
   const id = (out(add).match(/T-\d+/) || [])[0];
   run(dir, `node harness/task.mjs start ${id} --agent builder-o1`, base);
   const refused = run(dir, `node harness/task.mjs done ${id} --agent builder-o1`, base);
@@ -128,7 +127,7 @@ const m = milestones(); console.log(JSON.stringify({ ids: m.map((x) => x.id + ':
   report('2.30o: with fewer than 4 builder tasks open the refill adds tasks from unmet exit criteria, tagged [ref:]', (rfj.refilled || []).length >= 2 && /\[ref:M2#1\]/.test(nextNow) && /\[ref:G3#1\]/.test(nextNow) && !/\[ref:M3#1\]/.test(nextNow) && qbefore !== nextNow, out(rf).slice(-1500));
   report('2.30o: a second refill never re-lists what is already queued', (rfj2.refilled || []).length === 0 || (rfj2.refilled || []).every((c) => !/M2#|G3#/.test(c.key)), out(rf2).slice(-1500));
   const dd = probe(`import { similar } from ${u('harness/producer-refill.mjs')};
-console.log(JSON.stringify({ s: similar('Godot water with waves and shoreline foam', 'G1 Water with waves + shoreline foam: meet exit criterion') }));`);
+console.log(JSON.stringify({ s: similar('Water with waves and shoreline foam', 'G1 Water with waves + shoreline foam: meet exit criterion') }));`);
   report('2.30o: a done task with the same words counts as covered (60% word overlap)', dd.s >= 0.6, JSON.stringify(dd));
   run(dir, 'node harness/producer-refill.mjs met M3 1 --by director --evidence studio/bible/CHARTER.md', base);
   const wd = run(dir, 'node harness/watchdog.mjs pass', { ...base, STUDIO_GAME: 'zz-lay', STUDIO_GAMEDEV_SKIP: 'stall,landing,tiers,review,refill,cycle' });
@@ -218,20 +217,4 @@ console.log(JSON.stringify({ gaps, ends, first, again, forcedFiled: forced.filed
   w('studio/bible/systems/core-loop.md', '# Core loop\n');
   const dg = probe(`import { bibleGaps } from ${u('harness/dev-cycle.mjs')}; console.log(JSON.stringify(bibleGaps()));`);
   report('2.30o: a bible doc named for a core part closes that gap', Array.isArray(dg) && !dg.includes('core loop'), JSON.stringify(dg));
-
-  // 9. A real Godot frame (when the box has Godot), captured under OpenGL.
-  const real = process.env.STUDIO_GODOT_REAL || '/workspace/tools/godot472/Godot_v4.7.2-stable_linux.x86_64';
-  if (process.platform === 'linux' && fs.existsSync(real)) {
-    const scene = (color) => `[gd_scene load_steps=3 format=3]\n\n[sub_resource type="BoxMesh" id="1"]\nsize = Vector3(4, 3, 2)\n\n[sub_resource type="StandardMaterial3D" id="2"]\nalbedo_color = Color(${color})\n\n[node name="Main" type="Node3D"]\n\n[node name="Sun" type="DirectionalLight3D" parent="."]\ntransform = Transform3D(1, 0, 0, 0, 0.7, 0.7, 0, -0.7, 0.7, 0, 5, 0)\n\n[node name="Box" type="MeshInstance3D" parent="."]\nmesh = SubResource("1")\nsurface_material_override/0 = SubResource("2")\n\n[node name="harbour" type="Camera3D" parent="."]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 0.3, 5)\n`;
-    w('godot/zo/project.godot', 'config_version=5\n\n[application]\nrun/main_scene="res://main.tscn"\n\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n');
-    w('godot/zo/main.tscn', scene('0.05, 0.05, 0.3, 1'));
-    const env = { ...base, STUDIO_GODOT: real, DISPLAY: '' };
-    const c1 = run(dir, 'node harness/visual-proof.mjs capture T-960 before --godot godot/zo --cams harbour --frames 10', env);
-    w('godot/zo/main.tscn', scene('1, 1, 1, 1'));
-    const c2 = run(dir, 'node harness/visual-proof.mjs capture T-960 after --godot godot/zo --cams harbour --frames 10', env);
-    const chk = run(dir, 'node harness/visual-proof.mjs check T-960', env);
-    report('2.30o: real Godot 4.7.2: a named camera is captured under OpenGL (xvfb), and a visible change passes the visual proof', c1.status === 0 && c2.status === 0 && chk.status === 0, `${out(c1)}${out(c2)}${out(chk)}`.slice(-3000));
-    const c3 = run(dir, 'node harness/visual-proof.mjs capture T-961 after --godot godot/zo --cams nosuchcam --frames 5', env);
-    report('2.30o: real Godot: a camera name the scene lacks fails the capture', c3.status !== 0, out(c3).slice(-1500));
-  }
 }

@@ -32,7 +32,7 @@ import { readBeta, betaActor, recordBetaUse, standInMay, recordStandInUse } from
 import { addKnownRed, clearKnownRed, knownRedCandidate, readKnownRed, fileSub } from './known-red.mjs';
 import { toolchainProtected } from './test-toolchain.mjs';
 import { fixFirstOrder, noteTrainRed, noteTrainLanded, noteFixTried } from './train-fix-first.mjs';
-import { engineGates, relatedTestsOn, studioGame, perfTestsOf } from './game-gates.mjs';
+import { relatedTestsOn, studioGame, perfTestsOf } from './game-gates.mjs';
 import { readBaseline, judgeRed } from './baseline.mjs';
 import { classifyLane, tierLine } from './tiers.mjs';
 import { recordRound, redSignature } from './round-cap.mjs';
@@ -513,8 +513,7 @@ export function recordCovers(rec, { root, tree, changed, all = false, whole = nu
     return c.ok ? { ok: true, why: `${c.why}; scoped to ${(rec.changed || []).length} file(s), but ${w.why}` } : c;
   }
   const recTree = rec.head && /^[0-9a-f]{40,64}$/.test(String(rec.head)) ? out(git(root, 'rev-parse', '--verify', '--quiet', `${rec.head}^{tree}`)) : '';
-  const hadPaths = Array.isArray(rec.gatePaths) ? rec.gatePaths : rec.scoped ? rec.changed || [] : [];
-  return judgeVerifyReuse(rec, { tree, recTree: recTree || null, clean: true, changed: changed?.length ? changed : null, needEngine: engineGates(changed || []).map((e) => e.project), hadEngine: engineGates(hadPaths).map((e) => e.project), relatedNow: relatedTestsOn() });
+  return judgeVerifyReuse(rec, { tree, recTree: recTree || null, clean: true, changed: changed?.length ? changed : null, relatedNow: relatedTestsOn() });
 }
 
 /** The tracks a train's verify of this batch must cover: decideTracks over its changed files and its tasks' tracks. */

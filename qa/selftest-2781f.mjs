@@ -179,15 +179,15 @@ console.log(JSON.stringify(r));
   // ---- B-121: a task in any train counts as in progress ----
   await guard('2.78.1 (f, B-121): a task whose branch is queued for the Unity train, or that is a lane of a running engine train, is held from a new launch (holdReason names the train); a task in no train is not (fails on 2.78.0: only the web train\'s queue counted, so the supervisor started a builder on it)', async () => {
     writeIn(S, '.studio/train/unity-queue.json', `${JSON.stringify([{ task: 'T-214', branch: 'unity/pass-14', head: 'abc', at: new Date().toISOString() }])}\n`);
-    writeIn(S, '.studio/locks/godot-train.lock', JSON.stringify({ pid: process.pid, at: Date.now(), id: 'g1', by: 'line-producer', lanes: ['T-215'] }));
+    writeIn(S, '.studio/locks/demo-train.lock', JSON.stringify({ pid: process.pid, at: Date.now(), id: 'g1', by: 'line-producer', lanes: ['T-215'] }));
     const p = probe(S, `import { holdReason } from ${u(S, 'harness/task-hold.mjs')};
 const q = { inProgress: [], backlog: [{ id: 'T-214', role: 'engine-porter', title: 'Pass 14' }, { id: 'T-215', role: 'engine-porter', title: 'Port 15' }, { id: 'T-216', role: 'engine-porter', title: 'Pass 16' }], done: [] };
 console.log(JSON.stringify({ a: holdReason('T-214', q, Date.now(), {}), b: holdReason('T-215', q, Date.now(), {}), c: holdReason('T-216', q, Date.now(), {}) }));
 `, st.env);
     fs.rmSync(path.join(S, '.studio', 'train', 'unity-queue.json'), { force: true });
-    fs.rmSync(path.join(S, '.studio', 'locks', 'godot-train.lock'), { force: true });
+    fs.rmSync(path.join(S, '.studio', 'locks', 'demo-train.lock'), { force: true });
     const r = p.j || {};
-    return [/queued for the unity train/.test(r.a || '') && /in the godot train g1/.test(r.b || '') && r.c === null, `${JSON.stringify(r)}\n${p.text.slice(-400)}`];
+    return [/queued for the unity train/.test(r.a || '') && /in the demo train g1/.test(r.b || '') && r.c === null, `${JSON.stringify(r)}\n${p.text.slice(-400)}`];
   });
 
   // ---- chain-breaker push ----

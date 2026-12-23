@@ -183,7 +183,7 @@ else { for (const n of ['other.png', 'shot-01.png', 'shot-02.png']) fs.writeFile
     // ---- the detached runner, end to end (a real child) ----
     got.length = 0;
     setCfg({ unity: { builds: { dir: BUILDS }, afterLand: [stepFor()] } });
-    const env = { ...base, AGENT_EVENTS_FILE: evFile, STUDIO_REPORT_WEBHOOK: HOOK, STUDIO_COMM_WEBHOOK: '' };
+    const env = { ...base, AGENT_EVENTS_FILE: evFile, STUDIO_REPORT_WEBHOOK: HOOK };
     const st = al.afterLandStart({ ...R, train: 'tr-9', tasks: ['T-9'], to: 'x', repo: S, env, deps: { paths: ['art/hull.fbx'] } });
     const arrived = await waitFor(() => got.length > 0);
     const pd = arrived ? posted()[0] : null;

@@ -4,7 +4,7 @@
  * A real parse (the TypeScript compiler reads JavaScript too), used by `npm run map -- find <name>` (one
  * call answers "where is X and what does it take") and by the function-size check. Jed's sandbox test:
  * a map read first, then line ranges, cost 27% more than reading the file, because it added turns; a
- * lookup that answers in one call is the part worth having. GDScript files get a simpler line scan.
+ * lookup that answers in one call is the part worth having.
  * C# is read by hand over harness/cs-strip.mjs output, with no package: types, methods, properties, events and fields
  * (not a method's local functions). A C# file it can't follow has no entries and a `problem`, never half a list.
  */
@@ -32,21 +32,6 @@ function compiler() {
 
 const JS = /\.(m?js|cjs|jsx|tsx?)$/i;
 
-/** GDScript: `func name(args)` until the next top-level `func`, `class` or end of file. */
-function indexGd(text) {
-  const lines = text.split('\n');
-  const out = [];
-  let cur = null;
-  lines.forEach((l, i) => {
-    const m = l.match(/^(?:static\s+)?func\s+([A-Za-z_]\w*)\s*\(([^)]*)\)/);
-    if (m || /^(class|class_name)\b/.test(l)) {
-      if (cur) out.push({ ...cur, end: lastCode(lines, cur.start - 1, i - 1) + 1 });
-      cur = m ? { kind: 'function', name: m[1], params: m[2].trim(), start: i + 1 } : null;
-    }
-  });
-  if (cur) out.push({ ...cur, end: lastCode(lines, cur.start - 1, lines.length - 1) + 1 });
-  return out.map((f) => ({ ...f, lines: f.end - f.start + 1 }));
-}
 const lastCode = (lines, from, to) => {
   for (let i = to; i > from; i -= 1) if (lines[i].trim()) return i;
   return from;
@@ -290,7 +275,6 @@ function indexCs(text) {
  * C# adds `sig` and `in` to each, and { problem: { line, what } } with both lists empty for a file it can't follow.
  */
 export function indexFile(file, text = fs.readFileSync(file, 'utf8')) {
-  if (/\.gd$/i.test(file)) return { functions: indexGd(text), names: [] };
   if (/\.cs$/i.test(file)) return indexCs(text);
   if (!JS.test(file)) return { functions: [], names: [] };
   const t = compiler();
@@ -360,7 +344,7 @@ export function indexFile(file, text = fs.readFileSync(file, 'utf8')) {
 // What an engine or a .NET build makes beside the sources: skipped next to an Assets folder, or next to a .csproj.
 const MADE_BY_ENGINE = new Set(['Library', 'Temp', 'Logs', 'UserSettings', 'obj', 'Build', 'Builds', 'PackageCache']);
 const MADE_BY_DOTNET = new Set(['obj', 'bin']);
-const SKIP_DIRS = new Set(['node_modules', '.git', '.studio', '.lanes', 'dist', 'build', 'export', '.godot', '__pycache__']);
+const SKIP_DIRS = new Set(['node_modules', '.git', '.studio', '.lanes', 'dist', 'build', 'export', '__pycache__']);
 
 /** Code files under the given roots (relative to `root`; '' is all of it). */
 export function codeFiles(root, roots, skip = SKIP_DIRS) {

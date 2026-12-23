@@ -6,7 +6,7 @@
  * harness/done-check.mjs <ID>` list what is missing): (1) fixed-camera before/after screenshots in
  * .studio/proof/<T>/visual/ (harness/visual-proof.mjs); (2) per real-thing asset, a side-by-side with a local
  * reference photo (a link is refused); (3) the builder `looked` at its shots; (4) a review by someone other than the
- * builder: only "real" passes. Nothing scores a picture. The owner gets a path line (harness/communicator.mjs
+ * builder: only "real" passes. Nothing scores a picture. The owner gets a path line (harness/report-post.mjs
  * queueNotice); page: .studio/visual-checks/<T>/side-by-side.html.
  * npm run visual -- shots <T> --before a.png --after a.png | asset <T> --name "<thing>" --shot <png> --ref <photo>
  * npm run visual -- looked <T> --by <builder> --note "…" | review <T> --by <who> --score real|toyish --notes "why"
@@ -184,7 +184,7 @@ export function recordReview(task, { by, score, notes = '', asset = null, root =
   return { ok: true, review, page, sent, why: `${task}: looks ${review.score} (by ${by}); the page ${page} goes to the owner${sent.ok ? '' : ` (not queued: ${sent.why})`}` };
 }
 
-/** The path line to the owner, through the Communicator (posted in its next pass, tagging nobody). */
+/** The path line to the owner, through the report webhook (posted in its next pass, tagging nobody). */
 export function postShots(task, { root = mainRoot(), why = '' } = {}) {
   const page = writePage(task, root);
   const sh = currentShots(task, root);
@@ -192,7 +192,7 @@ export function postShots(task, { root = mainRoot(), why = '' } = {}) {
   const last = (rec.reviews || []).filter((r) => r.key === sh.key).pop();
   const text = `Shots for ${task}${why ? ` (${why})` : last ? ` (looks ${last.score}, by ${last.by})` : ' (not reviewed yet)'}: ${page}${sh.after.length ? `; after: ${sh.after.map((x) => x.file).join(', ')}` : ''}${rec.assets?.length ? `; ${rec.assets.length} asset(s) beside reference photos` : ''}`;
   try {
-    // A small file the Communicator reads (harness/communicator.mjs pendingNotices); no import cycle, nothing secret.
+    // A small file harness/report-post.mjs reads (studio-facts.mjs pendingNotices); no import cycle, nothing secret.
     const f = path.join(root, '.studio', 'comm', 'notices.jsonl');
     fs.mkdirSync(path.dirname(f), { recursive: true });
     fs.appendFileSync(f, `${JSON.stringify({ key: `visual:${task}:${sh.key}:${last?.at || 'unreviewed'}`, kind: 'visual', task, text, at: new Date().toISOString() })}\n`);

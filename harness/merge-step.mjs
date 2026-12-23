@@ -3,7 +3,7 @@
  * A run with no exit status (git did not run: a spawn error, a signal) runs once more after MERGE_RETRY_MS. The error
  * names the exit status, signal and error and the free disk where the repo is: what is known, not a guess about the
  * git version. unity-train.mjs chainOnTarget returns it with infra: true; a train that cannot form its batch for it
- * keeps the queue and raises one alert (task.train.<x>.merge_failed, communicator.mjs).
+ * keeps the queue and raises one alert (task.train.<x>.merge_failed, studio-facts.mjs).
  */
 import { git as gitRun, freeDiskGb, r1 } from './helpers.mjs';
 import { sleepMs } from './fsafe.mjs';

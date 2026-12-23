@@ -94,7 +94,7 @@
       "repo": "https://github.com/morluto/rea",
       "license": "MIT",
       "division": "game-study",
-      "what": "Lets agents study how software is built: web bundles, Electron and Tauri apps, Godot PCK and Unity IL2CPP metadata, native binaries with Ghidra. Use it on other games for research and on our own build for bug hunting.",
+      "what": "Lets agents study how software is built: web bundles, Electron and Tauri apps and Unity IL2CPP metadata, native binaries with Ghidra. Use it on other games for research and on our own build for bug hunting.",
       "install": "npx rea-agents@6.7.0 setup (asks before changing agent configs)",
       "mcp": {
         "command": "npx",
@@ -145,15 +145,6 @@
       "enabled": false
     },
     {
-      "id": "godot-ai",
-      "name": "godot-ai",
-      "repo": "https://github.com/hi-godot/godot-ai",
-      "license": "MIT",
-      "division": "engine",
-      "what": "Agent control of the Godot editor for the Engine Transfer division.",
-      "enabled": false
-    },
-    {
       "id": "unity-mcp",
       "name": "Unity MCP",
       "repo": "https://github.com/CoplayDev/unity-mcp",
@@ -170,22 +161,6 @@
       "division": "sound",
       "what": "Local voice lines, dubbing, text-to-speech and transcription, no per-character fees. For dialogue, tutorial lines and localized audio when the game keeps a voice or narrative layer. Model weights and voices have their own terms.",
       "install": "Installer or prebuilt app from the repo's README (review any install script before running it). Runs on CPU, faster with an NVIDIA or Apple Silicon GPU.",
-      "enabled": false
-    },
-    {
-      "id": "godot-mcp",
-      "name": "Godot MCP",
-      "repo": "https://github.com/Coding-Solo/godot-mcp",
-      "license": "MIT",
-      "division": "engineering",
-      "what": "Launch the Godot editor, run the project and read its debug output from an agent. For the engine track (Godot). Set GODOT_PATH if Godot isn't found.",
-      "mcp": {
-        "command": "npx",
-        "args": [
-          "-y",
-          "@coding-solo/godot-mcp@0.1.1"
-        ]
-      },
       "enabled": false
     },
     {

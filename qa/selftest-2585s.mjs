@@ -42,7 +42,7 @@ console.log(JSON.stringify({
     otherTree: j(rec({ tree: O }), ctx({ recTree: O })), forgedTree: j(rec(), ctx({ recTree: O })), noTreeNoOptIn: j(rec({ tree: undefined }), ctx()),
     notClean: j(rec(), ctx({ clean: false })), gameFailed: j(rec({ rows: [{ id: 'game', ok: false }] }), ctx()), noGameRow: j(rec({ rows: [] }), ctx()), cached: j(rec({ rows: [{ id: 'game', ok: true, cached: true }] }), ctx()),
     old: j(rec({ at: new Date(Date.now() - 30 * 3600000).toISOString() }), ctx()), narrower: j(rec({ scoped: true, changed: ['game/x/b.ts'] }), ctx()),
-    scopedButDoneRunsAll: j(rec({ scoped: true, changed: ['game/x/a.ts'] }), ctx({ changed: null })), engineMissing: j(rec(), ctx({ needEngine: ['godot/x'], hadEngine: [] })),
+    scopedButDoneRunsAll: j(rec({ scoped: true, changed: ['game/x/a.ts'] }), ctx({ changed: null })), engineMissing: j(rec(), ctx({ needEngine: ['demo/x'], hadEngine: [] })),
     relatedOnly: j(rec({ related: true }), ctx()), incomingOnly: j(rec({ incomingOnly: true }), ctx()), none: j(null, ctx()), unknownTree: j(rec(), ctx({ tree: '' })),
   },
 }));`);
@@ -93,16 +93,16 @@ console.log(JSON.stringify({
   // ---- H-3: the landing re-check after a rebase runs only the game checks whose inputs main changed ----
   write('game/duo/studio.gates.json', `${JSON.stringify({ gates: [
     { id: 'web', command: 'node -e "console.log(\'Tests 1 passed\')"', paths: ['game/duo/web/**'] },
-    { id: 'engine', command: 'node -e "console.log(\'Tests 1 passed\')"', paths: ['game/duo/godot/**'] },
+    { id: 'engine', command: 'node -e "console.log(\'Tests 1 passed\')"', paths: ['game/duo/demo/**'] },
     { id: 'all', command: 'node -e "console.log(\'Tests 1 passed\')"' },
   ] }, null, 2)}\n`);
   const incFile = path.join(tmpRoot, `incoming-2585s-${process.pid}.json`);
   const gg = (incoming) => {
     if (incoming) fs.writeFileSync(incFile, JSON.stringify({ incoming })); else fs.rmSync(incFile, { force: true });
-    const r = run(dir, 'node harness/game-gates.mjs --json --changed game/duo/web/a.ts,game/duo/godot/b.gd', { ...env, STUDIO_GAME: 'duo', STUDIO_GATE_INCOMING_FILE: incFile });
+    const r = run(dir, 'node harness/game-gates.mjs --json --changed game/duo/web/a.ts,game/duo/demo/b.gd', { ...env, STUDIO_GAME: 'duo', STUDIO_GATE_INCOMING_FILE: incFile });
     try { const j = JSON.parse(r.stdout.trim().split('\n').pop()); return { ran: j.rows.map((x) => x.id).sort().join(','), skipped: j.skipped.map((x) => x.id).join(','), why: j.skipped.map((x) => x.why).join(' | '), ok: j.ok }; } catch { return { err: out(r).slice(-800) }; }
   };
-  const godotOnly = gg(['game/duo/godot/b.gd', 'docs/notes.md']);
+  const demoOnly = gg(['game/duo/demo/b.gd', 'docs/notes.md']);
   const harnessIn = gg(['harness/x.mjs']);
   const unreadable = gg(null);
   const env2 = probe('recheck-env', `import { landingRecheckEnv } from ${u('harness/merge-lane.mjs')};
@@ -111,10 +111,10 @@ const okEnv = landingRecheckEnv(root, 'T-9', { head: 'abc' }, { preHead: 'abc', 
 const f = okEnv.STUDIO_GATE_INCOMING_FILE;
 console.log(JSON.stringify({ wrote: Boolean(f) && JSON.parse((await import('node:fs')).readFileSync(f, 'utf8')).incoming[0] === 'web/a.ts', stale: Object.keys(landingRecheckEnv(root, 'T-9', { head: 'abc' }, { preHead: 'def', incoming: [] })).length, none: Object.keys(landingRecheckEnv(root, 'T-9', null, { preHead: 'abc', incoming: [] })).length }));`);
   report('2.58.5 (H-3): after a rebase, a game check whose declared paths none of main\'s incoming files touch is skipped (its pass on the pre-rebase commit stands); unscoped checks, shared files (harness/) and an unknown incoming list run everything; only a pass for the pre-rebase commit allows it',
-    godotOnly.ran === 'game:all,game:engine' && godotOnly.skipped === 'game:web' && /it passed on this lane's commit before the rebase/.test(godotOnly.why) && godotOnly.ok === true
+    demoOnly.ran === 'game:all,game:engine' && demoOnly.skipped === 'game:web' && /it passed on this lane's commit before the rebase/.test(demoOnly.why) && demoOnly.ok === true
       && harnessIn.ran === 'game:all,game:engine,game:web' && unreadable.ran === 'game:all,game:engine,game:web'
       && env2.wrote === true && env2.stale === 0 && env2.none === 0,
-    JSON.stringify({ godotOnly, harnessIn, unreadable, env2 }).slice(0, 2000));
+    JSON.stringify({ demoOnly, harnessIn, unreadable, env2 }).slice(0, 2000));
 
   // ---- H-3: a landing takes the next free gate slot ahead of verifies ----
   const slots = probe('slots', `import fs from 'node:fs';

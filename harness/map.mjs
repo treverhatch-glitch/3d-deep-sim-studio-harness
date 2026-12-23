@@ -19,7 +19,7 @@ import { codeFiles, indexFile } from './codeindex.mjs';
 export const MAP_MD = path.join(STUDIO_STATE_DIR, 'MAP.md');
 export const MAP_JSON = path.join(STUDIO_STATE_DIR, 'MAP.json');
 const CODE = /\.(mjs|js|cjs|ts|tsx|jsx|py|gd|cs|gdshader|html|css)$/i;
-const SKIP_DIR = new Set(['node_modules', '.git', '.studio', '.lanes', 'dist', 'build', '__pycache__', 'reports', 'golden', 'regressions', 'fixtures', '.godot', 'export', 'assets']);
+const SKIP_DIR = new Set(['node_modules', '.git', '.studio', '.lanes', 'dist', 'build', '__pycache__', 'reports', 'golden', 'regressions', 'fixtures', 'export', 'assets']);
 // Where code lives: the harness, and the game (cartridges/, game/, web/, engine/).
 const ROOTS = ['harness', 'qa', 'scripts', 'tools', 'cartridges', 'game', 'web', 'engine', 'src'];
 

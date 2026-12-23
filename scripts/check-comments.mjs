@@ -7,7 +7,7 @@
  *
  * Usage: node scripts/check-comments.mjs [--json] [--root <dir>] [<file> ...]
  * The marker word for a bridge never run for real may not appear in harness/, engine/, scripts/, qa/ or docs/: the
- * list is docs/REAL-RUNS.md (it, CHANGELOG.md and the release documents are exempt).
+ * list is (it, CHANGELOG.md and the release documents are exempt).
  * Exit 0 within the rule, 1 when a comment is over it (each is named with file, line and its length), 2 when the
  * TypeScript parser is not installed.
  */
@@ -118,7 +118,7 @@ async function main() {
   const marked = named.length ? [] : untestedMarkers(root);
   if (args.includes('--json')) console.log(JSON.stringify({ files: files.length, comments, lines, over, marked }));
   else if (over.length || marked.length) {
-    for (const m of marked) console.error(`${m.file}:${m.line} carries the ${MARKER} marker: put it in docs/REAL-RUNS.md (a row there, one line; not in the code).`);
+    for (const m of marked) console.error(`${m.file}:${m.line} carries the ${MARKER} marker: put it (a row there, one line; not in the code).`);
     for (const o of over) console.error(`${o.file}:${o.line} ${o.header ? 'the file header' : 'a comment'} is ${o.lines} lines; the rule is ${o.cap}`);
     if (over.length) console.error(`[check-comments] ${over.length} comment(s) over the rule. Say what the code does and why; how it works goes in docs/, what changed goes in CHANGELOG.md.`);
   } else console.log(`[check-comments] ok: ${files.length} file(s), ${comments} comment(s), ${lines} line(s), none over ${HEADER_LINES} (header) or ${COMMENT_LINES}.`);

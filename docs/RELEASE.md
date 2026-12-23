@@ -25,7 +25,7 @@ read-only check CI runs (syntax, required gates, changelog).
 its own commit and its own selftest file. Still required: a backup branch of `main` first, the full selftest, and green online
 checks before the merge.
 
-**Measure a release that touches a train.** Passing tests do not show a train got faster. The made-up train bench was removed in 3.3; `npm run baseline -- <folder with the studio's event log>` measures a real studio's records (docs/METRICS.md).
+**Measure a release that touches a train.** Passing tests do not show a train got faster. The made-up train bench was removed in 3.3; `npm run baseline -- <folder with the studio's event log>` measures a real studio's records.
 
 **Merge commit, not squash, for a branch a studio may have merged (2.91).** A studio on the owner's say-so sometimes
 merges a release branch before it is on `main`. If that branch is then squashed into `main`, the studio's next update
@@ -91,7 +91,7 @@ The file ships with the harness; a studio's `npm run autonomy -- impact` scores 
   check) fails when a file in `harness/` or `scripts/` over 400 lines, a function over 80 lines, or a file's count of
   lines over 140 characters is higher than in `docs/harness-size-baseline.json`, or when a new file or function goes over
   a limit. After a real cut, `node scripts/check-harness-size.mjs --prune` lowers the baseline; it never raises a number.
-  The comment check also fails on the marker word for a bridge never run for real: those go in `docs/REAL-RUNS.md`.
+  The comment check also fails on the marker word for a bridge never run for real: those go.
 - **Settings map (2.66.0).** `node scripts/settings-map.mjs` writes `docs/SETTINGS.md`: every `STUDIO_*` name the code reads,
   with its default, files and the docs page that explains it. The docs gate runs `--check`: a name used in the code must be
   mentioned on a docs/ page or listed in `docs/settings-baseline.json` (the undocumented ones of 2.66.0, frozen; it only

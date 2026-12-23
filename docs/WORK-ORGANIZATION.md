@@ -301,7 +301,7 @@ A lane's tier comes from its diff and its commits' trailers, by code. A game may
   or Producer/Director session, never a worker) stops the running train, waiting up to `STUDIO_TRAIN_CANCEL_WAIT_S` (120); nobody is
   handed back. `train auto off --by <name>` stops the next start.
 - **After a landing** (`harness/landing-build.mjs`): ONE low-priority `build-clip` job saves landed main as a playable build
-  (`npm run play`, `docs/ARCADE.md`) and records a clip (`qa/clip.mjs`); skipped with no browser build, for the template, or
+  (`npm run play`) and records a clip (`qa/clip.mjs`); skipped with no browser build, for the template, or
   `STUDIO_LANDING_BUILD=off`. `STUDIO_LANDING_CLIP_SECONDS` (15), `STUDIO_LANDING_CLIP_CMD` (`{seconds}`, `{name}`),
   a clip limit of 10 minutes. `node harness/landing-build.mjs status`.
 

@@ -188,7 +188,7 @@ console.log(JSON.stringify({ parked: holds['${t3}']?.parked || null }));
       JSON.stringify({ j: r3.j, e3: e3.length, out: out(r3).slice(-500) })]);
 
     // The Communicator turns the event into an alert for the orchestrator.
-    const r4 = probe(S, `import { alertsNow, routeAlert } from ${u(S, 'harness/communicator.mjs')};
+    const r4 = probe(S, `import { alertsNow, routeAlert } from ${u(S, 'harness/studio-facts.mjs')};
 const now = Date.now();
 const f = { now, events: [{ ts: new Date(now - 1000).toISOString(), type: 'task.owner_only', task: 'T-9', to: 'orchestrator', msg: 'T-9 waits for the owner: builder-x hand-back names an owner-only step (a protected file changed: "Only the owner can approve these").' }], workers: [], stopFiles: [], blockers: [], crewPaused: [], queue: [], held: [], needs: [], asks: [], sup: {}, line: null };
 const a = alertsNow(f).filter((x) => /owner-only/.test(x.key));

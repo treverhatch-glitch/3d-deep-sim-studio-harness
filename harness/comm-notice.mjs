@@ -1,7 +1,6 @@
 /**
- * Queue one line for the Communicator's next post (`.studio/comm/notices.jsonl`). Kept apart from communicator.mjs:
- * that module runs its CLI with a top-level await, so a module it imports while running (mode.mjs, spend-budget.mjs …)
- * must not import it back, or the import never settles (`npm run comm -- preview` exited 13, 2.79.1).
+ * Queue one line for the owner's webhook (`.studio/comm/notices.jsonl`, posted by harness/report-post.mjs). A leaf, so any module
+ * may import it.
  */
 import fs from 'node:fs';
 import path from 'node:path';

@@ -518,7 +518,7 @@ export function suspectsByNamespace({ repo, tip, lanes = [], failures = [] } = {
   return found;
 }
 
-/** 2.85: the files at `ref` that declare a class (C#, GDScript, Python), 5 at most. */
+/** 2.85: the files at `ref` that declare a class (C#, Python), 5 at most. */
 export function testFilesAt(repo, ref, cls) {
   if (!ref || !cls || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(cls)) return [];
   const r = git(repo, 'grep', '-l', '-E', '-e', `(class|struct|record|class_name)[[:space:]]+${cls}([^A-Za-z0-9_]|$)`, ref, '--');
@@ -1467,7 +1467,7 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
     // The window opens only when the harness has no proof of its own to run (harness/engine-steps.mjs redWaitMin).
     const opens = !leaves && redWaitMin({ cfg: s.cfg, owners, tests, lanes: ls.map((l) => l.task), byNameOk: probeHonoured(root, engine, s.cfg) }) > 0;
     const cmd = `npm run task -- train decide ${id} --hold <IDs> [--restart] --by <name> --why "…"`;
-    // 3.31: a window that opens is in the red event (the Communicator pages the overseer from it: tests, minutes left, command).
+    // 3.31: a window that opens is in the red event (the owner's report says it: tests, minutes left, command).
     ev('red', id, `red in ${stage} on ${said}: ${all.length > ownCap ? `${all.length} failing tests, more than ${ownCap}: ownership is not judged${ownCap < OWN_CAP ? ` (engines.${engine}.play.storm.holdsOver: the fallout of one lane holds nobody)` : ''}` : `${owned} of ${all.length} failing tests are owned by ${whose || 'no lane of the batch'}`}${capped.length ? ` (the own change of ${capped.join(', ')} is too large to read: nobody leaves on ownership)` : ''}${then}${opens ? `; the overseer has ${win} min: ${cmd}` : ''}${missed.length ? ` (its own tests were not judged at hand-in: ${[...new Set(missed.map((m) => m.why))].join('; ')})` : ''}${earlyNote}`, { agent: by, to: 'producer', status: 'warn', meta: { train: id, stage, ...(earlyNote ? { early: true } : {}), tests: tests.slice(0, 40), owners: Object.fromEntries(tests.slice(0, 40).map((t) => [t, owners[t]])), unique: v.unique, failed: all.length, byOwner: v.byOwner, ...(missed.length ? { doorMissed: missed } : {}), ...(capped.length ? { capped } : {}), ...(opens ? { window: { until: new Date(Date.now() + win * 60000).toISOString(), cmd } } : {}) } });
     if (leaves) { const hs = (() => { try { return readHolds(); } catch { return {}; } })();
       for (const x of v.leave) { const b = stackOf(x, hs)?.task; const on = b && v.leave.includes(b) ? `; it is built on ${b}, which is held with it` : b ? `; it is built on ${b}` : '';

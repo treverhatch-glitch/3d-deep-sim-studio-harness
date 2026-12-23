@@ -6,7 +6,7 @@
  * killed; 3. Windows: Stop-Process, then a plain terminate; 4. the recorded POSIX process groups (Windows: no job
  * object); 5. only once the train's own process was confirmed: the programs engines.<x>.children names that started
  * after the train began (never by name alone). Then what still runs, by pid and name, and the one command for it.
- * docs/ENGINE-TRACK.md "Cancelling a train when the process list fails". Tests inject every OS call.
+ * "Cancelling a train when the process list fails". Tests inject every OS call.
  */
 import fs from 'node:fs';
 import path from 'node:path';

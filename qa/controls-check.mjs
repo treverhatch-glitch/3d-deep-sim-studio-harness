@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 /**
  * qa/controls-check.mjs — every control in the Game Bible works, by real input, on every track the game ships.
- * The Bible owns the list: studio/bible/controls.json { tracks: ["web", "godot", ...], controls: [{ id, name, input,
+ * The Bible owns the list: studio/bible/controls.json { tracks: ["web", "unity", ...], controls: [{ id, name, input,
  * expect, tracks? }] }.
  * Each track's own input test reports one result per id:
  *   web  qa/browser-play.mjs (the cartridge's browser.controls) → qa/reports/browser_*.json
- *   godot  tools/gate.gd + tools/controls.gd (STUDIO_CONTROLS_OUT) → qa/reports/controls-godot-*.json
  *   other  any test writing qa/reports/controls-<track>*.json as { controls: [{ id, ok }] }
  * Fails when the list is missing for a real game, a shipped track has no results, a listed control has no result, or
  * its result isn't a pass (ok: null is not a pass).
@@ -69,7 +68,7 @@ export async function controlsCheck({ bibleFile = BIBLE, reportsDir = REPORTS, t
     const want = list.filter((c) => !Array.isArray(c.tracks) || c.tracks.includes(track));
     if (!r) {
       if (template && track === 'web') { notes.push('web: no browser play report yet (the template passes without Chromium)'); continue; }
-      problems.push(`${track}: no real-input results yet (${track === 'web' ? 'npm run play:browser, or npm run play:controls for a studio game' : track === 'godot' ? 'the Godot gate with tools/controls.gd: node harness/game-gates.mjs --paths <the Godot project>' : `a test that writes qa/reports/controls-${track}.json`})`);
+      problems.push(`${track}: no real-input results yet (${track === 'web' ? 'npm run play:browser, or npm run play:controls for a studio game' : `a test that writes qa/reports/controls-${track}.json`})`);
       continue;
     }
     for (const c of want) {

@@ -66,9 +66,9 @@ export async function selftest350A({ dir, report, tmpRoot }) {
     const random = 'q8Zr2'.repeat(9);
     const mapping = `ANTHROPIC_API_KEY:${'KEEPOUT'.repeat(3)}`;
     const f = path.join(T, 'secret.env');
-    fs.writeFileSync(f, [`STUDIO_AGENT_MODEL=${fakeKey}`, `STUDIO_COMM_WEBHOOK=${hook}`, `STUDIO_REVIEW_TOOLS=${random}`,
+    fs.writeFileSync(f, [`STUDIO_AGENT_MODEL=${fakeKey}`, `STUDIO_REPORT_WEBHOOK=${hook}`, `STUDIO_REVIEW_TOOLS=${random}`,
       `${S(['KEYMAP', 'BUILDER'])}=${mapping}`, 'STUDIO_GATE_SLOTS=3', ''].join('\n'));
-    const runs = [[], ['set'], ['find', 'model'], ['find', 'webhook'], ['why', 'STUDIO_AGENT_MODEL'], ['why', 'STUDIO_COMM_WEBHOOK'],
+    const runs = [[], ['set'], ['find', 'model'], ['find', 'webhook'], ['why', 'STUDIO_AGENT_MODEL'], ['why', 'STUDIO_REPORT_WEBHOOK'],
       ['why', 'STUDIO_REVIEW_TOOLS'], ['why', S(['KEYMAP', 'BUILDER'])], ['hatches']];
     const texts = [];
     for (const a of runs) for (const j of [[], ['--json']]) texts.push(out(settings([...a, '--env', f, ...j])));
@@ -77,7 +77,7 @@ export async function selftest350A({ dir, report, tmpRoot }) {
     const set = json(settings(['set', '--env', f, '--json']));
     const row = (n) => (set?.rows || []).find((x) => x.name === n);
     const ok = leaked.length === 0 && row('STUDIO_AGENT_MODEL')?.value === 'set (hidden)'
-      && row('STUDIO_COMM_WEBHOOK')?.value === 'set (hidden)'
+      && row('STUDIO_REPORT_WEBHOOK')?.value === 'set (hidden)'
       && row('STUDIO_REVIEW_TOOLS')?.value === 'set (hidden)' && row('STUDIO_GATE_SLOTS')?.shown === '3' && /set \(hidden\)/.test(texts[0]);
     return [ok, `leaked: ${leaked.length} | ${JSON.stringify(set?.rows || null).slice(0, 900)}`];
   });

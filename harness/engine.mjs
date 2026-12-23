@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /**
- * harness/engine.mjs — the engine track: a port of a web game to Godot, Unity or Unreal, linked to it by a parity test.
+ * harness/engine.mjs — the engine track: the game's engine project (Unity), its commands and its log.
  *   npm run engine                                   the options, and the track if any
  *   npm run engine -- targets [--json] | config-diff <task|file>   every engine target; a proposal's effect on test selection
  *   npm run engine -- merge <ID> [--continue|--abort] merge the engine's target into the task's engine worktree
  *   npm run engine -- tune <engine> [<key> <value>] --by <you> --why "…"   lane settings
- *   npm run engine -- propose unity|godot --by <producer> [--why "…"]   a "Needs you" question
- *   npm run engine -- start godot --by <person>      |  capture [--frames 120]  (frames to engine/<game>/captures/)
+ *   npm run engine -- propose unity --by <producer> [--why "…"]   a "Needs you" question
+ *   npm run engine -- start unity --by <person>      |  capture [--frames 120]  (frames to engine/<game>/captures/)
  *   npm run engine -- port --from <sha> [--by <name>] pin the web rules to a commit (engine/<game>/port-src/)
  *   lane-check --task <ID> (lane-checks.mjs); runs, kill-hung --run <id> | --shard <name> --by <name> (hang.mjs); switches, playtest, test-cost (switches.mjs, playtest.mjs, rules-times.mjs); speed (unity-train.mjs)
- * Program: STUDIO_GODOT, STUDIO_UNITY or STUDIO_UNREAL, else godot, unity, UnrealEditor-Cmd on PATH.
+ * Program: STUDIO_UNITY, else unity on PATH.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,8 +41,6 @@ export function engineCommand(track, which, { seeds = [], frames = 120 } = {}) {
   const raw = which === 'parity' ? track.parity?.command : track[which];
   if (!raw) return null;
   let cmd = raw.replaceAll('{bin}', /\s/.test(engineBin(track.engine)) ? `"${engineBin(track.engine)}"` : engineBin(track.engine)).replaceAll('{seeds}', seeds.join(',')).replaceAll('{frames}', String(frames));
-  // Godot resolves a relative --write-movie path against the project folder (--path), not the repo: make it absolute.
-  if (which === 'capture') cmd = cmd.replace(/--write-movie\s+("?)([^"\s]+)\1/, (_, _q, p) => `--write-movie "${path.isAbsolute(p) ? p : path.join(REPO_ROOT, p)}"`);
   // Frames need a display; a Linux server without one gets a virtual one when xvfb-run is installed.
   if (which === 'capture' && process.platform === 'linux' && !process.env.DISPLAY && spawnSync('which', ['xvfb-run'], { windowsHide: true }).status === 0) cmd = `xvfb-run -a -s "-screen 0 1280x720x24" ${cmd}`;
   return cmd;
@@ -76,7 +74,7 @@ export async function phaseOneProven() {
 
 export async function proposeEngine(engine, { by = actor(), why = '' } = {}) {
   const e = ENGINES[engine];
-  if (!e?.template) return { ok: false, message: e ? `${e.label} is not supported here: there is no template and no check for it.` : 'Pick unity, or godot (frozen): npm run engine shows why.' };
+  if (!e?.template) return { ok: false, message: e ? `${e.label} is not supported here: there is no template and no check for it.` : 'Pick unity: npm run engine shows why.' };
   const game = activeCartridge().name;
   if (!game || isTemplateCartridge(game)) return { ok: false, message: 'There is no game yet to port (npm run new-game).' };
   if (readTrack(game)) return { ok: false, message: `${game} already has an engine track (${readTrack(game).engine}).` };
@@ -133,7 +131,7 @@ export async function queueDrift({ by = actor() } = {}) {
  */
 export async function linkEngine(engine, repo, { by = actor(), build = null, web = null, source = null } = {}) {
   const e = ENGINES[engine];
-  if (!e) return { ok: false, message: 'Pick unity or godot (a linked Unreal project keeps the commands it names).' };
+  if (!e) return { ok: false, message: 'Pick unity.' };
   if (!repo) return { ok: false, message: 'Name the port\'s folder: npm run engine -- link unity <path to its repo>' };
   const game = activeGameName();
   if (!game || isTemplateCartridge(game)) return { ok: false, message: 'There is no game yet to port (npm run new-game, or adopt one with npm run onboard -- --adopt).' };
@@ -195,14 +193,14 @@ export async function startEngine(engine, { by = actor() } = {}) {
   if (e.template && fs.existsSync(path.join(REPO_ROOT, e.template))) {
     // Judged on the path inside the template: the machine's own temp folder (Windows: ...\\AppData\\Local\\Temp\\) is not Unity's Temp.
     const tplRoot = path.join(REPO_ROOT, e.template);
-    fs.cpSync(tplRoot, path.join(REPO_ROOT, folder), { recursive: true, filter: (src) => !/(^|[\\/])\.godot([\\/]|$)|(^|[\\/])(captures|export|Library|Temp|Logs|UserSettings|bin|obj|TestResults)([\\/]|$)/.test(path.relative(tplRoot, src)) });
+    fs.cpSync(tplRoot, path.join(REPO_ROOT, folder), { recursive: true, filter: (src) => !/(^|[\\/])(captures|export|Library|Temp|Logs|UserSettings|bin|obj|TestResults)([\\/]|$)/.test(path.relative(tplRoot, src)) });
     fs.rmSync(path.join(REPO_ROOT, folder, 'README.md'), { force: true });
   }
   const step = e.scaffold ? [path.join(REPO_ROOT, e.scaffold), '--name', game, '--update-game-json'] : null;
   const sc = step ? spawnSync(process.execPath, step, { windowsHide: true, encoding: 'utf8', timeout: 5 * 60000 }) : { status: 0 };
   if (sc.status !== 0) return { ok: false, message: `The ${e.label} scaffold failed: ${sc.stderr || sc.error?.message || sc.status}` };
   writeJson(trackFile(game), track);
-  fs.writeFileSync(path.join(REPO_ROOT, folder, 'README.md'), `# ${game}: the ${e.label} version\n\nThe engine track (docs/ENGINE-TRACK.md). Its own folder, team and gate; linked to the web version only by \`npm run parity\`.\n\n- Gate: \`npm run engine:gate\` runs \`${track.gate}\`. It must import the project, run the tests, and play a headless smoke run that fails on any script error.\n- Parity: \`npm run parity\` runs \`${track.parity.command}\` and compares ${track.parity.compare.join(' and ')} with the web cartridge for the same seeds. The command prints one JSON line per seed: {"seed":1,"outcome":"won","tick":300}.\n${track.capture ? `- Frames: \`npm run engine -- capture\` writes engine/${game}/captures/frame*.png (a display is needed; xvfb-run on a Linux server).\n` : ''}${e.template && engine === 'unity' ? `- Started from ${e.template}/, a worked port of the template game: replace Assets/Sim/Sim.cs with ${game}'s rules (cartridges/${game}/index.mjs), keep uint maths for 32-bit values and JsRound for Math.round, and port qa.mjs's start-to-win policy into RunScenario. \`npm run engine:sim\` runs the sim's purity check and tests with .NET (no editor); \`npm run engine:gate\` runs the editor's Edit Mode and Play Mode tests.\n` : e.template ? `- Started from ${e.template}/, a worked port of the template game: replace sim/sim.gd with ${game}'s rules (cartridges/${game}/index.mjs), keep the u32/i32/imul helpers for 32-bit maths, and port qa.mjs's start-to-win policy into run_scenario.\n` : ''}${track.webExport ? `- Web export for the Arcade's engine tab: \`${track.webExport}/index.html\`.\n` : '- Native builds only: the Arcade lists them; there is no web export.\n'}- Scenes built in code where the engine allows it, so every change is a readable diff.\n`);
+  fs.writeFileSync(path.join(REPO_ROOT, folder, 'README.md'), `# ${game}: the ${e.label} version\n\nThe engine track. Its own folder, team and gate; linked to the web version only by \`npm run parity\`.\n\n- Gate: \`npm run engine:gate\` runs \`${track.gate}\`. It must import the project, run the tests, and play a headless smoke run that fails on any script error.\n- Parity: \`npm run parity\` runs \`${track.parity.command}\` and compares ${track.parity.compare.join(' and ')} with the web cartridge for the same seeds. The command prints one JSON line per seed: {"seed":1,"outcome":"won","tick":300}.\n${track.capture ? `- Frames: \`npm run engine -- capture\` writes engine/${game}/captures/frame*.png (a display is needed; xvfb-run on a Linux server).\n` : ''}${e.template && engine === 'unity' ? `- Started from ${e.template}/, a worked port of the template game: replace Assets/Sim/Sim.cs with ${game}'s rules (cartridges/${game}/index.mjs), keep uint maths for 32-bit values and JsRound for Math.round, and port qa.mjs's start-to-win policy into RunScenario. \`npm run engine:sim\` runs the sim's purity check and tests with .NET (no editor); \`npm run engine:gate\` runs the editor's Edit Mode and Play Mode tests.\n` : e.template ? `- Started from ${e.template}/, a worked port of the template game: replace sim/sim.gd with ${game}'s rules (cartridges/${game}/index.mjs), keep the u32/i32/imul helpers for 32-bit maths, and port qa.mjs's start-to-win policy into run_scenario.\n` : ''}${track.webExport ? `- Web export for the Arcade's engine tab: \`${track.webExport}/index.html\`.\n` : '- Native builds only: the Arcade lists them; there is no web export.\n'}- Scenes built in code where the engine allows it, so every change is a readable diff.\n`);
   const parity = path.join(REPO_ROOT, 'studio', 'engine', 'PARITY.md');
   fs.mkdirSync(path.dirname(parity), { recursive: true });
   if (!fs.existsSync(parity)) fs.writeFileSync(parity, `# Feature parity: web and ${e.label}\n\n> One row per mechanic. A mechanic is proven in web first, then ported. Mark each: web only, ported, engine only.\n\n| Mechanic | Web | ${e.label} | Notes |\n| --- | --- | --- | --- |\n| Start to win (the vertical slice) | yes | not yet | parity: npm run parity |\n`);

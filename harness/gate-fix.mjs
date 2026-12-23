@@ -38,7 +38,6 @@ export const GATE_FIXES = {
   docs: 'a doc names an npm script or file that does not exist (fix the doc line shown), or a STUDIO_* setting is used but undocumented (describe it in a docs/ page, then node scripts/settings-map.mjs)',
   fidelity: 'the Bible\'s fidelity checklist is malformed or a required mechanic is missing: npm run fidelity -- list shows it; fix the checklist, or queue the missing mechanic with npm run fidelity -- send-back',
   game: 'one of the game\'s own checks failed (the [game-gates] FAIL line names it): run node harness/game-gates.mjs to see it alone and fix the game code it names',
-  'godot-unit': 'a gdUnit4 test failed (exit 100) or a script did not load (exit 105): npm run godot-unit and fix the test or script its report names',
   controls: 'a Game Bible control has no passing real-input result on a track: npm run play:controls and make that control work; the controls list itself (studio/bible/controls.json) changes only with the owner',
   protected: 'a protected file (studio/protected.json) changed without the owner\'s signed approval: put it back (git checkout <base> -- <file>) or hand the task back with a note naming the file and why; only the owner approves',
   secrets: 'a key-shaped string is in a file or in a commit not on the base branch: remove it, have the key rotated, and ask a person to rewrite the commit that holds it; never paste the key anywhere',
@@ -76,7 +75,6 @@ export const GAME_GATE_FIXES = {
   'game:perf': 'a perf test (studio/game.json "perfTests" or STUDIO_PERF_TESTS) went over its time budget on a quiet machine, alone with one test worker: the [game-gates] failing test files in game:perf line names it; profile the code it measures and make it fast again (never raise the budget); "not run (busy)" is a WARN, not this',
   'game:none': 'the game declares no checks: add <game>/studio.gates.json with at least one gate (or <game>/sim/qa.mjs)',
   'game:*': 'a check from the game\'s studio.gates.json failed: run its "command" from the repo root, fix the failing tests it names (the [game-gates] failing tests line lists them)',
-  'engine:*': 'Godot\'s headless import or tools/gate.gd failed in this project: fix the script on the SCRIPT ERROR / Parse Error line above (STUDIO_GODOT names the Godot binary)',
 };
 
 /**
@@ -134,8 +132,8 @@ const RATCHET_NEW = /\bratchet\]?:?[^\n]*?\bNEW \d+ hit/;
 export const RATCHET_FIX = 'new hit(s) the game\'s purity-baseline.json doesn\'t list (the "x" lines under NEW): fix each one where it points (the rule says how); the standing hits never fail, and the baseline never grows from a lane, so don\'t edit it: if a hit must stay, hand the task back with a note naming it (a person records it with npm run purity -- baseline --write --by <person>)';
 
 /**
- * 2.72.0 (c): an engine gate's (Unity, Godot) failure kinds (harness/engine-proof.mjs PROOF_KINDS): the gate prints
- * `[engine-gate] FAIL <kind>: <plain words>` and this Fix. {engine} is unity or godot. None says to loosen the check.
+ * 2.72.0 (c): an engine gate's (Unity) failure kinds (harness/engine-proof.mjs PROOF_KINDS): the gate prints
+ * `[engine-gate] FAIL <kind>: <plain words>` and this Fix. None says to loosen the check.
  */
 export const ENGINE_FIXES = {
   'stale-results': 'the results file the gate found was written before this run started (or by another run): this run wrote none. Run the gate again and read the editor\'s log for why it never got to write results (it crashed, was killed, or ran another project); never copy or touch an old results file',
@@ -149,7 +147,7 @@ export const ENGINE_FIXES = {
   // 2.73.2 (e, B-73): infrastructure aborts ("[engine-gate] NOT RUN <kind>"): nothing was tested, so nothing in the work is to fix.
   'out-of-memory': 'NOT RUN: the editor ran out of memory, so the tests did not run (not a failure of the work). Wait for other heavy work to end (npm run heavy -- status; a web verify\'s test workers take 7+ GB) and run it again; Unity waits for STUDIO_UNITY_MIN_FREE_GB (12) free before it starts',
   'editor-killed': 'NOT RUN: the editor was ended from outside before it wrote results (someone stopped it, the machine shut it, or the session ended): run the gate again; nothing in the work is to fix',
-  'launch-failed': 'NOT RUN: the editor could not be started: set STUDIO_UNITY (or STUDIO_GODOT) to the editor\'s full path and check it opens on this machine; this is a machine step, not the work\'s',
+  'launch-failed': 'NOT RUN: the editor could not be started: set STUDIO_UNITY to the editor\'s full path and check it opens on this machine; this is a machine step, not the work\'s',
   'ram-floor': 'NOT RUN: free RAM stayed under the floor a Unity run waits for (STUDIO_UNITY_MIN_FREE_GB, 12, at most 60% of the RAM), so the editor never started: let other heavy work end (npm run heavy -- status) and run it again later',
   busy: 'NOT RUN: the machine:heavy lock stayed busy, so the editor never started: run it again when the holder ends (npm run heavy -- status)',
   'testhost': 'NOT RUN: the test host crashed or cut the run short with no failed test: the machine\'s, run it once more',
@@ -159,7 +157,7 @@ export const ENGINE_FIXES = {
 /** The Fix text for one engine-gate failure kind. */
 export function engineFix(kind, engine = 'unity') {
   const t = ENGINE_FIXES[kind] || 'read the [engine-gate] FAIL line above and the editor\'s log for the first error and fix that';
-  const again = engine === 'godot' ? 'npm run godot-unit' : 'node harness/unity.mjs gate <folder>';
+  const again = 'node harness/unity.mjs gate <folder>';
   return `${t}; then run the gate again (${again})`;
 }
 

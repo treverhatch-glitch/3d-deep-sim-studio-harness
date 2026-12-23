@@ -33,7 +33,7 @@ export async function selftest310Q({ dir, report, tmpRoot }) {
     const dump = write('dump.mjs', "import fs from 'node:fs'; const [state, reason, out] = process.argv.slice(2); fs.writeFileSync(out + '.tmp', JSON.stringify({ reason, state: fs.readFileSync(state, 'utf8'), keys: Object.keys(process.env) })); fs.renameSync(out + '.tmp', out);\n");
     const out1 = path.join(R, 'out1.json');
     conf({ run: `node "${dump}" {state} {reason} "${out1}"` });
-    Object.assign(process.env, { STUDIO_REPORT_WEBHOOK: 'http://x.invalid/a', STUDIO_COMM_WEBHOOK: 'http://x.invalid/b', STUDIO_ROLE: 'builder', STUDIO_TASK_PIN: 'T-9', KEEP_ME_Q: '1' });
+    Object.assign(process.env, { STUDIO_REPORT_WEBHOOK: 'http://x.invalid/a', STUDIO_ROLE: 'builder', STUDIO_TASK_PIN: 'T-9', KEEP_ME_Q: '1' });
     const c1 = mk(null);
     const events = [landed(1)];
     pass(c1, [], 0);
@@ -45,7 +45,7 @@ export async function selftest310Q({ dir, report, tmpRoot }) {
     await guard('3.10 (q4) the wake command has no webhook secret, no STUDIO_ROLE and no STUDIO_TASK_PIN, and keeps its other variables (fails before this fix: no wake)', () => [
       Array.isArray(got.keys) && !got.keys.some((k) => /WEBHOOK|^STUDIO_ROLE$|^STUDIO_TASK_PIN$/.test(k)) && got.keys.includes('KEEP_ME_Q'), JSON.stringify(got.keys)]);
     Object.assign(process.env, saved);
-    for (const k of ['STUDIO_REPORT_WEBHOOK', 'STUDIO_COMM_WEBHOOK', 'STUDIO_ROLE', 'STUDIO_TASK_PIN', 'KEEP_ME_Q']) if (!(k in saved)) delete process.env[k];
+    for (const k of ['STUDIO_REPORT_WEBHOOK', 'STUDIO_ROLE', 'STUDIO_TASK_PIN', 'KEEP_ME_Q']) if (!(k in saved)) delete process.env[k];
 
     // q2: nothing happened: no wake before everyMin, one after (reason timer)
     fs.rmSync(path.join(R, '.studio', 'heartbeat'), { recursive: true, force: true });

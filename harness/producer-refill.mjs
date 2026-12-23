@@ -132,7 +132,7 @@ const KEY = /\[ref:([^\]]+)\]/;
 /** Candidates, unfiltered. */
 export function candidates({ list = milestones() } = {}) {
   const out = [];
-  // Round-robin across ladders, so the Godot track and the game's milestones both move.
+  // Round-robin across ladders, so the engine track and the game's milestones both move.
   const per = nextOpen(list).map((m) => m.exit.filter((x) => !x.met).map((e) => ({ key: `${m.id}#${e.n}`, title: `${m.id} ${m.title}: meet exit criterion "${e.text}" (proof: the metric or screenshot it names)` })));
   for (let i = 0; per.some((p) => p[i]); i++) for (const p of per) if (p[i]) out.push(p[i]);
   if (fs.existsSync(ASSETS())) for (const l of fs.readFileSync(ASSETS(), 'utf8').split('\n')) {

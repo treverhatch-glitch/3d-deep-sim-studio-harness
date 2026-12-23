@@ -7,7 +7,7 @@
  * --update lowers ceilings to the current size and never raises or adds one (a hand edit does; the refused change is printed).
  * An entry with "fixed": true (text the harness rewrites itself) has a hand-set ceiling --update leaves alone; making a
  * committed entry fixed by hand is refused like a raise.
- * On unless STUDIO_BRIEF_CEILINGS=off (then one line and exit 0). docs/TOKEN-SAVERS.md.
+ * On unless STUDIO_BRIEF_CEILINGS=off (then one line and exit 0)..
  */
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';

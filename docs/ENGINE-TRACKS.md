@@ -31,8 +31,6 @@ name gets the generic defaults.
 | Engine | `machine:heavy` kind | RAM per land run | Threads | Expected minutes (until runs are recorded) | Free-RAM floor |
 | --- | --- | --- | --- | --- | --- |
 | unity | `unity` (one at a time) | 8 GB | 4 | 30 | `STUDIO_UNITY_MIN_FREE_GB`, 12 |
-| godot | `heavy` | 3 GB | 2 | 10 | `STUDIO_GODOT_MIN_FREE_GB`, 0 |
-| unreal | `heavy` | 12 GB | 6 | 45 | `STUDIO_UNREAL_MIN_FREE_GB`, 16 |
 | any other | `heavy` | 4 GB | 2 | 15 | `STUDIO_<NAME>_MIN_FREE_GB`, 0 |
 
 ```json
@@ -127,7 +125,7 @@ npm run task -- add "Pass 11: realism pass on the hangar" --role engine-porter -
   "paths": ["Assets/Rules", "tools/tests"] }`: a worktree made for a task whose role is listed is checked out with git's
   cone-mode sparse checkout (those folders plus the repo's top-level files; made with `--no-checkout` first, so the big
   folders are never written; git 2.38 or newer, else a full worktree and one line saying so). Every other role, and the
-  land run's gate worktree, stay full (since 3.7.0 every other role gets a light copy: docs/ENGINE-TRACK.md). The brief says the worktree is sparse and which folders it has. A merge of the
+  land run's gate worktree, stay full (since 3.7.0 every other role gets a light copy). The brief says the worktree is sparse and which folders it has. A merge of the
   target touching files outside the folders needs nothing; a conflict outside them names those files and how to widen:
   `npm run engine -- lane <T-ID> --full` makes the worktree full (and keeps the task full if it is made again). A
   failed creation removes what it made (folder, registration, a new branch).
@@ -873,12 +871,6 @@ time that cannot be read, a wrapper that does not answer) nothing is ended and i
 
 Two scripts run in the online checks (`.github/workflows/ci.yml`). Neither downloads anything on your machine.
 
-- `npm run check:engine-train` (`scripts/check-engine-train.mjs`, the `engine-godot` job): builds a studio and a small Godot 4
-  engine repository in a temp folder, queues three lanes with the board's commands (two green, one with a failing test),
-  and runs `task train --engine godot`. It checks that the green lanes are on the target and done, that the red lane
-  was handed back naming its failing test, and that the land log has the engine's version line. It needs `STUDIO_GODOT`;
-  without it, it prints `SKIPPED: STUDIO_GODOT is not set` and exits 0. `--stand-in` swaps the engine for a tiny script,
-  which tests the script itself, not Godot.
 - `npm run check:fresh-studio` (`scripts/check-fresh-studio.mjs`, the `fresh-studio` job): follows the docs for a new studio
   in a temp folder (`new-studio` cloned from this checkout, `setup`, `new-game`), has the scripted rehearsal agent do one
   task, and lands a second task, built in a lane copy, on the new studio's main with the train. It needs `npm ci` (the

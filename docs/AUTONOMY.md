@@ -22,7 +22,7 @@ npm run autonomy -- --since 2026-11-01T00:00:00Z   # the window from then to now
 | Hands-free land rate | landed tasks (task done, train landing, lane merge) not forced, with no person event on the task between the claim and the landing; a person running the train counts on every lane it landed |
 | Forced-done rate | landed tasks forced past a check |
 | Reopen/escape rate | landed tasks reopened, or named by a bug added `--caused-by`, within 7 days |
-| Hand-backs by label | attempts that didn't end done, by the failure labels in `docs/METRICS.md` |
+| Hand-backs by label | attempts that didn't end done, by the failure labels |
 | Halt wait | minutes from `supervisor.halted` to `supervisor.resumed`; a halt also ends at `supervisor.halt_cleared`, `supervisor.stop` or a new `supervisor.start`; the card names an open one (who, when, cause, age) |
 | Gate catches | merge-train reds and done-check refusals per landed task |
 | Your verdicts | away cards marked great / redo / comment; Redo rate = redo over all three |
@@ -81,7 +81,7 @@ The details end with a **Tokens** block (`--json`: `card.tokenWork`).
   of landing, it was not reopened, reverted (a later `Revert "…<task>…"` commit, or a train hand-back of the task) or redone (a task
   naming it: `--caused-by`, `meta.redoOf` / `meta.fixes`, or "redo of T-…" / "fixes T-…" in its title). Younger than `keepDays` with
   none of these: **pending**, counted neither way.
-- **Which session paid for what**: each `agent.session.end` is shared among the task attempts it held (by wall time, as `docs/METRICS.md`).
+- **Which session paid for what**: each `agent.session.end` is shared among the task attempts it held (by wall time, as).
   An attempt counts for the landing it led to; one with none is **handed back**, or **dropped** when the task was dropped or shelved; a
   session with no attempt is **no task**. A hand-back stays pending while the following landing is pending, or for `keepDays` after it.
 - **Effective-token ratio** = weighted tokens of kept attempts / all judged (all minus pending), by dollars too when known. **Cost per
@@ -138,7 +138,7 @@ The harness decides routine questions from evidence and logs why, fixes routine 
   person: lanes held for release (tier C), protected files changed without approval, an unsigned Bible and open questions, spend over
   the weekly target, a halt self-triage can't fix, fuzz findings; then the top 5 allowlist candidates, the scorecard line, what
   self-triage fixed, fuzz bug tasks filed, finished research. `npm run report -- post --what digest` sends it to the owner's webhook
-  (`docs/DISCORD-CREW.md`). It ends with a `## Beta mode` section (see below).
+ . It ends with a `## Beta mode` section (see below).
 - **Two measurements, both on by default since 3.5.0** (`=off` is the escape hatch until it is removed; 3.40 n; nothing here
   decides anything, only events are read or written).
   `STUDIO_SESSION_SCHEMA`: `agent.session.end` gains `meta.firstCall` (`input`, `cacheWrite`, `cacheRead`, `total` of the first

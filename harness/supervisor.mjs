@@ -1021,9 +1021,6 @@ async function main(argv) {
     await boundedStep('machine', () => import('./machine.mjs').then(({ sampleMachine }) => sampleMachine({ emit: emitEvent })), { state }).catch(() => {});
     // Hourly summaries of the diagnostics counted instead of logged one by one (harness/telemetry.mjs).
     await boundedStep('telemetry', () => import('./telemetry.mjs').then(({ flushTelemetry }) => flushTelemetry({ emit: emitEvent })), { state }).catch(() => {});
-    // The Communicator (harness/communicator.mjs): the 30-minute status post and the alerts that tag who must act. After the machine
-    // scan (it reads it) and before a stop ends the loop (so a stop file is reported).
-    await boundedStep('communicator', () => import('./communicator.mjs').then(({ communicatorPass }) => communicatorPass({ passWhy: r.why })), { state }).catch(() => {});
     // The timed passes the hub used to run (watch, retro, learn, daily ping; the watchdog): harness/studio-passes.mjs, one
     // bounded step per group, first one interval after the start. state.timed: each group's last run.
     await import('./studio-passes.mjs').then(({ timedPasses }) => timedPasses({ since: state.startedAt, last: (state.timed ||= {}), dryRun: opts.dryRun, deps: { step: (label, fn) => boundedStep(label, fn, { state }) } })).catch((err) => console.error(`[supervisor] timed passes: ${err?.message || err}`));
@@ -1139,7 +1136,7 @@ function install(argv, remove = false) {
   return `Installed ${unit} (systemd --user, this terminal's PATH): the supervisor starts at login. Keep it running while logged out: loginctl enable-linger $USER. Remove: npm run studio:start -- --uninstall${warn}`;
 }
 
-// The CLI runs in an async function, never as a top-level await: a pass that imports this file back (the Communicator, self-triage,
+// The CLI runs in an async function, never as a top-level await: a pass that imports this file back (self-triage,
 // the digest read readStatus from here) would wait for this module to load, which waits for the pass, and Node exits with code 13
 // ("unsettled top-level await").
 if (isMain(import.meta.url)) (async () => {

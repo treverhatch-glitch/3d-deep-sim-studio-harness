@@ -225,7 +225,7 @@ export async function runStep({ root, engine, step, train, tasks = [], env = pro
     if (drops.length) await raiseDrop({ root, engine, step, train, tasks, drops, deps, files });
     const extra = [...lines, ...notes];
     if (!files.length && !extra.length) { ev(engine, 'done', 'warn', `After-land step ${step.name} (train ${train}) ran but wrote no file matching ${step.files.join(', ')} in ${slash(out)}`, { ...meta, files: 0 }); return { status: 'done', files: 0 }; }
-    const hook = deps.hook !== undefined ? deps.hook : (await import('./communicator.mjs')).commWebhook(env, root);
+    const hook = deps.hook !== undefined ? deps.hook : (await import('./report-post.mjs')).webhookFrom(env, root);
     if (!hook?.url) { ev(engine, 'done', 'warn', `After-land step ${step.name} (train ${train}) made ${files.length} file(s) in ${slash(out)}; nothing was posted: no webhook is set`, { ...meta, files: files.length, posted: false }); return { status: 'done', files: files.length, posted: false, results: res.ok ? true : res.bad ? false : undefined }; }
     const { postFiles } = await import('./report-post.mjs');
     const head = `${step.name}: landed in train ${train}\n${await titleLines(tasks, deps)}${step.compare && files.some((f) => f.name.startsWith('before-')) ? '\n(before-<name> is the same shot from the previous run)' : ''}`;
@@ -331,8 +331,8 @@ export async function previewFiles({ root, id, title = '', glob, note = '', lane
   const real = fs.realpathSync(laneDir);
   const files = globFiles(laneDir, g).filter((f) => { try { const r = fs.realpathSync(f.abs); return r === real || r.startsWith(real + path.sep); } catch { return false; } });
   if (!files.length) return { ok: false, why: `no file in ${slash(laneDir)} matches ${glob}` };
-  const hook = deps.hook !== undefined ? deps.hook : (await import('./communicator.mjs')).commWebhook(env, root);
-  if (!hook?.url) return { ok: false, why: 'no webhook is set (STUDIO_COMM_WEBHOOK or STUDIO_REPORT_WEBHOOK, in the environment or .env)' };
+  const hook = deps.hook !== undefined ? deps.hook : (await import('./report-post.mjs')).webhookFrom(env, root);
+  if (!hook?.url) return { ok: false, why: 'no webhook is set (STUDIO_REPORT_WEBHOOK, in the environment or .env)' };
   const { postFiles } = await import('./report-post.mjs');
   const post = await postFiles(hook.url, { content: `Preview of ${id}${title ? `: ${title}` : ''}${note ? `\n${note}` : ''}`, files: files.map((f) => ({ name: path.basename(f.rel), path: f.abs })) }, { root, deps: deps.post || {} });
   try { emitEvent({ type: 'task.preview', agent: process.env.STUDIO_LOCK_OWNER || 'agent', task: id, status: post.ok ? 'ok' : 'warn', msg: post.ok ? `${id}: previewed ${post.sent} file(s)${post.left ? `, ${post.left} left out` : ''}` : `${id}: the preview was not posted: ${post.why}`, meta: { files: post.sent, left: post.left, ok: post.ok } }); } catch { /* the post stands */ }

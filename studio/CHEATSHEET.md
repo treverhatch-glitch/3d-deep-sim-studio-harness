@@ -37,14 +37,10 @@ Tagged `director`; `npm run cheatsheet -- match "<what you are planning>" --for 
 - C-19 [perf, web, fps, lighthouse] Perf traces and Lighthouse for the web build → Chrome DevTools MCP (Apache-2.0; off)
 - C-20 [playtest, video, recording, review] Index screen recordings into searchable frames, OCR and transcripts → https://github.com/oxbshw/watch-skill (MIT)
 - C-21 [art, blender, model, 3d, asset] Agent-driven Blender → blender-mcp / blender-orchestrator (MIT / see repo)
-- C-22 [godot, engine, editor, port] Agent control of the Godot editor → https://github.com/hi-godot/godot-ai (MIT)
-- C-23 [reverse, binary, build, pck] Inspect a built game (Godot PCK, IL2CPP, web bundles) → https://github.com/morluto/rea (MIT; pinned at rea-agents@6.7.0)
+- C-23 [reverse, binary, build, pck] Inspect a built game (IL2CPP, web bundles) → https://github.com/morluto/rea (MIT; pinned at rea-agents@6.7.0)
 
 ## Engine and tests
-- C-24 [godot, run, debug, scene, engine] Run the Godot project, read its debug output and edit scenes over MCP → https://github.com/Coding-Solo/godot-mcp (MIT)
-- C-25 [godot, test, unit, gate, gdscript] Godot unit tests for fast in-session checks → https://github.com/bitwes/Gut (MIT)
-- C-26 [godot, test, ci, gdscript] Godot test framework with a CI runner → https://github.com/MikeSchulze/gdUnit4 (MIT)
-- C-27 [docs, api, godot, library, version] Current library docs for agents (Godot 4.x APIs), so nobody guesses old APIs → https://github.com/upstash/context7 (MIT)
+- C-27 [docs, api, unity, library, version] Current library docs for agents (Unity and package APIs), so nobody guesses old APIs → https://github.com/upstash/context7 (MIT)
 
 ## Tokens, sessions and memory
 - C-28 [tokens, usage, ledger, claude] Read Claude Code's own usage logs per session → https://github.com/ryoppippi/ccusage (MIT)
@@ -91,7 +87,7 @@ Only CC0 or CC-BY files go into the game; CC-BY needs its credit line in the ass
 - C-58 [qa, playtest, visual, human, browser] Human-like visual playtests by an agent driving the browser → https://github.com/browser-use/browser-use (MIT)
 - C-59 [qa, playtest, scripted, browser, regression] Reliable scripted browser runs (act/extract/observe) → https://github.com/browserbase/stagehand (MIT)
 
-## Web prototype engines (throwaway prototypes; real builds go through the Godot web export)
+## Web prototype engines (throwaway prototypes)
 - C-60 [prototype, web, 2d, phaser] 2D web game framework → https://github.com/phaserjs/phaser (MIT)
 - C-61 [prototype, web, 3d, threejs, renderer] 3D rendering in the browser → https://github.com/mrdoob/three.js (MIT)
 - C-62 [prototype, web, 3d, physics, inspector, babylon] 3D engine with built-in physics and an inspector → https://github.com/BabylonJS/Babylon.js (Apache-2.0)
@@ -99,4 +95,4 @@ Only CC0 or CC-BY files go into the game; CC-BY needs its credit line in the ass
 - C-64 [prototype, web, 2d, kaplay, fast] Very fast 2D prototypes → https://github.com/kaplayjs/kaplay (MIT)
 
 ## Sim and physics rules
-- C-65 [sim, physics, collision, vehicle, boat, movement, steering, godot, jolt] Moving game objects (vehicles, boats, people) have real collision shapes and move through the engine's physics and collision queries (Godot: Jolt, move_and_slide / shape casts) with avoidance steering; never scripted position moves that skip collision → Godot Jolt physics docs (rule)
+- C-65 [sim, physics, collision, vehicle, boat, movement, steering] Moving game objects (vehicles, boats, people) have real collision shapes and move through the engine's physics and collision queries with avoidance steering; never scripted position moves that skip collision → Unity physics docs: Rigidbody, sweeps and overlap tests (rule)

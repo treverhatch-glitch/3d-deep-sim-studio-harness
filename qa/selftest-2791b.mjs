@@ -349,7 +349,7 @@ import { effectiveMode } from ${u(S, 'harness/mode.mjs')};
 import { engineSlotsAt } from ${u(S, 'harness/heavy.mjs')};
 import { engineHoldPlan } from ${u(S, 'harness/engine-ram.mjs')};
 const t = (id, role, priority, track) => ({ id, title: id, role, priority, state: 'ready', meta: track ? { track } : {}, type: 'change' });
-const tasks = [t('T-1', 'builder', 'P0'), t('T-2', 'builder', 'P1'), t('T-3', 'engine-porter', 'P3', 'engine:unity'), t('T-4', 'engine-porter', 'P3', 'engine:godot'), t('T-5', 'engine-porter', 'P3', 'engine:unity')];
+const tasks = [t('T-1', 'builder', 'P0'), t('T-2', 'builder', 'P1'), t('T-3', 'engine-porter', 'P3', 'engine:unity'), t('T-4', 'engine-porter', 'P3', 'engine:demo'), t('T-5', 'engine-porter', 'P3', 'engine:unity')];
 const f = { now: Date.now(), tasks, sessions: [], pace: { maxAgents: 6, perRole: { builder: 6 }, label: 'extreme' }, rig: { known: false } };
 const normal = linePlan(f).order; const pushed = linePlan({ ...f, enginePush: { engine: 'unity' } });
 const m = effectiveMode();

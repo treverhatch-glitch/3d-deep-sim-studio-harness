@@ -87,8 +87,8 @@ if (flag('adopt')) {
 }
 
 // ---------- scan (read only) ----------
-const SKIP = new Set(['.git', 'node_modules', 'Library', 'Temp', 'obj', 'bin', 'build', 'dist', 'Build', 'Builds', '.godot', '.import', 'target', '.venv', 'venv', '__pycache__', 'DerivedDataCache', 'Intermediate', 'Saved', '.next', 'coverage']);
-const LANG = { '.ts': 'TypeScript', '.tsx': 'TypeScript', '.js': 'JavaScript', '.mjs': 'JavaScript', '.jsx': 'JavaScript', '.gd': 'GDScript', '.cs': 'C#', '.cpp': 'C++', '.h': 'C++', '.hpp': 'C++', '.rs': 'Rust', '.py': 'Python', '.lua': 'Lua', '.go': 'Go', '.java': 'Java', '.kt': 'Kotlin', '.swift': 'Swift' };
+const SKIP = new Set(['.git', 'node_modules', 'Library', 'Temp', 'obj', 'bin', 'build', 'dist', 'Build', 'Builds', '.import', 'target', '.venv', 'venv', '__pycache__', 'DerivedDataCache', 'Intermediate', 'Saved', '.next', 'coverage']);
+const LANG = { '.ts': 'TypeScript', '.tsx': 'TypeScript', '.js': 'JavaScript', '.mjs': 'JavaScript', '.jsx': 'JavaScript', '.cs': 'C#', '.cpp': 'C++', '.h': 'C++', '.hpp': 'C++', '.rs': 'Rust', '.py': 'Python', '.lua': 'Lua', '.go': 'Go', '.java': 'Java', '.kt': 'Kotlin', '.swift': 'Swift' };
 const ASSET = { '.png': 'images', '.jpg': 'images', '.webp': 'images', '.glb': '3D models', '.gltf': '3D models', '.fbx': '3D models', '.blend': '3D models', '.obj': '3D models', '.wav': 'audio', '.ogg': 'audio', '.mp3': 'audio', '.json': 'data', '.tscn': 'scenes', '.unity': 'scenes', '.prefab': 'prefabs' };
 // Things that make a run unrepeatable: they need a seed or a fixed tick before replays and goldens work.
 const NONDET = [
@@ -96,7 +96,6 @@ const NONDET = [
   ['Date.now / new Date', /Date\.now\s*\(|new Date\s*\(/g],
   ['performance.now', /performance\.now\s*\(/g],
   ['requestAnimationFrame delta', /requestAnimationFrame/g],
-  ['Godot randi/randf', /\brand[if](_range)?\s*\(/g],
   ['Unity Random / Time.deltaTime', /UnityEngine\.Random|Random\.Range|Time\.deltaTime/g],
   ['C# System.Random', /new\s+System\.Random|new\s+Random\s*\(/g],
 ];
@@ -170,11 +169,8 @@ if (pkg) {
   const known = { three: 'Three.js', '@babylonjs/core': 'Babylon.js', babylonjs: 'Babylon.js', phaser: 'Phaser', 'pixi.js': 'PixiJS', playcanvas: 'PlayCanvas', '@react-three/fiber': 'React Three Fiber', excalibur: 'Excalibur', kaboom: 'Kaboom', kaplay: 'KAPLAY', electron: 'Electron', '@tauri-apps/api': 'Tauri', vite: 'Vite', vitest: 'Vitest', jest: 'Jest', '@playwright/test': 'Playwright', playwright: 'Playwright' };
   for (const [dep, label] of Object.entries(known)) if (deps[dep]) engine.push(`${label} ${deps[dep]}`);
 }
-const godot = read('project.godot');
-if (godot) engine.push(`Godot${(godot.match(/config\/features=PackedStringArray\("([\d.]+)/) || [, ''])[1] ? ` ${godot.match(/config\/features=PackedStringArray\("([\d.]+)/)[1]}` : ''}`);
 const unity = read('ProjectSettings/ProjectVersion.txt');
 if (unity) engine.push(`Unity ${(unity.match(/m_EditorVersion:\s*(\S+)/) || [, '?'])[1]}`);
-if (fs.readdirSync(game).some((f) => f.endsWith('.uproject'))) engine.push('Unreal Engine');
 const cargo = read('Cargo.toml');
 if (cargo) engine.push(/bevy/.test(cargo) ? 'Bevy (Rust)' : 'Rust');
 if (/pygame/.test(read('requirements.txt') || '') || /pygame/.test(read('pyproject.toml') || '')) engine.push('Pygame');

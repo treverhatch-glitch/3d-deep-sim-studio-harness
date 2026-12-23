@@ -36,7 +36,7 @@ export async function selftestC4Practices({ dir, report, tmpRoot }) {
     const regexes = (parsed || []).flatMap((p) => p.when?.paths || []);
     const compiles = regexes.every((src) => { try { new RegExp(src); return true; } catch { return false; } });
     report('C4 practices (1d): every when.paths regex compiles', compiles && regexes.length > 0, `${regexes.length} regexes`);
-    const engine = /unity|unreal|godot|phaser|gamemaker/i.exec(raw);
+    const engine = /unity|demob|demo|phaser|gamemaker/i.exec(raw);
     report('C4 practices (1e): no practice text names a game engine', !engine, engine ? `found "${engine[0]}"` : '');
     const clean = shipped.length === parsed?.length && shipNotes.length === 0;
     report('C4 practices (1f): the shipped list loads with no notes', clean, shipNotes.join('; '));

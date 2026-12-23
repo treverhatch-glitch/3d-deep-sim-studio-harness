@@ -1350,7 +1350,7 @@ export function startEngineTrain(root, engine, env = process.env, tag = null, on
 }
 
 export const readLineStatus = () => readJson(LINE_STATUS_FILE(), null);
-/** The status the Communicator posts: the last pass's, or a dry pass when there is none (or fresh: true). */
+/** The status the report posts: the last pass's, or a dry pass when there is none (or fresh: true). */
 export async function lineStatus({ fresh = false, env = process.env } = {}) {
   const s = fresh ? null : readLineStatus();
   return s || lineProducerPass({ dryRun: true, env });

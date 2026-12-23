@@ -39,18 +39,6 @@ console.log(JSON.stringify({ s: specifiers("import a from './a.mjs';\\nimport { 
 console.log(JSON.stringify(unreached(${JSON.stringify(files)})));`);
   report('2.38.0: a web module only a test or a demo page imports is flagged as built but not wired; modules reached from index.html (including dynamic imports, a .ts behind a ".js" import, a tsconfig "@/" alias and a "/x" path from the page folder) are not; tests are never flagged', JSON.stringify(r1) === JSON.stringify(['web/zz-r/sys/crew.mjs']), JSON.stringify(r1));
 
-  // 3. A Godot project: main scene, autoload, class_name use; an orphan script.
-  w('engine/zz-g/project.godot', '[application]\nrun/main_scene="res://main.tscn"\n[autoload]\nBus="*res://bus.gd"\n');
-  w('engine/zz-g/main.tscn', '[gd_scene format=3]\n[ext_resource type="Script" path="res://main.gd" id="1"]\n');
-  w('engine/zz-g/main.gd', 'extends Node\nvar econ := Economy.new()\n');
-  w('engine/zz-g/economy.gd', 'class_name Economy\nextends RefCounted\n');
-  w('engine/zz-g/bus.gd', 'extends Node\n');
-  w('engine/zz-g/orphan.gd', 'class_name Turnaround\nextends Node\n');
-  w('engine/zz-g/tests/test_orphan.gd', 'extends GdUnitTestSuite\nvar t := Turnaround.new()\n');
-  const gfiles = ['engine/zz-g/main.gd', 'engine/zz-g/economy.gd', 'engine/zz-g/bus.gd', 'engine/zz-g/orphan.gd', 'engine/zz-g/tests/test_orphan.gd'];
-  const r2 = probe(`import { unreached } from ${u('harness/reachability.mjs')};
-console.log(JSON.stringify(unreached(${JSON.stringify(gfiles)})));`);
-  report('2.38.0: a Godot script reached from the main scene, an autoload or a class_name a reached script uses is wired; one only its test uses is flagged', JSON.stringify(r2) === JSON.stringify(['engine/zz-g/orphan.gd']), JSON.stringify(r2));
 
   // 4. The done-check: a build task whose new module nothing reaches gets a note by default, a failing check
   // with STUDIO_REACHABILITY=fail, and passes the check once it is wired.

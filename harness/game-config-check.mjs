@@ -64,7 +64,7 @@ export function engineUnityKeys(registry = null) {
   return [...new Set([...ENGINE_UNITY_KEYS, ...always, ...owned.filter(Boolean)])].sort();
 }
 
-const ENGINE_NAMES = ['unity', 'godot', 'unreal'];
+const ENGINE_NAMES = ['unity'];
 
 /** Every name rulesConfig (harness/engine-rules.mjs) and the rules tools read under engines.unity.rules. */
 const RULES_KEYS = Object.freeze(['ahead', 'build', 'byName', 'env', 'first', 'focus', 'guard', 'ignore', 'infra', 'inputs', 'inputsIgnore',

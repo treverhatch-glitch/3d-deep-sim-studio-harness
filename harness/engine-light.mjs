@@ -8,7 +8,7 @@
  * rulesCheckout does). Git marks the left-out files skip-worktree in the copy's index, so `git status`, `git add -A` and
  * `git commit -a` see them as unchanged: a commit from a light copy keeps them as they are. The heavy list is cached per
  * target tree in .studio/engine/light/, each copy's measured size in .studio/engine/copies/<task>.json. Config: studio/game.json
- * engines.<x>.sparse { light (false: full copies), heavyOverKb, keep, leaveOut }, all optional (docs/ENGINE-TRACK.md).
+ * engines.<x>.sparse { light (false: full copies), heavyOverKb, keep, leaveOut }, all optional.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,7 +23,7 @@ const SCAN_V = 1;
 const MB = 1024 * 1024;
 /** Code and text an agent reads, whatever its size. */
 const TEXT_EXT = new Set(['cs', 'json', 'asmdef', 'asmref', 'meta', 'md', 'txt', 'yaml', 'yml', 'shader', 'hlsl', 'cginc', 'compute',
-  'uss', 'uxml', 'xml', 'csproj', 'sln', 'props', 'targets', 'gd', 'gdshader', 'tscn', 'tres', 'godot', 'cpp', 'cc', 'c', 'h', 'hpp',
+  'uss', 'uxml', 'xml', 'csproj', 'sln', 'props', 'targets', 'gd', 'gdshader', 'tscn', 'tres', 'cpp', 'cc', 'c', 'h', 'hpp',
   'ini', 'cfg', 'toml', 'js', 'mjs', 'cjs', 'ts', 'py', 'lua', 'glsl', 'csv', 'html', 'css', 'sh', 'bat', 'ps1', 'cmd', 'uproject',
   'uplugin', 'unity', 'prefab', 'asset', 'mat', 'anim', 'controller', 'inputactions', 'shadergraph', 'shadersubgraph', 'editorconfig',
   'gitignore', 'gitattributes', 'rsp', 'config']);

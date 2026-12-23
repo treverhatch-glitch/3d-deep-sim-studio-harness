@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * harness/engine-tracks.mjs — one table for every engine target (Unity, Godot, Unreal, or any a studio names).
+ * harness/engine-tracks.mjs — one table for every engine target (Unity, or any a studio names).
  * Its lane, land gate, merge train and rig cost come from data. The track lives in .studio/engine/tasks.json; the table
  * is ENGINE_TARGETS (defaults) merged with studio/game.json "engines": { "<name>": { ... } } (protected: the owner's).
  *   heavyKind  the machine:heavy job kind its land run takes   rig    { ramGb, cpuThreads, minutes } of ONE land run
@@ -37,8 +37,6 @@ const BASE = { heavyKind: 'heavy', role: 'engine-porter', rig: { ramGb: 4, cpuTh
 /** Defaults per engine; studio/game.json engines.<name> overrides any of them. */
 export const ENGINE_TARGETS = {
   unity: { label: 'Unity', heavyKind: 'unity', rig: { ramGb: 8, cpuThreads: 4, minutes: 30 }, floor: { env: 'STUDIO_UNITY_MIN_FREE_GB', gb: 12 } },
-  godot: { label: 'Godot', heavyKind: 'heavy', rig: { ramGb: 3, cpuThreads: 2, minutes: 10 }, floor: { env: 'STUDIO_GODOT_MIN_FREE_GB', gb: 0 } },
-  unreal: { label: 'Unreal', heavyKind: 'heavy', rig: { ramGb: 12, cpuThreads: 6, minutes: 45 }, floor: { env: 'STUDIO_UNREAL_MIN_FREE_GB', gb: 16 } },
 };
 export const ENGINE_NAME_RE = /^[a-z][a-z0-9-]{1,30}$/;
 

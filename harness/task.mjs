@@ -43,7 +43,7 @@ import { inLaneCopy, catchUp, carryTaskBranchEx, deliver, laneDiff, mainRoot, la
 import { laneConfigBefore } from './config-proposal.mjs';
 import { notLandedText } from './land-direct.mjs'; import { recordPass, clearPass, withLandLock, judgeVerifyReuse, forceFullRun } from './merge-lane.mjs'; import { holdIds, queueOf, startedAgain } from './held-lanes.mjs';
 import { recordTrust } from './gate-trust.mjs';
-import { isEngineChurn, engineGates, relatedTestsOn } from './game-gates.mjs';
+import { isEngineChurn, relatedTestsOn } from './game-gates.mjs';
 import { isMechanic, originOf, devSays } from './intent.mjs';
 import { CAUSES, checkBreaker, classMeta, isFailureNote, parkForCause, reasonKey, unblockTask } from './breaker.mjs';
 import { parkIfOwnerOnly, ownerStepOfChecks, ownerStepForHandBack } from './owner-only.mjs';
@@ -714,7 +714,7 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
     }
   }
 
-  // A render task (Godot, graphics, scene ...) needs a passing visual result (before/after captures from fixed cameras,
+  // A render task (graphics, scene ...) needs a passing visual result (before/after captures from fixed cameras,
   // not blank, not near-identical): harness/verdict-split.mjs + harness/visual-proof.mjs.
   const vTrack = !force && process.env.STUDIO_VISUAL_GATE !== 'off' ? readRecentEvents(20000).filter((e) => e.type === 'task.added' && e.task === target.id).pop()?.meta?.track : null;
   const vGate = !force && process.env.STUDIO_VISUAL_GATE !== 'off' ? visualGate({ ...target, track: vTrack }) : { on: false, note: '' };
@@ -873,7 +873,7 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
     return { trainReady: true, id: target.id, type: check.type, head: g('rev-parse', 'HEAD'), tree: g('rev-parse', 'HEAD^{tree}'), branch: g('symbolic-ref', '--short', 'HEAD') };
   }
 
-  // The studio game's own checks and, in a Godot project, the engine gate. STUDIO_DONE_GAME_GATES=skip turns it off.
+  // The studio game's own checks. STUDIO_DONE_GAME_GATES=skip turns it off.
   if (extEngine && !force && process.env.STUDIO_DONE_GAME_GATES !== 'skip') console.log(`[task done] ${target.id} is a ${extEngine.engine} pass in its own repo: the studio game's checks don't judge it; its ${extEngine.engine} land run does`);
   // A direction, review, docs, research or study task whose lane changes no game code skips the game's checks
   // (done-check.mjs skipGameChecks).
@@ -916,8 +916,7 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
       const recTree = rec.head && /^[0-9a-f]{40,64}$/.test(String(rec.head)) ? gitOut('rev-parse', '--verify', '--quiet', `${rec.head}^{tree}`) : '';
       const st = spawnSync('git', ['status', '--porcelain', '--untracked-files=normal', '--', '.', ':(exclude)studio'], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8' });
       const clean = st.status === 0 && !String(st.stdout || '').trim();
-      const hadPaths = Array.isArray(rec.gatePaths) ? rec.gatePaths : rec.scoped ? rec.changed || [] : [];
-      const j = judgeVerifyReuse(rec, { tree, recTree: recTree || null, clean, changed, needEngine: engineGates(paths).map((e) => e.project), hadEngine: engineGates(hadPaths).map((e) => e.project), relatedNow: relatedTestsOn(), optIn: /^(on|1|true|yes)$/i.test(reuseEnv) });
+      const j = judgeVerifyReuse(rec, { tree, recTree: recTree || null, clean, changed, relatedNow: relatedTestsOn(), optIn: /^(on|1|true|yes)$/i.test(reuseEnv) });
       return { rec, ...(j.ok ? reuseTrusted(rec, j) : j) };
     })();
     let plan = null;

@@ -2,9 +2,7 @@
  * harness/reachability.mjs — built but not wired: is a code file reachable from the game? It walks the game from its
  * entry points and says which of a task's code files nothing reaches.
  * Entry points: web: every index.html under web/ and game/ (its <script src> and inline module imports), every
- * cartridges/<name>/index.mjs, package.json "main", and any "entries" in a game's studio.gates.json; Godot: each
- * project.godot's main scene and autoloads, then every res:// path a reached file names, and any script whose
- * class_name a reached script uses.
+ * cartridges/<name>/index.mjs, package.json "main", and any "entries" in a game's studio.gates.json.
  * Tests, test helpers, tools, demos and the harness itself are never entry points and never flagged.
  * STUDIO_REACHABILITY: "warn" (default: the done-check prints a note), "fail" (an unreached file of a build task
  * fails the done-check: opt in), "off".
@@ -16,12 +14,10 @@ import { REPO_ROOT } from './event.mjs';
 import { readTextOrEmpty as read, relPosix as rel, modeOf, walkFiles } from './helpers.mjs';
 
 const JS = /\.(m?js|cjs|jsx|ts|tsx|mts)$/;
-const GD = /\.gd$/;
-const RES = /\.(gd|tscn|tres|gdshader|godot)$/;
-const SKIP_DIRS = new Set(['node_modules', '.git', '.studio', '.lanes', '.godot', 'dist', 'build', 'addons']);
+const SKIP_DIRS = new Set(['node_modules', '.git', '.studio', '.lanes', 'dist', 'build', 'addons']);
 // Never entry points, never flagged: tests, helpers, tools, demos, the harness's own folders.
 export const NOT_GAME = /(^|\/)(tests?|__tests__|spec|specs|tools|scripts|qa|harness|hub|docs|fixtures|demos?)\//i;
-export const TESTISH = /(\.|_|-)(test|spec|e2e)\.[a-z]+$|(^|\/)test_[^/]*\.gd$|(^|\/)qa\.mjs$/i;
+export const TESTISH = /(\.|_|-)(test|spec|e2e)\.[a-z]+$|(^|\/)qa\.mjs$/i;
 
 export const reachMode = modeOf('STUDIO_REACHABILITY');
 
@@ -119,46 +115,18 @@ export function webReach(root = REPO_ROOT, extra = []) {
   return new Set([...seen].map((f) => rel(root, f)));
 }
 
-/** Every Godot resource reachable from each project's main scene and autoloads: Set of repo-relative paths. */
-export function godotReach(root = REPO_ROOT) {
-  const out = new Set();
-  const projects = ['engine', 'game', 'godot'].flatMap((d) => walkFiles(path.join(root, d), undefined, (n) => SKIP_DIRS.has(n))).filter((f) => path.basename(f) === 'project.godot');
-  for (const proj of projects) {
-    const dir = path.dirname(proj);
-    const files = walkFiles(dir, undefined, (n) => SKIP_DIRS.has(n)).filter((f) => RES.test(f));
-    const classes = new Map();
-    for (const f of files.filter((x) => GD.test(x))) {
-      const m = read(f).match(/^\s*class_name\s+(\w+)/m);
-      if (m) classes.set(m[1], f);
-    }
-    const seen = new Set([proj]);
-    const queue = [proj];
-    const fromRes = (p) => path.join(dir, p.replace(/^res:\/\//, ''));
-    while (queue.length) {
-      const f = queue.shift();
-      const text = read(f);
-      const next = [...text.matchAll(/res:\/\/[^\s"')\]]+/g)].map((m) => fromRes(m[0]));
-      if (GD.test(f)) for (const [name, file] of classes) if (file !== f && new RegExp(`\\b${name}\\b`).test(text)) next.push(file);
-      for (const n of next) if (!seen.has(n) && fs.existsSync(n)) { seen.add(n); queue.push(n); }
-    }
-    for (const f of seen) out.add(rel(root, f));
-  }
-  return out;
-}
-
 /** Which of `files` (repo-relative) are game code that nothing in the game reaches. */
 export function unreached(files, { root = REPO_ROOT } = {}) {
-  const code = files.filter((f) => (JS.test(f) || GD.test(f)) && /^(web|game|cartridges|engine|godot)\//.test(f) && !NOT_GAME.test(f) && !TESTISH.test(f) && !/(^|\/)_template\//.test(f) && fs.existsSync(path.join(root, f)));
+  const code = files.filter((f) => JS.test(f) && /^(web|game|cartridges|engine)\//.test(f) && !NOT_GAME.test(f) && !TESTISH.test(f) && !/(^|\/)_template\//.test(f) && fs.existsSync(path.join(root, f)));
   if (!code.length) return [];
-  const web = code.some((f) => JS.test(f)) ? webReach(root) : new Set();
-  const gd = code.some((f) => GD.test(f)) ? godotReach(root) : new Set();
-  return code.filter((f) => !(JS.test(f) ? web : gd).has(f));
+  const web = webReach(root);
+  return code.filter((f) => !web.has(f));
 }
 
 if (isMain(import.meta.url)) {
   const files = process.argv.slice(2);
   if (!files.length) {
-    console.log(`web: ${webReach().size} file(s) reachable; Godot: ${godotReach().size} resource(s) reachable`);
+    console.log(`web: ${webReach().size} file(s) reachable`);
     process.exit(0);
   }
   const u = unreached(files);

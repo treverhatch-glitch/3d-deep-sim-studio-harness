@@ -69,7 +69,7 @@ export function redact(text) {
 }
 
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell', 'shell', 'Shell']);
-const TWO_WORDS = new Set(['git', 'node', 'npx', 'python', 'python3', 'py', 'cargo', 'go', 'dotnet', 'godot', 'docker', 'gh', 'pip', 'pip3', 'unity']);
+const TWO_WORDS = new Set(['git', 'node', 'npx', 'python', 'python3', 'py', 'cargo', 'go', 'dotnet', 'docker', 'gh', 'pip', 'pip3', 'unity']);
 
 /**
  * One denial as { command, key, why }: the redacted summary, the group it counts under (a pattern a person could

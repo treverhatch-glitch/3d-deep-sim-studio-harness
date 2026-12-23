@@ -3,7 +3,7 @@
  * bridge and the Unity template's text check; e2 coordinates from the top-left corner; e3 the state digest and a null coordinate;
  * e4 burst ticks and stallSeconds; e5 a run from a kept save; e6 the template check's save expectations; e7 to e13 the playthrough checks nobody
  * tested; e14 to e16 the asset factory's follow-ups (qa/selftest-360e-assets.mjs). The stand-in bridge
- * (qa/fixtures/playthrough-bridge.mjs) is never proof that a real game runs: docs/REAL-RUNS.md.
+ * (qa/fixtures/playthrough-bridge.mjs) is never proof that a real game runs.
  */
 import fs from 'node:fs';
 import path from 'node:path';

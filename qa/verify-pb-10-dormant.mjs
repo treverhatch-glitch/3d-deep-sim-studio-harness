@@ -60,20 +60,10 @@ async function landings() {
     const shots = pngs(dir);
     ok('PB10-SHOTS', 'a real train lands a material in a studio that names no builds folder: the tour pictures of that build are in .studio/builds/<train>-unity/unity-run', one.train?.landed?.join() === 'T-901'
       && shots.length === 6 && shots.every((f) => isPng(path.join(dir, f))) && read(path.join(dir, 'shots.json'))?.files?.length === 6 && one.record?.stages.find((s) => s.id === 'shots')?.status === 'pass', { one, shots });
-    const { landingText, pendingLandings } = await imp('landing-post.mjs');
-    const post = async (l, train, text = null) => {
-      const ev = { ts: new Date().toISOString(), type: 'task.train.unity.landed', id: 'e1', meta: { train, lanes: ['T-901'] } };
-      const [p] = pendingLandings([ev], [], { root: l.s.dir });
-      return text || landingText(p, { events: [ev], root: l.s.dir, deps: { titles: {}, progress: () => null, switches: async () => '' } });
-    };
-    const words = await post(a, id);
-    ok('PB10-LINK', 'the landing post links that folder, and so does the notice sent when the pictures are ready', words.includes(`.studio/builds/${id}-unity/unity-run`) && /6 picture/.test(words)
-      && notices(a.s.dir).some((x) => x.text.includes(`.studio/builds/${id}-unity/unity-run`) && x.text.includes('T-901')), { words, notices: notices(a.s.dir) });
+    ok('PB10-LINK', 'the notice sent when the pictures are ready links that folder', notices(a.s.dir).some((x) => x.text.includes(`.studio/builds/${id}-unity/unity-run`) && x.text.includes('T-901')), { notices: notices(a.s.dir) });
     const two = await landOne(b);
     const failed = read(path.join(b.s.dir, '.studio', 'builds', `${two.train?.id}-unity`, 'unity-run', 'shots.json'));
-    const why = await post(b, two.train?.id);
-    ok('PB10-NAMED', 'with no build at all the landing has a named failure: in shots.json, the post, the notice and the alert', failed?.failure?.code === 'NO_BUILD' && /No tour shots .*NO_BUILD: no build/.test(why)
-      && notices(b.s.dir).some((x) => /NO_BUILD/.test(x.text)) && /tour: no build/.test(two.alerts.join()) && two.verdict === 'fail', { failed, why, alerts: two.alerts });
+    ok('PB10-NAMED', 'with no build at all the landing has a named failure: in shots.json, the notice and the alert', failed?.failure?.code === 'NO_BUILD' && notices(b.s.dir).some((x) => /NO_BUILD/.test(x.text)) && /tour: no build/.test(two.alerts.join()) && two.verdict === 'fail', { failed, alerts: two.alerts });
     const three = c.s.node(['drive-train.mjs'], c.env);
     ok('PB10-PLAIN', 'a landing that changed no picture asks for none', /"landed":\["T-901"\]/.test(three.text) && !fs.existsSync(path.join(c.s.dir, '.studio', 'builds')), three.text.slice(-500));
   } finally { for (const l of [a, b, c]) l.end(); }

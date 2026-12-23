@@ -153,21 +153,21 @@ export async function selftest2782E({ dir, report, tmpRoot, root }) {
     const launch = (id) => probe(S, `const et = await import(${u(S, 'harness/engine-tracks.mjs')}); const r = et.engineLaunch({ task: ${JSON.stringify(id)}, agent: 'engine-porter-1', role: 'engine-porter', root: process.cwd() }); console.log(JSON.stringify({ r: r ? { dir: r.dir || null, branch: r.branch || null, error: r.error || null } : null, rec: et.engineTask(${JSON.stringify(id)}, { root: process.cwd(), events: [] }) }));`, env);
     const one = launch('T-218');
     const plain = probe(S, `const et = await import(${u(S, 'harness/engine-tracks.mjs')}); console.log(JSON.stringify({ r: et.engineLaunch({ task: 'T-300', agent: 'builder-1', role: 'builder', root: process.cwd() }) }));`, env);
-    game({ unity: { folder: U, target: 'main' }, godot: {} });
+    game({ unity: { folder: U, target: 'main' }, demo: {} });
     const two = launch('T-219');
-    const worker = node(S, ['harness/task.mjs', 'track', 'T-219', 'engine:godot', '--by', 'builder-3'], { ...env, STUDIO_LOCK_OWNER: 'builder-3' });
+    const worker = node(S, ['harness/task.mjs', 'track', 'T-219', 'engine:demo', '--by', 'builder-3'], { ...env, STUDIO_LOCK_OWNER: 'builder-3' });
     await guard('2.78.2 (e, 7d): an engine-porter task with no engine record, in a studio naming one engine (studio/game.json engines.unity with its own repo), gets that track recorded (inferred, an engine.track_inferred event) and its engine worktree on unity/<task>; with two engines the launch is refused with `npm run task -- track <ID> engine:<name>`; a builder task is untouched (fails on 2.78.1: no record, engineLaunch returned null and the porter got a plain lane copy)', () => [
       one.j?.r?.branch === 'unity/t-218' && fs.existsSync(path.join(String(one.j?.r?.dir || ''), 'Assets', 'readme.txt')) && one.j?.rec?.track === 'engine:unity' && Boolean(one.j?.rec?.inferred)
         && plain.j && plain.j.r === null
-        && /npm run task -- track T-219 engine:<godot\|unity>/.test(String(two.j?.r?.error || '')) && !two.j?.rec,
+        && /npm run task -- track T-219 engine:<demo\|unity>/.test(String(two.j?.r?.error || '')) && !two.j?.rec,
       JSON.stringify({ one: one.j || out(one).slice(-300), plain: plain.j || out(plain).slice(-200), two: two.j || out(two).slice(-300), worker: out(worker).slice(-200) })]);
     // The command: a person sets it, a worker can't. (2.79.1: the add is pinned to the old no-default-track behaviour.)
     const id = (node(S, ['harness/task.mjs', 'add', 'Port the gates scene', '--role', 'engine-porter'], { ...env, STUDIO_ENGINE_TRACK_INFER: 'off' }).stdout.match(/"id":\s*"([A-Z]+-\d+)"/) || [])[1];
-    const byWorker = id ? node(S, ['harness/task.mjs', 'track', id, 'engine:godot', '--by', 'builder-3'], { ...env, STUDIO_LOCK_OWNER: 'builder-3' }) : { status: -1 };
-    const byPerson = id ? node(S, ['harness/task.mjs', 'track', id, 'engine:godot', '--by', 'pat'], env) : { status: -1 };
+    const byWorker = id ? node(S, ['harness/task.mjs', 'track', id, 'engine:demo', '--by', 'builder-3'], { ...env, STUDIO_LOCK_OWNER: 'builder-3' }) : { status: -1 };
+    const byPerson = id ? node(S, ['harness/task.mjs', 'track', id, 'engine:demo', '--by', 'pat'], env) : { status: -1 };
     const rec = probe(S, `const et = await import(${u(S, 'harness/engine-tracks.mjs')}); console.log(JSON.stringify({ rec: et.engineTask(${JSON.stringify(id || '')}, { root: process.cwd(), events: [] }) }));`, env);
     await guard('2.78.2 (e, 7d): `npm run task -- track <ID> engine:<name> --by <you>` records an engine pass\'s track for a person, the orchestrator or a Producer; a worker is refused (fails on 2.78.1: there was no such command, so the crew fixed T-218\'s record by hand)', () => [
-      Boolean(id) && byWorker.status === 1 && /worker agent/.test(out(byWorker)) && byPerson.status === 0 && rec.j?.rec?.track === 'engine:godot',
+      Boolean(id) && byWorker.status === 1 && /worker agent/.test(out(byWorker)) && byPerson.status === 0 && rec.j?.rec?.track === 'engine:demo',
       JSON.stringify({ id, byWorker: out(byWorker).slice(-200), byPerson: out(byPerson).slice(-200), rec: rec.j })]);
   }
 

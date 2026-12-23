@@ -5,9 +5,9 @@ own build.
 
 **Steps.**
 1. Write the one question you are answering.
-2. Study it with the tools in `docs/GAME-STUDY.md` (REA, Playwright MCP, Chrome DevTools MCP,
+2. Study it with the tools (REA, Playwright MCP, Chrome DevTools MCP,
    your own recordings).
-3. Write `studio/research/<subject>/study.md`. `docs/GAME-STUDY.md` has a suggested layout; use
+3. Write `studio/research/<subject>/study.md`. has a suggested layout; use
    what helps.
 4. Turn findings into tasks (`node harness/task.mjs add …`). For our own build, file each bug with
    `--type bug`.

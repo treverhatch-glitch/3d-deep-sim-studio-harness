@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 
-export const SECRETS = ['STUDIO_REPORT_WEBHOOK', 'STUDIO_COMM_WEBHOOK'];
+export const SECRETS = ['STUDIO_REPORT_WEBHOOK'];
 
 /** The environment a studio command runs with. */
 export function studioEnv(env = process.env) {

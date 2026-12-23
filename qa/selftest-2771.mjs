@@ -1,6 +1,6 @@
 /**
  * qa/selftest-2771.mjs — 2.77.1: the crew's live-run blockers on 2.77.0 (Windows, harness 2.77).
- *   B-102  the supervisor exited after its first pass (exit 13, "unsettled top-level await"): with the Communicator on,
+ *   B-102  the supervisor exited after its first pass (exit 13, "unsettled top-level await"): with the report webhook on,
  *          a pass imports supervisor.mjs back while main() was a top-level await. Now: passes keep coming, each saved;
  *          a hung step is bounded (supervisor.step_timeout) and the pass goes on.
  *   B-99   agy -p exits 0 mid-task (a headless denial, or idle with a background test): counted as a failed run (so
@@ -41,14 +41,14 @@ export async function selftest2771({ dir, run, report, tmpRoot, root }) {
   };
   const probe = (S, code, env) => { const f = path.join(S, `.probe-2771-${++n}.mjs`); fs.writeFileSync(f, code); const r = spawnSync(process.execPath, [f], { windowsHide: true, cwd: S, encoding: 'utf8', env: { ...process.env, ...ident, ...env }, timeout: 120000 }); const l = String(r.stdout || '').trim().split('\n').filter((x) => x.startsWith('{')).pop(); let j = null; try { j = JSON.parse(l); } catch {} return { ...r, j }; };
 
-  // ---- B-102: the supervisor keeps running with the Communicator on ----
+  // ---- B-102: the supervisor keeps running with the report webhook on ----
   {
     const { S, env } = studio('sup');
-    // The Communicator on (its webhook set: a local port nothing listens on, so each post fails at once and is retried
+    // The report webhook on (its webhook set: a local port nothing listens on, so each post fails at once and is retried
     // later) is what made a pass import supervisor.mjs back (its needs-a-person list reads readStatus).
-    const r = spawnSync(process.execPath, ['harness/supervisor.mjs', '--foreground', '--no-hub'], { windowsHide: true, cwd: S, encoding: 'utf8', timeout: 40000, env: { ...process.env, ...env, STUDIO_COMM_WEBHOOK: 'http://127.0.0.1:9/hook', STUDIO_SUPERVISOR_SEC: '4' } });
+    const r = spawnSync(process.execPath, ['harness/supervisor.mjs', '--foreground', '--no-hub'], { windowsHide: true, cwd: S, encoding: 'utf8', timeout: 40000, env: { ...process.env, ...env, STUDIO_REPORT_WEBHOOK: 'http://127.0.0.1:9/hook', STUDIO_SUPERVISOR_SEC: '4' } });
     let st = null; try { st = JSON.parse(fs.readFileSync(path.join(S, '.studio', 'supervisor.json'), 'utf8')); } catch {}
-    await guard('2.77.1 (B-102): with the Communicator on, `supervisor.mjs --foreground` keeps running (no exit 13, no "unsettled top-level await"), finishes pass after pass and saves each one (passes ≥ 2 in .studio/supervisor.json) (fails on 2.77.0: it exited after the first pass with nothing saved)', () => [
+    await guard('2.77.1 (B-102): with the report webhook on, `supervisor.mjs --foreground` keeps running (no exit 13, no "unsettled top-level await"), finishes pass after pass and saves each one (passes ≥ 2 in .studio/supervisor.json) (fails on 2.77.0: it exited after the first pass with nothing saved)', () => [
       r.status !== 13 && !/unsettled top-level await/i.test(out(r)) && Number(st?.passes) >= 2 && st?.lastLoop,
       JSON.stringify({ status: r.status, signal: r.signal, passes: st?.passes, lastLoop: st?.lastLoop, out: out(r).slice(-800) })]);
     // A step that never settles is reported, and the pass goes on with its fallback.

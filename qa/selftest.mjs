@@ -333,17 +333,6 @@ const SABOTAGE = {
     fs.writeFileSync(path.join(d, 'web/zz-sab/index.html'), '<!doctype html>\n');
     fs.writeFileSync(path.join(d, 'web/zz-sab/sim/qa.mjs'), "console.log('FAIL idle: expected lost'); process.exit(1);\n");
   },
-  'godot-unit': (d) => {
-    // An enabled Godot project whose gdUnit4 run fails (exit 100) with one failing test in its JUnit XML.
-    const g = path.join(d, 'gtest');
-    fs.mkdirSync(path.join(g, 'addons', 'gdUnit4'), { recursive: true });
-    fs.writeFileSync(path.join(g, 'project.godot'), '[application]\nconfig/name="gtest"\n');
-    const xml = '<testsuites><testsuite name="Economy"><testcase name="test_ok" classname="Economy"/><testcase name="test_money_drains" classname="Economy"><failure message="expected money to drop"/></testcase></testsuite></testsuites>';
-    fs.writeFileSync(path.join(g, 'addons', 'gdUnit4', 'runtest.sh'), `#!/bin/sh\nmkdir -p reports/report_1\ncat > reports/report_1/results.xml <<'X'\n${xml}\nX\nexit 100\n`, { mode: 0o755 });
-    fs.writeFileSync(path.join(d, 'fake-godot'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-    fs.writeFileSync(path.join(d, 'studio', 'godot-unit.json'), JSON.stringify({ enabled: true, project: 'gtest', tests: 'res://test_gdunit', gdunit: 'v6.2.2', godot: '4.7.2', watch: ['sim'] }));
-    return { GODOT_BIN: path.join(d, 'fake-godot'), STUDIO_GODOT_UNIT_ALL: '1' };
-  },
   session: (d) => fs.rmSync(path.join(d, 'studio/CURRENT_TASK.md')),
   // An alias a regex cannot see: only the runtime probe catches it.
   purity: (d) => edit(d, SIM, (s) => s.replace('const drift =', "const M = Math; const k = 'ran' + 'dom'; M[k]();\n  const drift =")),
@@ -449,7 +438,6 @@ const EXPECT = {
   'browser-play': /a real game needs the browser check/,
   docs: /npm run no-such-script/,
   secrets: /leak\.txt/,
-  'godot-unit': /test_money_drains: expected money to drop/,
   game: /FAIL game:qa/,
   controls: /web: "buy-button" did nothing \(planted/,
   protected: /protected file\(s\) changed since main with no owner approval/,
@@ -1370,10 +1358,10 @@ if (inShard()) {
   const child = JSON.parse(fs.readFileSync(path.join(into, 'cartridges/tin-moon/cartridge.json'), 'utf8'));
   report('a game copied from a setup gets a new ID and records the original as its parent', /^gid_/.test(child.id) && child.id !== meta2.id && child.parent === meta2.id, JSON.stringify(child));
   // Version tags.
-  const tr = JSON.parse(run(dir, 'node harness/task.mjs add "Port the scorer to Godot" --role builder --track engine:godot', env).stdout);
+  const tr = JSON.parse(run(dir, 'node harness/task.mjs add "Port the scorer to Unity" --role builder --track engine:unity', env).stdout);
   const added = fs.readFileSync(path.join(dir, '.studio/events.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.type === 'task.added' && e.task === tr.id).pop();
-  run(dir, 'node harness/notes.mjs add --kind bad --track engine:godot "the Godot import is slow"', env);
-  report('tasks and notes carry a version tag (web or engine:<name>)', added?.meta?.track === 'engine:godot' && /· engine:godot\] the Godot import is slow/.test(fs.readFileSync(path.join(dir, 'studio/harness-notes/NOTES.md'), 'utf8')), JSON.stringify(added?.meta));
+  run(dir, 'node harness/notes.mjs add --kind bad --track engine:unity "the Unity import is slow"', env);
+  report('tasks and notes carry a version tag (web or engine:<name>)', added?.meta?.track === 'engine:unity' && /· engine:unity\] the Unity import is slow/.test(fs.readFileSync(path.join(dir, 'studio/harness-notes/NOTES.md'), 'utf8')), JSON.stringify(added?.meta));
   // The Prototype sprint pace.
   run(dir, 'node harness/mode.mjs set prototype --by hatch', env);
   report('the Prototype sprint pace: several builders in lanes, the watcher starts them, the Director at phase end', /Prototype sprint/.test(run(dir, 'node harness/mode.mjs', env).stdout) && /19\. In the Prototype sprint pace/.test(fs.readFileSync(path.join(dir, '.claude/skills/producer-playbook/SKILL.md'), 'utf8')) && /producer-playbook/.test(run(dir, 'node harness/kickoff.mjs --role producer --agent prod-1 --model m', env).stdout));
@@ -1542,8 +1530,7 @@ if (inShard()) {
 }
 
 // 2.27: the engine track. Only after Phase 1 is proven, only on a person's yes; then its own folder,
-// department, lane and gate, and a parity test against the web game. With a real Godot (STUDIO_GODOT),
-// the shipped template's parity and gate run for real.
+// department, lane and gate, and a parity test against the web game.
 if (inShard()) {
   const dir = copyRepo();
   const env = { STUDIO_PRODUCER_NAME: 'prod-1' };
@@ -1552,15 +1539,15 @@ if (inShard()) {
     return run(dir, `node ${name}`, e);
   };
   const opts = run(dir, 'node harness/engine.mjs', env).stdout;
-  report('npm run engine shows the engines with their cost and trade-offs, Unity first', /No engine track/.test(opts) && opts.indexOf('unity (what this harness is built for): Unity') > 0 && opts.indexOf('godot (frozen') > opts.indexOf('unity (') && /unreal \(not supported[^)]*\): Unreal 5, usage about 3 to 5 times Godot/.test(opts), opts);
+  report('npm run engine shows the engines with their cost and trade-offs', /No engine track/.test(opts) && opts.indexOf('unity (what this harness is built for): Unity') > 0, opts);
   report('with no engine track, the engine gate and parity pass with a note', /no engine track/.test(run(dir, 'node scripts/check-engine.mjs', env).stdout) && /SKIP no engine track/.test(run(dir, 'node qa/parity.mjs', env).stdout));
   run(dir, 'node scripts/new-game.mjs tin-moon', env);
-  const early = run(dir, 'node harness/engine.mjs propose godot --by prod-1', env);
+  const early = run(dir, 'node harness/engine.mjs propose unity --by prod-1', env);
   report('an engine track can\'t be proposed before Phase 1 is proven', early.status !== 0 && /Phase 1 isn't proven/.test(early.stderr), early.stdout + early.stderr);
   fs.mkdirSync(path.join(dir, 'studio/bible'), { recursive: true });
   const bj = path.join(dir, 'studio/bible/bible.json');
   fs.writeFileSync(bj, JSON.stringify({ ...(fs.existsSync(bj) ? JSON.parse(fs.readFileSync(bj, 'utf8')) : {}), phase: { open: 2 } }));
-  const prop = run(dir, 'node harness/engine.mjs propose godot --by prod-1 --why "Phase 1 is fun"', env);
+  const prop = run(dir, 'node harness/engine.mjs propose unity --by prod-1 --why "Phase 1 is fun"', env);
   const askId = (prop.stdout.match(/A-\d+/) || [])[0];
   report('once Phase 1 is proven, the Producer\'s proposal is a question for the game dev, not a start', prop.status === 0 && askId && !fs.existsSync(path.join(dir, 'engine/tin-moon')), prop.stdout + prop.stderr);
   const yes = run(dir, `node harness/ask.mjs answer ${askId} yes --by hatch`, env);
@@ -1569,30 +1556,22 @@ if (inShard()) {
   const porter = ql.backlog.filter((t) => t.role === 'engine-porter');
   const ev = fs.readFileSync(path.join(dir, '.studio/events.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   const added = ev.filter((e) => e.type === 'task.added' && porter.some((t) => t.id === e.task));
-  report('a yes starts the track: its folder from the Godot template, its record with the game ID, porter tasks in its lane, the department open', yes.status === 0 && track.engine === 'godot' && track.gameId && /\{bin\} --headless/.test(track.gate) && fs.existsSync(path.join(dir, 'engine/tin-moon/sim/sim.gd')) && fs.existsSync(path.join(dir, 'engine/tin-moon/tools/parity.gd')) && porter.length >= 2 && added.every((e) => e.meta?.lane === 'engine/tin-moon' && e.meta?.track === 'engine:godot') && /^true$/m.test(node('dv.mjs', "import { listDivisions } from './harness/divisions.mjs';\nconsole.log(Boolean(listDivisions().find((d) => d.id === 'engine')?.active));\n").stdout) && fs.existsSync(path.join(dir, 'studio/engine/PARITY.md')), yes.stdout + yes.stderr + JSON.stringify(track) + JSON.stringify(porter));
+  report('a yes starts the track: its folder from the Unity template, its record with the game ID, porter tasks in its lane, the department open', yes.status === 0 && track.engine === 'unity' && track.gameId && /unity\.mjs gate/.test(track.gate) && fs.existsSync(path.join(dir, 'engine/tin-moon/tools/SimCli')) && fs.existsSync(path.join(dir, 'engine/tin-moon/ProjectSettings/ProjectVersion.txt')) && porter.length >= 2 && added.every((e) => e.meta?.lane === 'engine/tin-moon' && e.meta?.track === 'engine:unity') && /^true$/m.test(node('dv.mjs', "import { listDivisions } from './harness/divisions.mjs';\nconsole.log(Boolean(listDivisions().find((d) => d.id === 'engine')?.active));\n").stdout) && fs.existsSync(path.join(dir, 'studio/engine/PARITY.md')), yes.stdout + yes.stderr + JSON.stringify(track) + JSON.stringify(porter));
   // Parity: the engine's results against the web game's, seed by seed (a stand-in engine here).
   fs.writeFileSync(path.join(dir, 'fake-parity.mjs'), "import { loadCartridge, runScenario } from './harness/cartridge.mjs';\nconst cart = await loadCartridge('tin-moon');\nconst off = process.env.OFF_BY ? Number(process.env.OFF_BY) : 0;\nfor (const s of process.argv[2].split(',').map(Number)) { const r = runScenario(cart, 'start-to-win', { seed: s }); console.log(JSON.stringify({ seed: s, outcome: r.outcome, tick: r.ticksRun + (s === 3 ? off : 0) })); }\n");
   fs.writeFileSync(path.join(dir, 'engine/tin-moon/engine.json'), JSON.stringify({ ...track, parity: { command: 'node fake-parity.mjs {seeds}', compare: ['outcome', 'tick'] } }, null, 2));
   const p1 = run(dir, 'node qa/parity.mjs', env);
   const p2 = run(dir, 'node qa/parity.mjs', { ...env, OFF_BY: '2' });
-  report('parity passes when the engine matches the web game, and fails naming the seed and the field when it doesn\'t', p1.status === 0 && /PASS 5 seeds agree on outcome and tick/.test(p1.stdout) && p2.status !== 0 && /seed 3: tick is \d+ on the web, \d+ in Godot 4/.test(p2.stderr), p1.stdout + p1.stderr + p2.stdout + p2.stderr);
+  report('parity passes when the engine matches the web game, and fails naming the seed and the field when it doesn\'t', p1.status === 0 && /PASS 5 seeds agree on outcome and tick/.test(p1.stdout) && p2.status !== 0 && /seed 3: tick is \d+ on the web, \d+ in Unity/.test(p2.stderr), p1.stdout + p1.stderr + p2.stdout + p2.stderr);
   // The gate: the engine's own headless run; a script error fails it even with exit 0.
-  const noEngine = run(dir, 'node scripts/check-engine.mjs', { ...env, PATH: path.dirname(process.execPath) });
-  report('without the engine installed, the engine gate fails and says what to set (STUDIO_GODOT)', noEngine.status !== 0 && /godot isn't installed[^\n]*STUDIO_GODOT/.test(noEngine.stderr), noEngine.stdout + noEngine.stderr);
-  fs.writeFileSync(path.join(dir, 'fake-gate.mjs'), "console.log('[gate] PASS test_sim.gd');\nif (process.env.BREAK) console.log('SCRIPT ERROR: Invalid call. Nonexistent function \\'foo\\' in base \\'Nil\\'.');\n");
+  fs.writeFileSync(path.join(dir, 'fake-gate.mjs'), "console.log('[gate] PASS');\nif (process.env.BREAK) console.log('SCRIPT ERROR: Invalid call. Nonexistent function \\'foo\\' in base \\'Nil\\'.');\n");
   fs.writeFileSync(path.join(dir, 'engine/tin-moon/engine.json'), JSON.stringify({ ...track, gate: 'node fake-gate.mjs' }, null, 2));
   const g1 = run(dir, 'node scripts/check-engine.mjs', env);
   const g2 = run(dir, 'node scripts/check-engine.mjs', { ...env, BREAK: '1' });
-  report('the engine gate passes a clean run and fails on a script error even when the engine exits 0', g1.status === 0 && /PASS Godot 4/.test(g1.stdout) && g2.status !== 0 && /1 script error/.test(g2.stderr), g1.stdout + g1.stderr + g2.stdout + g2.stderr);
+  report('the engine gate passes a clean run and fails on a script error even when the engine exits 0', g1.status === 0 && /PASS Unity/.test(g1.stdout) && g2.status !== 0 && /1 script error/.test(g2.stderr), g1.stdout + g1.stderr + g2.stdout + g2.stderr);
   // How the port is made is followed run by run: the engine log.
   const elog = fs.existsSync(path.join(dir, 'studio/engine/LOG.md')) ? fs.readFileSync(path.join(dir, 'studio/engine/LOG.md'), 'utf8') : '';
-  report('the engine track keeps its own log (start, gate, parity)', /track started: Godot 4/.test(elog) && /gate PASS/.test(elog) && /gate FAIL[^\n]*script error/.test(elog) && /parity FAIL on seeds/.test(elog), elog);
-  // 2.30h: a Godot run that only rendered smoke frames (no test ran) fails; the capture path is absolute.
-  fs.writeFileSync(path.join(dir, 'fake-gate-frames.mjs'), "console.log('[gate] PASS: 0 test script(s), 0 failure(s), 300 smoke frames');\n");
-  fs.writeFileSync(path.join(dir, 'engine/tin-moon/engine.json'), JSON.stringify({ ...track, gate: 'node fake-gate-frames.mjs' }, null, 2));
-  const g3 = run(dir, 'node scripts/check-engine.mjs', env);
-  fs.writeFileSync(path.join(dir, 'engine/tin-moon/engine.json'), JSON.stringify({ ...track, gate: 'node fake-gate.mjs' }, null, 2));
-  report('2.30h: the engine gate fails a Godot run that rendered smoke frames but ran no test', g3.status !== 0 && /frames alone are not a check/.test(g3.stderr), g3.stdout + g3.stderr);
+  report('the engine track keeps its own log (start, gate, parity)', /track started: Unity/.test(elog) && /gate PASS/.test(elog) && /gate FAIL[^\n]*script error/.test(elog) && /parity FAIL on seeds/.test(elog), elog);
   // Asset studio: approving the last design waiting moves it to assets/approved/ and asks for the next round.
   fs.mkdirSync(path.join(dir, 'assets/staging/props'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'assets/staging/props/lamp.png'), 'png');
@@ -1617,18 +1596,6 @@ if (inShard()) {
   const asset = get('/assets/index-abc.js');
   playP.kill();
   report('npm run play serves a bundled build whose files load from the root (/assets/…)', /^200/.test(page) && /^200 console\.log\("a bundled game"\)/.test(asset), `${page} | ${asset}`);
-  // The real thing, when a Godot is installed: the template's port matches the web game, and its gate passes.
-  const godot = process.env.STUDIO_GODOT || (spawnSync(process.platform === 'win32' ? 'where' : 'which', ['godot'], { windowsHide: true }).status === 0 ? 'godot' : null);
-  if (godot) {
-    const tpl = path.join(dir, 'engine/_godot');
-    spawnSync(godot, ['--headless', '--path', tpl, '--import'], { windowsHide: true, encoding: 'utf8', timeout: 180000 });
-    const out = spawnSync(godot, ['--headless', '--path', tpl, '--script', 'res://tools/parity.gd', '--', '1,2,3,1337'], { windowsHide: true, encoding: 'utf8', timeout: 180000 });
-    const lines = String(out.stdout).split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l));
-    const web = JSON.parse(node('webp.mjs', "import { loadCartridge, runScenario } from './harness/cartridge.mjs';\nconst cart = await loadCartridge('example-sim');\nconsole.log(JSON.stringify([1, 2, 3, 1337].map((s) => { const r = runScenario(cart, 'start-to-win', { seed: s }); return { seed: s, outcome: r.outcome, tick: r.ticksRun, 'resources.credits': r.state.resources.credits }; })));\n").stdout || '[]');
-    report('with Godot installed: the shipped Godot port matches the web game on outcome, tick and credits (seeds 1, 2, 3, 1337)', lines.length === 4 && JSON.stringify(lines.map((l) => [l.seed, l.outcome, l.tick, l['resources.credits']])) === JSON.stringify(web.map((w) => [w.seed, w.outcome, w.tick, w['resources.credits']])), JSON.stringify(lines) + JSON.stringify(web) + out.stderr);
-    const gate = spawnSync(godot, ['--headless', '--path', tpl, '--script', 'res://tools/gate.gd'], { windowsHide: true, encoding: 'utf8', timeout: 180000 });
-    report('with Godot installed: the template\'s gate runs its tests and a smoke run, and passes', gate.status === 0 && /\[gate\] PASS: [1-9]\d* test script\(s\), 0 failure/.test(gate.stdout) && !/SCRIPT ERROR/.test(gate.stdout + gate.stderr), gate.stdout + gate.stderr);
-  } else console.log('[selftest] note: no Godot (set STUDIO_GODOT) so the real template parity and gate were not run');
 }
 
 // Pace and timed questions: the game dev chooses how fast; the Producer may decide when the dev is slow, never on protected topics.
@@ -2280,14 +2247,14 @@ console.log(JSON.stringify({ before: before.show, roles: before.roles.length, af
   report('the warning never blocks: an agent on the top tier still starts', !/Not started/.test(startTop.stdout + startTop.stderr) && fs.existsSync(path.join(dir, '.studio/agents/mw-1.json')), startTop.stdout + startTop.stderr);
   // Cheat sheet: at most 3 matching tricks, attached to the brief.
   const cs = probe(`import * as c from ${u('harness/cheatsheet.mjs')};
-console.log(JSON.stringify({ n: c.readCheatsheet().length, m: c.matchTricks('Add Godot unit tests for the elevator'), none: c.matchTricks('zzzz qqqq') }));`);
-  report('studio/CHEATSHEET.md parses, stays under 150 lines, and a Godot test task matches at most 3 tricks including Gut', cs.n > 20 && fs.readFileSync(path.join(dir, 'studio/CHEATSHEET.md'), 'utf8').split('\n').length < 150 && cs.m?.length === 3 && cs.m.some((t) => /bitwes\/Gut/.test(t.text)) && cs.none?.length === 0, JSON.stringify(cs).slice(0, 1500));
-  const tid = (run(dir, 'node harness/task.mjs add "Godot unit tests for the elevator" --role builder --priority P1').stdout.match(/"id": "(T-\d+)"/) || [])[1];
+console.log(JSON.stringify({ n: c.readCheatsheet().length, m: c.matchTricks('Add sprite animation and sound effects audio for the elevator'), none: c.matchTricks('zzzz qqqq') }));`);
+  report('studio/CHEATSHEET.md parses, stays under 150 lines, and an art and sound task matches at most 3 tricks including the sound check', cs.n > 20 && fs.readFileSync(path.join(dir, 'studio/CHEATSHEET.md'), 'utf8').split('\n').length < 150 && cs.m?.length === 3 && cs.m.some((t) => /Leonxlnx\/earshot/.test(t.text)) && cs.none?.length === 0, JSON.stringify(cs).slice(0, 1500));
+  const tid = (run(dir, 'node harness/task.mjs add "Add sprite animation and sound effects audio for the elevator" --role builder --priority P1').stdout.match(/"id": "(T-\d+)"/) || [])[1];
   const att = run(dir, `node harness/cheatsheet.mjs attach ${tid} --by producer-1`);
   fs.mkdirSync(path.join(dir, 'studio/handoffs'), { recursive: true });
   fs.writeFileSync(path.join(dir, `studio/handoffs/${tid}.md`), `# Handoff ${tid}\n\nOLDEST-NOTE ${'x'.repeat(5000)}\nNEWEST-NOTE: next step is the elevator test\n`);
   const brief = run(dir, `node harness/focus.mjs ${tid}`).stdout;
-  report('cheatsheet attach puts the tricks in the task\'s brief as pre-approved, by whoever assigned it', att.status === 0 && /bitwes\/Gut/.test(att.stdout) && /## Pre-approved tricks for this task \(studio\/CHEATSHEET\.md, approved by producer-1\)/.test(brief) && /without asking\. Anything not listed here follows the normal approval rules/.test(brief) && /C-\d+ .*bitwes\/Gut/.test(brief), att.stdout + att.stderr + brief.slice(0, 2000));
+  report('cheatsheet attach puts the tricks in the task\'s brief as pre-approved, by whoever assigned it', att.status === 0 && /Leonxlnx\/earshot/.test(att.stdout) && /## Pre-approved tricks for this task \(studio\/CHEATSHEET\.md, approved by producer-1\)/.test(brief) && /without asking\. Anything not listed here follows the normal approval rules/.test(brief) && /C-\d+ .*Leonxlnx\/earshot/.test(brief), att.stdout + att.stderr + brief.slice(0, 2000));
   const pre = fs.readFileSync(path.join(dir, '.studio/events.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.type === 'cheatsheet.preapproved' && e.task === tid).pop();
   report('the pre-approval is recorded: task id, trick ids, approved_by', pre?.meta?.task === tid && pre.meta.approved_by === 'producer-1' && pre.meta.tricks?.length >= 1 && pre.meta.tricks.length <= 3 && pre.meta.tricks.every((x) => /^C-\d+$/.test(x)), JSON.stringify(pre));
   const dm = probe(`import * as c from ${u('harness/cheatsheet.mjs')};
@@ -2371,7 +2338,7 @@ console.log(JSON.stringify({ lic: ids('Fix the licence text in the credits'), mo
   fs.writeFileSync(path.join(dir, 'studio', 'bible', 'bible.json'), JSON.stringify({ version: 1, answers: {}, pillars: [], phases: { 1: {}, 2: {}, 3: {} }, layers: {}, signed: { by: 'trever', at: new Date().toISOString() }, phase: { open: 1, history: [{ phase: 1, at: new Date().toISOString(), by: 'trever', reason: 'Bible signed' }] } }));
   fs.writeFileSync(path.join(dir, 'studio', 'bible', 'PHASE-1-EXIT.md'), '- [ ] floors 1-3 playable\n');
   const gated = run(dir, 'node harness/bible.mjs phase open 2 --by trever');
-  const agentNow = run(dir, 'node harness/bible.mjs phase open 2 --now "port to Godot now" --by builder-1');
+  const agentNow = run(dir, 'node harness/bible.mjs phase open 2 --now "port to Unity now" --by builder-1');
   const now2 = run(dir, 'node harness/bible.mjs phase open 2 --now "start Phase 2 now" --by trever');
   const bj = JSON.parse(fs.readFileSync(path.join(dir, 'studio', 'bible', 'bible.json'), 'utf8'));
   const ov = ev().find((e) => e.type === 'bible.phase_override');
@@ -2400,10 +2367,10 @@ w.setWatchdog(true, 'trever');
 const on = await w.watchdogPass();
 console.log(JSON.stringify({ off, still, on, parked: readHolds()['${t3.id}']?.parked?.by }));`);
   report('the watchdog is off by default and does nothing; turned on, it parks a task handed back 3 times in 2 h', wd.off?.on === false && !wd.still && wd.on?.on === true && wd.parked === 'watchdog' && wd.on.actions.some((a) => a.kind === 'park'), JSON.stringify(wd).slice(0, 800));
-  // Plugins: godot-mcp and ccusage are listed and off; Serena's dashboard never opens over the War Room.
+  // Plugins: ccusage is listed and off; Serena's dashboard never opens over the War Room.
   const pl = JSON.parse(fs.readFileSync(path.join(dir, 'studio', 'plugins.json'), 'utf8')).plugins;
   const by = (id) => pl.find((p) => p.id === id);
-  report('godot-mcp and ccusage are opt-in plugins (off, pinned); Serena starts with its dashboard closed', by('godot-mcp')?.enabled === false && /@0\.1\.1$/.test(by('godot-mcp').mcp.args.at(-1)) && by('ccusage')?.enabled === false && by('ccusage').ledger.args.includes('--json') && by('serena').mcp.args.join(' ').includes('--open-web-dashboard false'), '');
+  report('ccusage is an opt-in plugin (off); Serena starts with its dashboard closed', by('ccusage')?.enabled === false && by('ccusage').ledger.args.includes('--json') && by('serena').mcp.args.join(' ').includes('--open-web-dashboard false'), '');
   const ccOff = run(dir, 'node harness/budget.mjs ccusage');
   const plugFile = path.join(dir, 'studio', 'plugins.json');
   const plugCfg = JSON.parse(fs.readFileSync(plugFile, 'utf8'));
@@ -2816,7 +2783,7 @@ if (inShard()) {
 
 // 2.30g: token savers. The kickoff's fixed part is the same bytes for every session of a role, the
 // ledger measures it, cache writes are read from Claude's own usage, the hooks trim / guard / gate, token
-// norms flag (never cap), verdicts become notes in briefs, and the Godot unit gate skips or reports.
+// norms flag (never cap), verdicts become notes in briefs.
 if (inShard()) {
   const dir = copyRepo();
   const u = fileUrlRelOf(dir);
@@ -2855,8 +2822,8 @@ console.log(JSON.stringify({ same: a.stable === b.stable, named: /claude-a|codex
   report('2.30g: the trim hook keeps the failure and the tail of long output, saves the full text, and leaves short output alone', Boolean(to) && /planted failure/.test(to) && /tail 59/.test(to) && !/line 5\n/.test(to) && fs.existsSync(path.join(dir, '.studio', 'trimmed', 'tu1.log')) && small.stdout.trim() === '', `${t.stdout.slice(0, 400)}${t.stderr}`);
   const g1 = hook('guard-paths.mjs', { tool_name: 'Read', tool_input: { file_path: `${dir}/node_modules/x/index.js` } });
   const g2 = hook('guard-paths.mjs', { tool_name: 'Bash', tool_input: { command: 'npm run build && node build/serve.mjs' } });
-  const g3 = hook('guard-paths.mjs', { tool_name: 'Bash', tool_input: { command: 'rg foo game/godot/.godot/imported' } });
-  report('2.30g: the path guard denies reads of node_modules / build / .godot and lets running a build through', /"deny"/.test(g1.stdout) && g2.stdout.trim() === '' && /"deny"/.test(g3.stdout), JSON.stringify([g1.stdout, g2.stdout, g3.stdout]));
+  const g3 = hook('guard-paths.mjs', { tool_name: 'Bash', tool_input: { command: 'rg foo game/x/node_modules/imported' } });
+  report('2.30g: the path guard denies reads of node_modules / build and lets running a build through', /"deny"/.test(g1.stdout) && g2.stdout.trim() === '' && /"deny"/.test(g3.stdout), JSON.stringify([g1.stdout, g2.stdout, g3.stdout]));
   const s0 = hook('stop-gate.mjs', { stop_hook_active: false });
   const s1 = hook('stop-gate.mjs', { stop_hook_active: true }, { STUDIO_LOCK_OWNER: 'builder-1' });
   report('2.30g: the stop gate stays out of a person\'s session and never loops', s0.status === 0 && s0.stdout.trim() === '' && s1.status === 0 && s1.stdout.trim() === '', JSON.stringify([s0.stdout, s1.stdout]));
@@ -2878,23 +2845,13 @@ addVerdictNote({ by: 'hatch', verdict: '❌', on: null, comment: 'ships all foll
 addVerdictNote({ by: 'hatch', verdict: '✅', on: 'T-7', comment: 'upkeep finally drains money' });
 console.log(JSON.stringify({ a: notesForBrief({ id: 'T-9', title: 'Give ships varied paths', role: 'builder' }), b: notesForBrief({ id: 'T-7', title: 'x', role: 'builder' }), c: notesForBrief({ id: 'T-1', title: 'Docs: credits', role: 'docs' }) }));`);
   report('2.30g: verdict notes reach the briefs they touch as context, not rules', /context, not rules/.test(vn.a || '') && /same path/.test(vn.a) && /upkeep/.test(vn.b || '') && vn.c === '', JSON.stringify(vn).slice(0, 600));
-  const gr = probe(`import fs from 'node:fs'; import path from 'node:path'; import { runnerFor } from ${u('harness/godot-unit.mjs')};
-const p = fs.mkdtempSync(path.join(process.cwd(), 'gr-')); fs.mkdirSync(path.join(p, 'addons', 'gdUnit4'), { recursive: true });
-fs.writeFileSync(path.join(p, 'addons', 'gdUnit4', 'runtest.sh'), '');
-const a = runnerFor(p, 'win32'), b = runnerFor(p, 'linux');
-fs.writeFileSync(path.join(p, 'addons', 'gdUnit4', 'runtest.cmd'), '');
-const c = runnerFor(p, 'win32'); fs.rmSync(p, { recursive: true, force: true });
-console.log(JSON.stringify({ a, b, c }));`);
-  report('2.30g: on Windows the godot-unit gate runs runtest.cmd, or runtest.sh through sh, never a bare .sh in cmd.exe', gr.a?.file === 'sh' && gr.a.shell === false && /runtest\.sh$/.test(gr.a.pre[0]) && /runtest\.sh$/.test(gr.b?.file || '') && /runtest\.cmd$/.test(gr.c?.file || ''), JSON.stringify(gr).slice(0, 600));
-  const gu = run(dir, 'node harness/godot-unit.mjs --changed');
-  report('2.30g: the godot-unit gate skips cleanly when the game has no Godot project or has not opted in', gu.status === 0 && /skipped/.test(gu.stdout), `${gu.stdout}${gu.stderr}`);
   const ss = run(dir, 'node scripts/session-start.mjs', { STUDIO_ROLE: 'builder', STUDIO_LOCK_OWNER: 'builder-1' });
   report('2.30g: a launched session gets one fixed session-start line, so the kickoff stays first in the cache', ss.stdout.trim() === 'Session start: launched by the studio; your kickoff has your task.', ss.stdout.slice(0, 300));
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
 // 2.30h: design fidelity, the Director's flow, reasoning-only replies, model limits as awareness, the CI
-// watch, GDScript parse failures and the lock version (qa/selftest-230h.mjs).
+// watch, and the lock version (qa/selftest-230h.mjs).
 if (inShard('selftest-230h')) {
   const dir = copyRepo();
   const { selftest230h } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-230h.mjs')).href);
@@ -3052,14 +3009,6 @@ if (inShard('selftest-241')) {
   const dir = copyRepo();
   const { selftest241 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-241.mjs')).href);
   await selftest241({ dir, run, report, tmpRoot });
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
-}
-
-// 2.42.0: Godot versions agree (qa/selftest-242.mjs).
-if (inShard('selftest-242')) {
-  const dir = copyRepo();
-  const { selftest242 } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-242.mjs')).href);
-  await selftest242({ dir, run, report, tmpRoot });
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
 }
 
@@ -3414,7 +3363,7 @@ if (inShard('selftest-259e')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// 2.59.0: a render task on a game that isn't a Godot project captures with the game's own command (its manifest's
+// 2.59.0: a render task captures with the game's own command (its manifest's
 // "visual": { "capture": ... }); task done's hint names the right route (qa/selftest-259f.mjs).
 if (inShard('selftest-259f')) {
   const dir = copyRepo();
@@ -4066,15 +4015,6 @@ if (inShard('selftest-276g')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// 2.76.0 (l): the Communicator (harness/communicator.mjs): the 30-minute status post and the alerts that tag exactly who
-// must act (orchestrator, key holder, owner), dedup, quiet hours, beta mode, the Line Producer's status, the webhook kept secret.
-if (inShard('selftest-276l')) {
-  const dir = copyRepo();
-  const { selftest276L } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-276l.mjs')).href);
-  await selftest276L({ dir, run, report, tmpRoot, root });
-  try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
-}
-
 // 2.76.0 (k): the Line Producer (harness/line-producer.mjs): why each waiting task waits, chain-breakers first on the top
 // model, size routing, mechanical fixes (dead holders' locks, a lost train lane copy, past-due cooldowns), the rig's
 // builder target, the expansion share and its one Director slice, the Producer note, the supervisor following the plan.
@@ -4544,7 +4484,7 @@ if (inShard('selftest-2792a')) {
 }
 
 // 2.80 (d): small fixes from the crew's trials (aider start with no task, ask subcommands, BOM in game.json, landing build,
-// board-only paths, dry-run status, godot-unit N/A, telemetry noise).
+// board-only paths, dry-run status, telemetry noise).
 if (inShard('selftest-280d')) {
   const dir = copyRepo();
   const { selftest280D } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-280d.mjs')).href);

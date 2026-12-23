@@ -156,8 +156,8 @@ await check('3b. the visual gate at task done is on only for a declared capture;
 
 await check('3. the Unity track has a capture command, unity-capture validates 1x/PNGs/goldens & emits visual-capture.json', async () => {
   const { ENGINES } = await imp('harness/engine.mjs');
-  if (!ENGINES.unity?.capture || ENGINES.unreal?.capture !== null) {
-    return [false, `ENGINES.unity.capture=${ENGINES.unity?.capture}, unreal=${ENGINES.unreal?.capture}`];
+  if (!ENGINES.unity?.capture) {
+    return [false, `ENGINES.unity.capture=${ENGINES.unity?.capture}`];
   }
   if (!exists('harness/unity-capture.mjs')) return [false, 'harness/unity-capture.mjs missing'];
   const uc = await imp('harness/unity-capture.mjs');

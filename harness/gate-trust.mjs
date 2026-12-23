@@ -178,7 +178,7 @@ export function recordTrust(rec, studioDirs = []) {
 
 /** Folder names under the read paths whose ignored contents are build or dependency output, never read as input. */
 // 2.76.0 (B-85): .vite-cache and .tsbuild (a per-checkout Vite cache and tsbuildinfo folder a game's build writes) too.
-const OUTPUT_DIRS = new Set(['node_modules', 'dist', 'build', 'out', 'coverage', '.vite', '.vite-cache', '.tsbuild', '.cache', '.turbo', '.parcel-cache', '.nyc_output', 'test-results', 'playwright-report', 'blob-report', '.godot', 'captures', 'export', 'exports', '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.next', '.nuxt', '.svelte-kit', 'reports', 'Library', 'Temp', 'obj', 'Logs']);
+const OUTPUT_DIRS = new Set(['node_modules', 'dist', 'build', 'out', 'coverage', '.vite', '.vite-cache', '.tsbuild', '.cache', '.turbo', '.parcel-cache', '.nyc_output', 'test-results', 'playwright-report', 'blob-report', 'captures', 'export', 'exports', '__pycache__', '.pytest_cache', '.mypy_cache', '.ruff_cache', '.next', '.nuxt', '.svelte-kit', 'reports', 'Library', 'Temp', 'obj', 'Logs']);
 const HARMLESS_FILE = /(^|\/)(\.DS_Store|Thumbs\.db|desktop\.ini)$|\.(log|tsbuildinfo|pyc|blend1)$|(^|\/)\.[^/]+\.tmp$/i;
 /** Root-level files a test runner or npm reads (an untracked or ignored one there counts too). */
 const ROOT_INPUT = /^((vitest|vite|jest|playwright|babel|karma|cypress|webpack|rollup)\.config\.[^/]+|vitest\.workspace\.[^/]+|\.npmrc|\.yarnrc(\.yml)?|\.babelrc(\.[^/]+)?|tsconfig[^/]*\.json|package\.json|\.mocharc(\.[^/]+)?|pytest\.ini|conftest\.py|sitecustomize\.py|setup\.(c|m)?[jt]s)$/i;

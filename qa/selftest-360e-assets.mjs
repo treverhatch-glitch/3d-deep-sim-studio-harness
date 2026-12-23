@@ -1,7 +1,7 @@
 /**
  * qa/selftest-360e-assets.mjs — unit 360e's asset checks: the commands listed (e14), `art approve` on a factory-made asset moving every
  * file beside the model and replacing the pending ledger row (e15), and `asset make` writing no "not done" event on its pseudo-task (e16).
- * A node script stands in for Blender (it is never proof that Blender ran, docs/REAL-RUNS.md).
+ * A node script stands in for Blender (it is never proof that Blender ran).
  */
 import fs from 'node:fs';
 import path from 'node:path';

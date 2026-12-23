@@ -26,7 +26,7 @@ standing with GitHub and model providers, and they keep a many-agent team fast a
   that behaviour on.
 - **Cheap model prepares, strong model executes.** `npm run brief -- <ID> --model` has a local or
   free model draft a 300-word brief and a script check it, so the expensive model reads that, not
-  your whole history. It skips the model when the history is already short (`docs/ROUTING.md`).
+  your whole history. It skips the model when the history is already short.
 - **Keys live only in `.env`.** It is gitignored; `node scripts/secret-scan.mjs` checks what git would
   publish.
 
@@ -87,7 +87,7 @@ standing with GitHub and model providers, and they keep a many-agent team fast a
 
 ## Before a test with real API keys
 
-See `docs/STRESS-TEST.md`. In short: run it in a private copy, set `STUDIO_DAILY_TOKEN_CAP` first,
+See. In short: run it in a private copy, set `STUDIO_DAILY_TOKEN_CAP` first,
 start from `npm run studio:reset`, check models with `npm run models:check`, and keep the supervisor
 running (`npm run studio:start`) so the watcher and retros run.
 

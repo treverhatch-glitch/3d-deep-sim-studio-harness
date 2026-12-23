@@ -14,7 +14,7 @@ npm run onboard -- --path ../my-game --name "My Game"             # then write
 
 The scan only reads the game's folder. It writes `studio/game/GAME.md` (the fact sheet), `studio/game/inventory.json` (the
 raw scan), onboarding tasks in `studio/NEXT.md` and a Producer-log note. It detects engine and tools, run commands, tests,
-code size by language, assets, TODOs, and every call that makes a run unrepeatable (`Math.random`, `Date.now`, Godot `randi`,
+code size by language, assets, TODOs, and every call that makes a run unrepeatable (`Math.random`, `Date.now`,
 Unity `Random` and `Time.deltaTime`). Rerun any time: it keeps your filled-in fact sheet unless `--force`, and never queues the
 same task twice.
 
@@ -347,14 +347,14 @@ person's release, B verifies the whole game and needs its Golden-Reason / Pin-Mo
 
 ## Path-scoped gates and parallel tracks (2.30p)
 
-A game with more than one build (a browser build under `web/`, an engine build under `godot/`) should scope its gates:
+A game with more than one build (a browser build under `web/`, an engine build under `engine/`) should scope its gates:
 
 ```json
 {
   "shared": ["data/rules/**"],
   "gates": [
     { "id": "playtest", "command": "npm run playtest", "paths": ["web/mygame/**", "tools/mygame/**"], "track": "web" },
-    { "id": "engine-smoke", "command": "npm run godot-unit", "paths": ["godot/**"], "track": "engine" }
+    { "id": "engine-smoke", "command": "npm run engine:sim", "paths": ["engine/**"], "track": "engine:unity" }
   ]
 }
 ```

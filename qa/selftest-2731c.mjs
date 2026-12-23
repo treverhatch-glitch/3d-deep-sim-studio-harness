@@ -25,8 +25,6 @@ export const CP_FUNCTIONS = ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile
  */
 export const VISIBLE = [
   { file: 'harness/engine.mjs', call: "spawnSync(cmd, { cwd: REPO_ROOT, shell: true, encoding: 'utf8', timeout: 10 * 60000 })", why: '`npm run engine -- capture` runs the engine track\'s capture command, which renders frames in a real window: a window started hidden may render nothing' },
-  { file: 'harness/visual-proof.mjs', call: "spawnSync('xvfb-run', ['-a', '-s', '-screen 0 1280x720x24', bin, ...runArgs], opts)", why: 'the visual proof\'s Godot capture run (not --headless) renders the named cameras in a real window (Linux: a virtual display)' },
-  { file: 'harness/visual-proof.mjs', call: 'spawnSync(bin, runArgs, opts)', why: 'the visual proof\'s Godot capture run (not --headless) renders the named cameras in a real window' },
   { file: 'harness/visual-proof.mjs', call: "spawnSync(cmd, { cwd: REPO_ROOT, shell: true, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, env: rv.env })", why: 'the game\'s own visual capture command (its game config\'s capture line) may render in a real window' },
 ];
 

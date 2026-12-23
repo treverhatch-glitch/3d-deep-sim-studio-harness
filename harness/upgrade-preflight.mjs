@@ -5,7 +5,7 @@
  * One line per item (PASS / WARN / FAIL / INFO), a Fix line under each WARN and FAIL; exit 1 on any FAIL. Items: node,
  * git (2.34), checkout, board, owner-key (FAIL if studio/keys/owner-ed25519.pub.pem is not
  * committed), signatures (qa/protected-check.mjs), disk / ram (STUDIO_DISK_MIN_FREE_GB, STUDIO_PREFLIGHT_MIN_RAM_GB
- * 4), pull-trap (WARN), tools (STUDIO_UNITY, GODOT_BIN), webhook (STUDIO_REPORT_WEBHOOK, never printed; FAIL when .env is tracked),
+ * 4), pull-trap (WARN), tools (STUDIO_UNITY), webhook (STUDIO_REPORT_WEBHOOK, never printed; FAIL when .env is tracked),
  * policy (studio/policy.json, delegation.json, autonomy.json, overseer.json must parse), dotenv-identity
  * (STUDIO_LOCK_OWNER, STUDIO_ROLE, STUDIO_AGENT, STUDIO_MAIN_ROOT in .env), lanes, long-run/…, game-tests/… (FAIL: no
  * "focus" command; a file named in STUDIO_TEST_QUARANTINE or STUDIO_TEST_EXCLUDE still listed). No harness imports.
@@ -205,7 +205,7 @@ async function checkMachine(root, env) {
 
 function checkTools(env) {
   const outL = [];
-  for (const [k, what] of [['STUDIO_UNITY', 'the Unity editor'], ['GODOT_BIN', 'the Godot binary']]) {
+  for (const [k, what] of [['STUDIO_UNITY', 'the Unity editor']]) {
     const v = String(env[k] || '').trim();
     if (!v) continue;
     const found = which(v, env);

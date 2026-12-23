@@ -3,7 +3,7 @@
  * harness/cheatsheet.mjs — the cheat sheet check: matches a task to tricks in studio/CHEATSHEET.md and pre-approves
  * them.
  *   npm run cheatsheet -- match "<task title or tags>"      up to 3 matching lines from studio/CHEATSHEET.md
- *   npm run cheatsheet -- attach T-123 [--tags godot,test] [--by <name>]   attach them to the task's brief
+ *   npm run cheatsheet -- attach T-123 [--tags unity,test] [--by <name>]   attach them to the task's brief
  *   npm run cheatsheet -- show T-123
  *   npm run cheatsheet -- cap [N]     the Director's per-task trick cap (default 3, 1 to 6); --max N overrides it once
  * Before a task is handed out, its title and tags are matched against the [tags] of each CHEATSHEET.md line, and up to
@@ -59,19 +59,18 @@ const words = (s) => String(s || '').toLowerCase().split(/[^a-z0-9.]+/).filter((
  * 2.54.0 (P-026): the engines the game uses: its engine track (engine/<game>/engine.json) and a Godot project
  * in the game folder. null when there is no game yet (the template), which filters nothing.
  */
-export const ENGINE_TAGS = ['godot', 'unity', 'unreal'];
+export const ENGINE_TAGS = ['unity'];
 export function gameEngines(root = REPO_ROOT) {
   let name = process.env.STUDIO_GAME || null;
   if (!name) try { name = readJson(path.join(root, 'studio', 'game.json'), {}).game || null; } catch {}
   if (!name) return null;
   const out = new Set();
   try { const t = JSON.parse(fs.readFileSync(path.join(root, 'engine', name, 'engine.json'), 'utf8')); if (t.engine) out.add(String(t.engine).toLowerCase()); } catch {}
-  for (const d of [`game/${name}`, `web/${name}`]) if (fs.existsSync(path.join(root, d, 'project.godot'))) out.add('godot');
   return out;
 }
 
 export function matchTricks(text, { tags = [], entries = readCheatsheet(), max = trickCap(), forRole = 'agent', engines = gameEngines() } = {}) {
-  // An engine's tools only for a game that uses that engine (a web game with a Unity port gets no Godot tools).
+  // An engine's tools only for a game that uses that engine.
   if (engines) entries = entries.filter((e) => !e.tags.some((t) => ENGINE_TAGS.includes(t) && !engines.has(t)));
   // Director lines are for planning; the rest are for the work itself.
   entries = entries.filter((e) => (forRole === 'director') === e.tags.includes('director'));

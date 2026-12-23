@@ -11,7 +11,6 @@
  */
 import fs from 'node:fs';
 import { notesForBrief } from './verdict-notes.mjs';
-import { failuresForBrief as godotFailuresForBrief } from './godot-unit.mjs';
 const safe = (fn) => {
   try {
     return fn() || '';
@@ -186,7 +185,7 @@ export function buildFocus(taskId, agent = null, opts = {}) {
   const compact = who.arm === 'compact';
   const about = { ...added?.meta, id: taskId, title: task.title, lane: lane || added?.meta?.lane };
   const evidence = evidenceFor({ task: about, handoff: readTaskHandoff(taskId), namedFiles });
-  return { arm: who.arm, evidence, identityLabel: who.label, items: safe(() => itemsOf(taskId)) || [], follow, ranges, vision, task, check, skill, size, causedBy, anchors, handoff: readTaskHandoff(taskId), tricks: readAttached(taskId)?.tricks || [], tricksBy: readAttached(taskId)?.preapproved?.approvedBy || null, mine, others, offLimits, lessons: compact ? lessons.filter((l) => l.hits >= 2).slice(0, 1) : lessons, gates, red, meetingNotes, agent, prepared, historyWords, identity, roleRefusals, roleLessons, voice, verdictNotes: safe(() => notesForBrief({ id: task.id, title: task.title, role: task.role })), godotFailures: safe(() => godotFailuresForBrief()), inbox: safe(() => inboxForBrief(task.id)) || null, conductor: safe(() => conductorForBrief(task.id)) || null };
+  return { arm: who.arm, evidence, identityLabel: who.label, items: safe(() => itemsOf(taskId)) || [], follow, ranges, vision, task, check, skill, size, causedBy, anchors, handoff: readTaskHandoff(taskId), tricks: readAttached(taskId)?.tricks || [], tricksBy: readAttached(taskId)?.preapproved?.approvedBy || null, mine, others, offLimits, lessons: compact ? lessons.filter((l) => l.hits >= 2).slice(0, 1) : lessons, gates, red, meetingNotes, agent, prepared, historyWords, identity, roleRefusals, roleLessons, voice, verdictNotes: safe(() => notesForBrief({ id: task.id, title: task.title, role: task.role })), inbox: safe(() => inboxForBrief(task.id)) || null, conductor: safe(() => conductorForBrief(task.id)) || null };
 }
 
 export function renderVoice(v) {
@@ -250,8 +249,6 @@ export function renderFocus(f) {
   if (f.prepared) L.push('', '## Prepared brief', `A short summary of this task's history is in \`${f.prepared}\`. Read it instead of the event log.`);
   else if (f.historyWords >= 500) L.push('', '## Long history', `This task has ${f.historyWords} words of history. Run \`npm run brief -- ${f.task.id}\` for a 300-word summary (a cheap or local model drafts it, a script checks it).`);
   if (f.tricks?.length) L.push('', `## Pre-approved tricks for this task (studio/CHEATSHEET.md, approved by ${f.tricksBy || 'the assigner'})`, 'Use these for this task without asking. Anything not listed here follows the normal approval rules.', ...f.tricks.map((t) => `- ${t.id ? `${t.id} ` : ''}${t.text}`));
-  // The failing Godot unit tests (the hand-off, meeting and review notes are in the marked block above).
-  if (f.godotFailures) L.push('', f.godotFailures.trim());
   L.push('', '## Stay in your lane');
   L.push(f.mine.length ? `- You hold: ${f.mine.map((l) => `\`${l.key}\``).join(', ')}` : `- Claim the files you will touch first: \`node harness/lock.mjs claim path:<folder> --owner ${a}\``);
   L.push(f.others.length ? `- Others hold (don't edit): ${f.others.map((l) => `\`${l.key}\` (${l.owner})`).join(', ')}` : '- Nobody else holds anything right now.');

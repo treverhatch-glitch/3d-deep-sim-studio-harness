@@ -247,7 +247,7 @@ let heavyLock = null;
     }
   }
 }
-// The record names HEAD from before the first gate; the tree is dirty if it was then or is at the end (.godot/, *.import, *.uid
+// The record names HEAD from before the first gate; the tree is dirty if it was then or is at the end (*.import, *.uid
 // don't count). task done trusts a verify only for this commit on a clean tree (harness/done-check.mjs gatesAfter).
 const gitOut = (args) => { try { const r = spawnSync('git', args, { windowsHide: true, cwd: root, encoding: 'utf8' }); return r.status === 0 ? r.stdout : null; } catch { return null; } };
 // Nor does a file that differs only in line endings (harness/eol-only.mjs).

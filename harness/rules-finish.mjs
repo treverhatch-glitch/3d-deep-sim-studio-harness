@@ -7,7 +7,7 @@
  *                 run once more by themselves with their own limit (rules-limits.mjs finishLimit). The merged result
  *                 is the check's verdict, so the land run gets the ordinary rules green. Signal rules_finish_run;
  *   timeoutAlert  a check that still ends without a verdict is an alert (signal rules_timeout, posted tagged by the
- *                 Communicator): which part, and what the land run now costs by this studio's own record.
+ *                 webhook): which part, and what the land run now costs by this studio's own record.
  * rules.limits.finish false: none. finishMaxParts: the most parts it takes (a quarter of the check's, at least one).
  */
 import path from 'node:path';
@@ -65,7 +65,7 @@ const endLine = (engine, result, names, lim, seconds) => (result === 'timeout'
     : `[engine-rules] ${engine}: the second run is ${result === 'pass' ? 'green' : 'red'} in ${mins(seconds)} min (${names}): `
       + 'the check has its verdict');
 
-/** One line for the Communicator when the second run settled the check. A queue that fails is said, never thrown. */
+/** One line for the owner's webhook when the second run settled the check. A queue that fails is said, never thrown. */
 function tellSettled({ job, engine, names, wholeMin, result, seconds, kept, log, notice }) {
   const text = `Rules check${job.train ? ` of train ${job.train}` : ''} (${engine}): ${names} ran past the ${r2(wholeMin)} min limit. `
     + `Run again alone: ${result === 'pass' ? 'green' : 'red'} in ${mins(seconds)} min. The other ${kept} part(s) were kept, so the `
@@ -146,7 +146,7 @@ export function landExtraMin(root, engine, { fold = foldRuns } = {}) {
 
 /**
  * The alert of a rules check that timed out and judged no lane. no: the run's result ({ why, timedOut, notRun,
- * timeoutMin, groups, finish }). Writes the signal rules_timeout (the Communicator posts it, tagged) and returns its
+ * timeoutMin, groups, finish }). Writes the signal rules_timeout (the webhook posts it) and returns its
  * text; null when there is nothing to say (no timeout, or a check ahead, which no land run waits for).
  */
 export function timeoutAlert({ root, engine, train = '', no, ahead = false, log = () => {}, deps = {} } = {}) {

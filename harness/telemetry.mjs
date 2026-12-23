@@ -6,7 +6,7 @@
  * .studio/telemetry/<type>.json (count, top keys, the last one's facts) and writes ONE `<type>.summary` event per
  * 60 minutes: by the first occurrence after the hour, or by flushTelemetry() (the
  * supervisor's pass), so a quiet type still reports.
- * Only types NOTHING reads per event are routed here (docs/METRICS.md "Telemetry"); hotspot.overlap, task.overlap,
+ * Only types NOTHING reads per event are routed here; hotspot.overlap, task.overlap,
  * skill.follow, watch.report and agent.heartbeat are read by plan-waves, next-board, scorecard, retro and metrics, so
  * they stay one event each. STUDIO_TELEMETRY=full writes the per-event lines again; counter files are left alone.
  */

@@ -1,6 +1,6 @@
 /**
  * qa/selftest-360c.mjs — 3.60 (c): the playthrough bridge inside the Unity template (engine/_unity), checked as text.
- * No Unity runs here: the online Unity job compiles the C# and runs its Play Mode tests (docs/REAL-RUNS.md).
+ * No Unity runs here: the online Unity job compiles the C# and runs its Play Mode tests.
  * c1 the template check knows the bridge files and passes without .NET; c2 the C# names exactly the template's wire
  * commands, refuses state and act in blue in its own code, has no eval, no game's name and no template game type in
  * the generic files, and a planted break of each is caught; c3 the Play Mode tests name each case and sit under the

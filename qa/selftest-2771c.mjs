@@ -69,7 +69,7 @@ export async function selftest2771C({ dir, run, report, tmpRoot, root }) {
     const url = `http://127.0.0.1:${srv.address().port}/hook`;
     const t0 = Date.now();
     const res = await new Promise((resolve) => {
-      const c = spawn(process.execPath, ['--import', pathToFileURL(pre).href, path.join(S, script), ...args], { cwd: S, windowsHide: true, env: { ...process.env, ...env, STUDIO_COMM_WEBHOOK: url, STUDIO_REPORT_WEBHOOK: url, STUDIO_REPORT_FORMAT: 'json' }, stdio: ['ignore', 'pipe', 'pipe'] });
+      const c = spawn(process.execPath, ['--import', pathToFileURL(pre).href, path.join(S, script), ...args], { cwd: S, windowsHide: true, env: { ...process.env, ...env, STUDIO_REPORT_WEBHOOK: url, STUDIO_REPORT_FORMAT: 'json' }, stdio: ['ignore', 'pipe', 'pipe'] });
       let so = '';
       c.stdout.on('data', (d) => { so += d; }); c.stderr.on('data', (d) => { so += d; });
       const kill = setTimeout(() => { try { c.kill(); } catch {} }, 20000);
@@ -81,11 +81,6 @@ export async function selftest2771C({ dir, run, report, tmpRoot, root }) {
     fs.rmSync(marker, { force: true }); fs.rmSync(pre, { force: true });
     return { ...res, ms, hits: hits.length, exitCalls };
   };
-  if (want('m4')) await guard('2.77.1 (M4): `comm -- test` posts and ends with exit code 0 without calling process.exit while the fetch socket is open, and ends promptly (<10 s); not run on Windows (the libuv assertion), checked here: no process.exit call (fails on 2.77.0: process.exit(0) is called right after the post)', async () => {
-    const { S, env } = studio('m4a');
-    const r = await cliRun(S, 'harness/communicator.mjs', ['test'], env);
-    return [r.code === 0 && r.hits === 1 && r.exitCalls === '' && /posted the test line/.test(r.so) && r.ms < 10000, JSON.stringify({ code: r.code, hits: r.hits, exitCalls: r.exitCalls, ms: r.ms, so: r.so.slice(-600) })];
-  });
   if (want('m4')) await guard('2.77.1 (M4): `report -- post` has the same exit: posted, code 0, no process.exit call, prompt; not run on Windows (fails on 2.77.0: process.exit(0) after the post)', async () => {
     const { S, env } = studio('m4b');
     const r = await cliRun(S, 'harness/report-post.mjs', ['post', '--what', 'next'], env);
@@ -102,7 +97,7 @@ export async function selftest2771C({ dir, run, report, tmpRoot, root }) {
     const pre = path.join(tmpRoot, `exit-spy-2771c-fail-${process.pid}-${++n}.mjs`);
     const marker = path.join(tmpRoot, `exit-marker-2771c-fail-${process.pid}-${n}.txt`);
     fs.writeFileSync(pre, `import fs from 'node:fs'; const real = process.exit; process.exit = (c) => { try { fs.appendFileSync(${JSON.stringify(marker)}, 'process.exit(' + c + ')\\n'); } catch {} return real.call(process, c); };\n`);
-    const r = spawnSync(process.execPath, ['--import', pathToFileURL(pre).href, path.join(S, 'harness', 'communicator.mjs'), 'test'], { cwd: S, windowsHide: true, encoding: 'utf8', timeout: 20000, env: { ...process.env, ...env, STUDIO_COMM_WEBHOOK: hook } });
+    const r = spawnSync(process.execPath, ['--import', pathToFileURL(pre).href, path.join(S, 'harness', 'report-post.mjs'), 'post', '--what', 'next'], { cwd: S, windowsHide: true, encoding: 'utf8', timeout: 20000, env: { ...process.env, ...env, STUDIO_REPORT_WEBHOOK: hook } });
     const exitCalls = fs.existsSync(marker) ? fs.readFileSync(marker, 'utf8').trim() : '';
     fs.rmSync(pre, { force: true }); fs.rmSync(marker, { force: true });
     return [r.status === 1 && exitCalls === '' && /not posted/.test(out(r)), JSON.stringify({ status: r.status, exitCalls, o: out(r).slice(-500) })];

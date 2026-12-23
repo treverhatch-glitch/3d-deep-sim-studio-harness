@@ -69,10 +69,10 @@ export async function selftestC4Shards({ dir, report }) {
     same(over, [{ cls: 'c', minutes: 9 }, { cls: 'a', minutes: 7 }]), JSON.stringify(over));
 
   // (7) splitTaskEntries names the class and minutes and uses the engine it is given.
-  const te = splitTaskEntries([{ cls: 'Foo.Bar', minutes: 7.5 }], { engine: 'godot' });
+  const te = splitTaskEntries([{ cls: 'Foo.Bar', minutes: 7.5 }], { engine: 'demo' });
   const want = [{
     title: 'Split the test class Foo.Bar (7.5 min recorded, over the 5 min limit)',
-    track: 'engine:godot', kind: 'test-split', evidence: { cls: 'Foo.Bar', minutes: 7.5 },
+    track: 'engine:demo', kind: 'test-split', evidence: { cls: 'Foo.Bar', minutes: 7.5 },
   }];
   report('C4 shards: splitTaskEntries names the class, the minutes and the given engine', same(te, want), JSON.stringify(te));
 

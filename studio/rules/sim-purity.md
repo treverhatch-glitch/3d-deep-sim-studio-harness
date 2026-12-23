@@ -9,7 +9,7 @@ All code inside `src/sim/**` (or `cartridges/*/sim/**`) is governed by five stri
 
 ## 1. Zero Browser, DOM, or Renderer Imports
 - **Forbidden**: `three`, `@react-three/*`, `window`, `document`, `localStorage`, `sessionStorage`, `requestAnimationFrame`, `AudioContext`, WebGL contexts.
-- **Why**: The simulation must run headlessly in Node.js at 10,000+ ticks/sec for Stage-1 QA trajectories (`qa/playtest.mjs`) and transpile cleanly to GDScript (`ts2gd`) or C# (`SharpTS`).
+- **Why**: The simulation must run headlessly in Node.js at 10,000+ ticks/sec for Stage-1 QA trajectories (`qa/playtest.mjs`) and transpile cleanly to C# (`SharpTS`).
 
 ## 2. Fixed-Timestep Integer Tick Clock Only
 - **Forbidden**: Multiplying speeds or production rates by variable render frame delta (`dt`).
@@ -25,4 +25,4 @@ All code inside `src/sim/**` (or `cartridges/*/sim/**`) is governed by five stri
 
 ## 5. Deterministic Math
 - **Forbidden** (reported; fails when the game's mode is `required`): `Math.sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `exp`, `expm1`, `log`, `log1p`, `log2`, `log10`, `pow`, `hypot`, `cbrt`, and `**`. Their last bits differ between engines.
-- **Required**: call the game's `detMath` module (the only place allowed to use `Math` for these). `Math.sqrt`, `floor`, `round`, `abs`, `min`, `max`, `imul` and plain arithmetic are exact and fine. Modes and settings: `docs/3D-DEEP-SIM.md`, "Deterministic math".
+- **Required**: call the game's `detMath` module (the only place allowed to use `Math` for these). `Math.sqrt`, `floor`, `round`, `abs`, `min`, `max`, `imul` and plain arithmetic are exact and fine. Modes and settings, "Deterministic math".

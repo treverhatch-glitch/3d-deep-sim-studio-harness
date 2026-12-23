@@ -3,7 +3,7 @@
  * harness/score.mjs — the round scorecard: fifteen fixed measures of one studio's run, from its logs, re-run every
  * round so rounds compare.
  *
- * A script: no model, no tokens. docs/SCORECARD.md says what each measure means. Measures only; changes nothing.
+ * A script: no model, no tokens. says what each measure means. Measures only; changes nothing.
  * npm run score                                   the last 7 days of this studio
  * npm run score -- --days 8 [--now <ISO>] [--json]
  * npm run score -- --events <a.jsonl,b.jsonl> [--machine <machine-history.jsonl>]   an exported log
@@ -26,7 +26,7 @@ const r1 = (x) => (Number.isFinite(x) ? Math.round(x * 10) / 10 : null);
 const pct = (k, n) => (n > 0 ? r1((100 * k) / n) : null);
 const quantile = (xs, p) => { const s = xs.filter(Number.isFinite).sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(p * s.length))] : null; };
 
-/** The measures, in the order they print: [id, label, unit, better ('up' | 'down'), target]. Targets are the L3 bar's or the maintainer's (docs/SCORECARD.md). */
+/** The measures, in the order they print: [id, label, unit, better ('up' | 'down'), target]. Targets are the L3 bar's or the maintainer's. */
 export const MEASURES = [
   ['handsFreePct', 'Landed with no person or overseer step', '%', 'up', 80],
   ['hoursBetweenInterventions', 'Supervisor hours per unplanned intervention', 'h', 'up', 8],
@@ -62,7 +62,7 @@ export function countRest(events, { from, now, machine = [] } = {}) {
   const perDone = [...new Set(done.map((e) => e.task))].map((id) => claims[id] || 0).filter(Boolean);
   out.firstClaimDonePct = pct(perDone.filter((n) => n === 1).length, perDone.length);
   out.notes.firstClaimDonePct = perDone.length ? `${r1(perDone.reduce((a, b) => a + b, 0) / perDone.length)} claims per done task` : '';
-  // Trains: the web train's own records (measure 8, docs/SCORECARD.md), not landing events; unchanged in 2.88.
+  // Trains: the web train's own records (measure 8), not landing events; unchanged in 2.88.
   const trains = T('task.train.done');
   const landed = trains.reduce((n, e) => n + (e.meta?.landed || []).length, 0);
   const dropped = trains.reduce((n, e) => n + (e.meta?.dropped || []).length, 0);
@@ -92,7 +92,7 @@ export function countRest(events, { from, now, machine = [] } = {}) {
     out.rigIdlePct = pct(ok.reduce((a, e) => a + e.meta.cpu.under25, 0), n);
     out.notes.rigIdlePct = n ? `from ${ok.length} hourly summar${ok.length === 1 ? 'y' : 'ies'}: mean CPU ${r1(ok.reduce((a, e) => a + e.meta.cpu.mean * e.meta.cpu.n, 0) / n)}%, over 90% in ${pct(ok.reduce((a, e) => a + (e.meta.cpu.over90 || 0), 0), n)}% of ${n} sample(s)${skipped ? `; ${skipped} older summar${skipped === 1 ? 'y' : 'ies'} without CPU counts skipped` : ''}` : sums.length ? `no CPU counts in ${sums.length} older summar${sums.length === 1 ? 'y' : 'ies'} (skipped)` : 'no machine samples';
   }
-  // Engine lands (Unity, Godot): runs that passed, and how long a queued task waited for its train.
+  // Engine lands (Unity): runs that passed, and how long a queued task waited for its train.
   const lands = T('engine.land');
   out.engineLandPassPct = pct(lands.filter((e) => e.meta?.status === 'pass').length, lands.length);
   const starts = events.filter((e) => /^task\.train\.\w+\.start$/.test(e.type));

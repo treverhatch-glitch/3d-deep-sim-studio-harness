@@ -38,4 +38,4 @@ as many assets as it names. Approval is the dev's (or the Producer's) and comes 
 
 **Never.** Load `assets/staging/` from game code (the assets gate fails: staged art isn't approved yet). Ship anything
 from `references/` (it is other people's work, kept to study). Approve your own work (the approval is the second pair
-of eyes). Vendor an asset tool into the repo (`docs/EXTERNAL-TOOLS.md`: tools stay installable, not copied).
+of eyes). Vendor an asset tool into the repo.

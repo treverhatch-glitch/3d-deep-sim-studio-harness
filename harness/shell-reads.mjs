@@ -18,7 +18,7 @@ export const SECRET = new RegExp(String.raw`(^|[\/\\])(\.env(\.(?!example$)[\w.-
   + String.raw`([\/\\]|$)`
   + String.raw`|(^|[\/\\])\.studio[\/\\]keys([\/\\]|$)`, 'i');
 /** Generated folders. A package's own source, Library/PackageCache/<package>/..., is the one part worth a read. */
-export const GENERATED = new RegExp(String.raw`(^|[/\\])(node_modules|build|dist|\.godot|\.import|Library(?![/\\]PackageCache[/\\]\w))`
+export const GENERATED = new RegExp(String.raw`(^|[/\\])(node_modules|build|dist|\.import|Library(?![/\\]PackageCache[/\\]\w))`
   + String.raw`([/\\]|$)`
   // On Windows library/ is the same folder. Written small it can also be a folder of somebody's source, so Unity's own names say which.
   + String.raw`|(^|[/\\])[Ll]ibrary[/\\](Artifacts|ArtifactDB|Bee|BurstCache|ScriptAssemblies|ShaderCache|SourceAssetDB|StateCache)`

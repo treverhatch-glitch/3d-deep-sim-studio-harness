@@ -46,7 +46,7 @@ export async function selftest290C({ dir, report, tmpRoot }) {
   };
 
   // ================= s1, s2: the line and the status text =================
-  const C = await imp('harness/communicator.mjs');
+  const C = await imp('harness/studio-facts.mjs');
   const eng = (tasks, extra = {}) => ({ engine: 'forge', label: 'Forge', running: false, batch: 0, queued: tasks.length, tasks, ...extra });
   const twelve = Array.from({ length: 12 }, (_, i) => `T-${String(i + 1).padStart(3, '0')}`);
   const facts = (o = {}) => ({

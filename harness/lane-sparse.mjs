@@ -241,7 +241,7 @@ export function harnessCheckNeeds(gate) {
  * What the game's checks read (the ones about to run): each manifest gate's "needs", else its "paths", else the
  * game's whole folder; plus engine projects and layout inputs. [{ id, globs }].
  */
-export function gameCheckNeeds({ root = REPO_ROOT, gameRoot, ids = null, engineProjects = [], layoutPaths = null, layout = false, env = process.env } = {}) {
+export function gameCheckNeeds({ root = REPO_ROOT, gameRoot, ids = null, layoutPaths = null, layout = false, env = process.env } = {}) {
   if (!gameRoot) return [];
   let man = null;
   try { man = JSON.parse(fs.readFileSync(path.join(root, gameRoot, 'studio.gates.json'), 'utf8')); } catch {}
@@ -252,7 +252,6 @@ export function gameCheckNeeds({ root = REPO_ROOT, gameRoot, ids = null, engineP
     out.push({ id: `game:${g.id}`, globs: globs.map(norm).filter(Boolean) });
   }
   if (!man && (!ids || ids.length)) out.push({ id: 'game', globs: [`${gameRoot}/**`] });
-  for (const p of engineProjects) out.push({ id: `engine:${p}`, globs: [`${norm(p)}/**`] });
   if (layout) out.push({ id: 'game:layout', globs: layoutPaths?.length ? layoutPaths.map(norm) : [`${gameRoot}/**`] });
   void env;
   return out;

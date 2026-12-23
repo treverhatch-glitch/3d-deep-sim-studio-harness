@@ -74,7 +74,7 @@ export async function selftest330Z({ dir, report, tmpRoot }) {
     fs.mkdirSync(jd, { recursive: true });
     fs.writeFileSync(path.join(jd, 'hj-zzzz01.json'), JSON.stringify({ id: 'hj-zzzz01', kind: 'art', label: 'x', name: 'art-1', command: 'x', at: Date.now() - 7 * 60000, pid: process.pid, log: '.studio/heavy/logs/hj-zzzz01.log' }));
     fs.writeFileSync(path.join(S, '.studio', 'supervisor.json'), JSON.stringify({ status: 'stopped', ramHeld: { since: Date.now(), line: 'Builders held at 1 by memory for 40 min, 5 tasks waiting: the job "art-1" holds 12 GB' } }));
-    const r = probeAt('.probe-330z-comm.mjs', `import { commFacts, statusText } from ${u('harness/communicator.mjs')};
+    const r = probeAt('.probe-330z-comm.mjs', `import { commFacts, statusText } from ${u('harness/studio-facts.mjs')};
 const f = await commFacts({ root: process.cwd(), deps: { events: [], needs: [], beta: { on: false }, delegated: false, stuck: null, inProgress: [], engines: [], machine: null } });
 const quiet = statusText({ ...f, heldLines: [] });
 console.log(JSON.stringify({ lines: f.heldLines, text: statusText(f), quiet }));`);

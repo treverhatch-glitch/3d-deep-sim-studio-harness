@@ -3,7 +3,7 @@
  * State (its own file, .studio/ask-escalation.json, never capped by count): { since, seen: { id: time }, stale,
  * posted: [ms], held, moreAt }. With no state file (first run, or a studio from before this version) every ask that is unanswered
  * now is marked seen and ONE summary line is posted; queued escalation notices that would not be posted are removed
- * from the Communicator's queue. After that: an ask is escalated once; one whose task is over, or older than 24 hours when
+ * from the webhook's queue. After that: an ask is escalated once; one whose task is over, or older than 24 hours when
  * first seen, is only counted; at most 6 notices in any 60 minutes, and the rest are held and summed in one line an hour at most.
  */
 import fs from 'node:fs';
@@ -65,7 +65,7 @@ function firstRun({ asks, now, ctx, state }) {
   return [];
 }
 
-/** One summary line: a notice for the Communicator and an ask.escalated.summary event (meta: the counts). */
+/** One summary line: a notice for the webhook and an ask.escalated.summary event (meta: the counts). */
 function say(ctx, key, text, meta) {
   const line = `${ctx.who}: ${text}`;
   try { ctx.notice({ key, kind: 'alert', text: line }); } catch {}

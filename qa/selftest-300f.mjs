@@ -14,7 +14,8 @@ export async function selftest300F({ dir, report, tmpRoot }) {
   const guard = guardCap3000Of(report);
   const load = async (f) => import(pathToFileURL(path.join(dir, 'harness', f)).href);
   const hb = await load('heartbeat.mjs');
-  const comm = await load('communicator.mjs');
+  const report_ = await load('report-post.mjs');
+  const { queueNotice } = await load('comm-notice.mjs');
   const clean = {};
   // Windows: the helpers below get a cut-down environment; PowerShell (used to read a process's start time and to list a
   // process tree) needs Windows' own system variables, which any real shell has. Pass those through as they are.
@@ -36,7 +37,7 @@ export async function selftest300F({ dir, report, tmpRoot }) {
   srv.on('connection', (s) => { sockets.add(s); s.on('close', () => sockets.delete(s)); });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const hook = `http://127.0.0.1:${srv.address().port}/api/hooks/9911/tok${'Q7x2'.repeat(8)}`;
-  const post = (env) => comm.communicatorPass({ root: R, env: { ...env, STUDIO_COMM_STATUS_MIN: '100000' }, now: Date.now() });
+  const post = (env) => report_.reportPass({ root: R, env: { ...env, STUDIO_REPORT_NEXT_MIN: 'off' }, now: Date.now(), inline: true });
   const heard = (re) => hits.filter((b) => re.test(b)).length;
   try {
     fs.mkdirSync(path.join(R, '.studio'), { recursive: true });
@@ -79,17 +80,17 @@ export async function selftest300F({ dir, report, tmpRoot }) {
     fs.rmSync(path.join(R, '.studio', 'comm'), { recursive: true, force: true });
     const real = { events: old, emit: () => {} };
     hb.heartbeatPass({ now, root: R, deps: real });
-    const env = { STUDIO_COMM_WEBHOOK: hook, STUDIO_REPORT_WEBHOOK: '' };
+    const env = { STUDIO_REPORT_WEBHOOK: hook };
     await post(env);
     hb.heartbeatPass({ now: now + M, root: R, deps: real });
     await post(env);
-    await guard('3.00 (f5) the stale notice goes out once through the Communicator to the chat webhook, not again on the next passes (fails before this fix: no post)', () => [
+    await guard('3.00 (f5) the stale notice goes out once to the report webhook, not again on the next passes (fails before this fix: no post)', () => [
       heard(/has been silent since/) === 1, JSON.stringify(hits).slice(0, 600)]);
 
     // d) back
     const fresh = [...old, ev('task.start', 1, { agent: 'overseer' })];
     t = mk();
-    const both = (events) => ({ events, emit: (e) => t.emitted.push(e), notice: (n) => { t.notes.push(n); comm.queueNotice(n); } });
+    const both = (events) => ({ events, emit: (e) => t.emitted.push(e), notice: (n) => { t.notes.push(n); queueNotice(n); } });
     hb.heartbeatPass({ now: now + 2 * M, root: R, deps: both(fresh) });
     hb.heartbeatPass({ now: now + 3 * M, root: R, deps: both(fresh) });
     await post(env);
@@ -130,10 +131,10 @@ export async function selftest300F({ dir, report, tmpRoot }) {
     fs.rmSync(path.join(R, '.studio', 'heartbeat'), { recursive: true, force: true });
     t = mk();
     const r = hb.heartbeatPass({ now, root: R, deps: { events: old, emit: (e) => t.emitted.push(e) } });
-    const p = await comm.communicatorPass({ root: R, env: { STUDIO_COMM_WEBHOOK: '', STUDIO_REPORT_WEBHOOK: '' }, now: Date.now() });
+    const p = await post({ STUDIO_REPORT_WEBHOOK: '' });
     const st = cli('status');
-    await guard('3.00 (f10) with no chat webhook the pass still writes the stale event, never throws and posts nothing; `status` shows each name and exits 0 (fails before this fix: no status command)', () => [
-      r.ran && t.emitted.length === 1 && p.posted === false && !hits.length && st.status === 0 && /overseer: last beat/.test(st.stdout), JSON.stringify({ r, p, st: out(st) })]);
+    await guard('3.00 (f10) with no webhook the pass still writes the stale event, never throws and posts nothing; `status` shows each name and exits 0 (fails before this fix: no status command)', () => [
+      r.ran && t.emitted.length === 1 && p.posted.length === 0 && !hits.length && st.status === 0 && /overseer: last beat/.test(st.stdout), JSON.stringify({ r, p, st: out(st) })]);
   } finally {
     for (const s of sockets) s.destroy();
     await new Promise((r) => srv.close(r));

@@ -1,12 +1,12 @@
 /**
  * qa/selftest-272c.mjs — engine gates that prove they ran, the state probe, the completeness rubric, error-signature memory.
- * 1.  engine gates (harness/engine-proof.mjs, unity.mjs judgeRun, godot-unit.mjs judgeGodotRun): a stale results
+ * 1.  engine gates (harness/engine-proof.mjs, unity.mjs judgeRun): a stale results
  *   file, compile errors or a batch-mode abort next to green results, an exit code that disagrees with the results, a
- *   reused gdUnit4 report folder are red, each with a plain-words and Fix line; allowEmpty allows 0 tests.
+ *   reused report are red, each with a plain-words and Fix line; allowEmpty allows 0 tests.
  * 2.  state probe (harness/state-probe.mjs, game:state-probe): digests at the declared ticks against main's baseline;
  *   a change with no Golden-Reason is red with the first differing tick.
  * 4.  error-signature memory (harness/error-memory.mjs): a red fixed on one task shows as "seen before" on the next.
- *   Made-up studio, game, Unity editor and gdUnit4 runner.
+ *   Made-up studio, game, Unity editor.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -57,14 +57,14 @@ console.log(JSON.stringify({ stale: [stale.ok, k(stale)], compile: [compile.ok, 
   const fx = probe('fix', `import { gateFix, fixCoverage, ENGINE_FIXES } from ${u('harness/gate-fix.mjs')};
 import { PROOF_KINDS } from ${u('harness/engine-proof.mjs')};
 const f = gateFix({ id: 'game' }, { output: '[game-gates] running engine\\n[engine-gate] FAIL exit-mismatch (unity): EditMode: the run exited 1\\n' });
-const g = gateFix({ id: 'godot-unit' }, { output: '[engine-gate] FAIL stale-results (godot): this run wrote no new report folder' });
+const g = gateFix({ id: 'engine' }, { output: '[engine-gate] FAIL stale-results (unity): this run wrote no new report folder' });
 console.log(JSON.stringify({ f, g, all: PROOF_KINDS.every((k) => ENGINE_FIXES[k]), cov: fixCoverage().ok }));`);
-  guard('2.72.0 (c)(1): every engine-gate failure kind has its own Fix line (harness/gate-fix.mjs ENGINE_FIXES), and a gate whose output carries "[engine-gate] FAIL <kind>" gets that kind\'s Fix (Unity or Godot rerun), not the generic one', () => [
-    fx.f?.source === 'engine-check' && /exit code and the results disagree/.test(fx.f.text) && /unity\.mjs gate/.test(fx.f.text) && fx.g?.source === 'engine-check' && /written before this run started/.test(fx.g.text) && /godot-unit/.test(fx.g.text) && fx.all === true && fx.cov === true,
+  guard('2.72.0 (c)(1): every engine-gate failure kind has its own Fix line (harness/gate-fix.mjs ENGINE_FIXES), and a gate whose output carries "[engine-gate] FAIL <kind>" gets that kind\'s Fix (with the rerun), not the generic one', () => [
+    fx.f?.source === 'engine-check' && /exit code and the results disagree/.test(fx.f.text) && /unity\.mjs gate/.test(fx.f.text) && fx.g?.source === 'engine-check' && /written before this run started/.test(fx.g.text) && fx.all === true && fx.cov === true,
     JSON.stringify(fx).slice(0, 1500)]);
 
   if (process.platform === 'win32') {
-    report('2.72.0 (c)(1): the stand-in Unity editor and gdUnit4 runner checks (skipped on Windows: POSIX scripts)', true, '');
+    report('2.72.0 (c)(1): the stand-in Unity editor checks (skipped on Windows: POSIX scripts)', true, '');
   } else {
     // A made-up Unity project and a stand-in editor that writes green results, then aborts batch mode and exits 1.
     const p = path.join(T, 'unity', 'tinygame');
@@ -96,36 +96,6 @@ if (plan === 'abort') { console.log('Aborting batchmode due to failure:'); conso
         && /TestResults-EditMode-[0-9a-z]+-[0-9a-f]{8}\.xml$/.test(seen1[0]?.results || '') && ok.status === 0 && /PASS the editor's tests \(Edit Mode\)/.test(out(ok)) && left.length === 1,
       `${out(ab).slice(-1500)}\n---\n${JSON.stringify(seen1)}\n---\n${out(ok).slice(-600)}\n${left.join(',')}`);
 
-    // gdUnit4: a report folder that existed before the run (only touched by it), and a fresh report that fails while the runner exits 0.
-    const g = path.join(dir, 'gtest272c');
-    w(g, 'project.godot', '[application]\nconfig/name="gtest272c"\n');
-    fs.mkdirSync(path.join(g, 'addons', 'gdUnit4'), { recursive: true });
-    w(g, 'reports/report_1/results.xml', '<testsuites><testsuite name="Old"><testcase name="test_old" classname="Old"/></testsuite></testsuites>');
-    const sh = path.join(g, 'addons', 'gdUnit4', 'runtest.sh');
-    fs.writeFileSync(sh, '#!/bin/sh\ntouch reports/report_1/results.xml reports/report_1\nexit 0\n', { mode: 0o755 });
-    fs.writeFileSync(path.join(dir, 'fake-godot-272c'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-    const cfgF = path.join(dir, 'studio', 'godot-unit.json');
-    const hadCfg = fs.existsSync(cfgF) ? fs.readFileSync(cfgF, 'utf8') : null;
-    const cfg = (extra = {}) => fs.writeFileSync(cfgF, JSON.stringify({ enabled: true, project: 'gtest272c', tests: 'res://test', gdunit: 'v6.2.2', godot: '4.7.2', watch: ['sim'], ...extra }));
-    cfg();
-    const genv = { ...base, GODOT_BIN: path.join(dir, 'fake-godot-272c'), STUDIO_GODOT_UNIT_ALL: '1' };
-    const reused = run(dir, 'node harness/godot-unit.mjs', genv);
-    const failing = '<testsuites><testsuite name="Belt"><testcase name="test_count" classname="Belt"><failure message="expected 3 bags"/></testcase></testsuite></testsuites>';
-    fs.writeFileSync(sh, `#!/bin/sh\nmkdir -p reports/report_2\ncat > reports/report_2/results.xml <<'X'\n${failing}\nX\nexit 0\n`, { mode: 0o755 });
-    const lying = run(dir, 'node harness/godot-unit.mjs', genv);
-    fs.writeFileSync(sh, `#!/bin/sh\nmkdir -p reports/report_3\necho '<testsuites></testsuites>' > reports/report_3/results.xml\nexit 0\n`, { mode: 0o755 });
-    const emptyRed = run(dir, 'node harness/godot-unit.mjs', genv);
-    cfg({ allowEmpty: true });
-    fs.writeFileSync(sh, `#!/bin/sh\nmkdir -p reports/report_4\necho '<testsuites></testsuites>' > reports/report_4/results.xml\nexit 0\n`, { mode: 0o755 });
-    const emptyOk = run(dir, 'node harness/godot-unit.mjs', genv);
-    if (hadCfg === null) fs.rmSync(cfgF, { force: true }); else fs.writeFileSync(cfgF, hadCfg);
-    fs.rmSync(g, { recursive: true, force: true });
-    fs.rmSync(path.join(dir, 'fake-godot-272c'), { force: true });
-    report('2.72.0 (c)(1): the Godot unit gate counts only a report folder this run made (an older one it merely touched is stale-results), fails a fresh report with a failing test even when gdUnit4 exits 0 (test-failed, exit-mismatch), fails 0 tests by default (empty-run) and passes them with "allowEmpty": true; each red has its Fix line',
-      reused.status !== 0 && /\[engine-gate\] FAIL stale-results \(godot\)/.test(out(reused)) && /\[engine-gate\] Fix: /.test(out(reused))
-        && lying.status !== 0 && /FAIL test-failed \(godot\): 1 test\(s\) failed: Belt::test_count/.test(out(lying)) && /FAIL exit-mismatch \(godot\)/.test(out(lying))
-        && emptyRed.status !== 0 && /FAIL empty-run \(godot\)/.test(out(emptyRed)) && emptyOk.status === 0 && /allowEmpty/.test(out(emptyOk)) && /PASS \(exit code 0, 0 test\(s\)\)/.test(out(emptyOk)),
-      [reused, lying, emptyRed, emptyOk].map((r) => out(r).slice(-700)).join('\n---\n'));
   }
 
   // ---------- the studio as a git checkout (for the probe and the memory) ----------

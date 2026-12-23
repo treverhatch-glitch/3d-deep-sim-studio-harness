@@ -49,5 +49,5 @@ Both need the repository's `UNITY_LICENSE` secret, and say so when it is not the
 ## The rest
 
 The gates, the merge train, the start gate, the pipelines and the agent hooks run on Linux and Windows in CI. Model and
-image providers are called through stand-ins there. [REAL-RUNS.md](REAL-RUNS.md) lists every other bridge that has only
+image providers are called through stand-ins there. real runs lists every other bridge that has only
 met a stand-in, and what a real run of it would show.

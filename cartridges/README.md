@@ -111,7 +111,7 @@ The Unity template has the same sweep for the C# sim, on a computer with .NET. I
   cartridge with those globals trapped, so aliases like `const r = Math.random` are caught too.
 - Engine-dependent maths (`Math.sin`, `atan2`, `hypot`, `pow`, `exp`, `log`, `**` and the rest) is reported by the
   same check: a warning by default, a failure when `cartridge.json` says `"detMath": "required"` (new games start
-  that way). Use a `detMath` module instead (docs/3D-DEEP-SIM.md, "Deterministic math").
+  that way). Use a `detMath` module instead.
 - Every game cartridge has golden files in `qa/golden/` and a `start-to-win` scenario that wins.
 - `cartridge.json` can set `"tickBudgetMs"`: the cartridge's own tick budget for `scripts/check-tick-budget.mjs`
   (otherwise `TICK_BUDGET_MS_PER_TICK`, else 1 ms). A cartridge that drives a real game's sim takes a few ms a tick.

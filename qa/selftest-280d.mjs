@@ -1,6 +1,6 @@
 /**
  * qa/selftest-280d.mjs — 2.80 (d): small fixes from the crew's trials (aider start with no task, ask subcommands, BOM in
- * studio/game.json, landing build of an adopted game, board-only paths, dry-run status, godot-unit N/A, telemetry noise).
+ * studio/game.json, landing build of an adopted game, board-only paths, dry-run status, telemetry noise).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -80,21 +80,6 @@ console.log('R ' + JSON.stringify({ ok: g.ok, why: g.why, name: g.name, browser:
     const line = src.split('\n').find((l) => l.includes("writeTrainStatus(root, id, { step: 'build'")) || '';
     const dry = src.indexOf('if (dryRun) {\n        res.message = `Dry run:');
     return [/^\s*if \(!dryRun\) writeTrainStatus\(/.test(line) && dry > 0 && src.indexOf(line) < dry, line.slice(0, 200)];
-  });
-
-  await guard('2.80 (d) #7: the godot-unit gate of a studio with no Godot project prints "N/A: no Godot project in this studio" and passes even when the config is enabled and no Godot binary exists; a project that exists is still judged by the config (fails on 2.79.2: an enabled config with no project said "project path ... not found" and one that got further failed on the missing binary)', async () => {
-    const gu = await import(u('harness/godot-unit.mjs'));
-    const none = gu.shouldRun({ enabled: true, project: 'game/t280d-none', godot: '4.7.2' }, null);
-    const bare = gu.shouldRun({ enabled: true }, null);
-    const r = node(['harness/godot-unit.mjs', '--changed'], { env: { GODOT_BIN: '' } });
-    const hasProject = fs.existsSync(path.join(dir, 'game', 'godot', 'project.godot'));
-    const pd = path.join(dir, 'game', 't280d-gd');
-    fs.mkdirSync(pd, { recursive: true });
-    fs.writeFileSync(path.join(pd, 'project.godot'), '');
-    let disabled;
-    try { disabled = gu.shouldRun({ enabled: false, project: 'game/t280d-gd' }, null); } finally { fs.rmSync(pd, { recursive: true, force: true }); try { fs.rmdirSync(path.join(dir, 'game')); } catch {} }
-    return [none.run === false && /^N\/A: no Godot project in this studio$/.test(none.reason) && bare.run === false && /^N\/A/.test(bare.reason) && /disabled/.test(disabled.reason)
-      && (hasProject || (r.code === 0 && /N\/A: no Godot project in this studio/.test(r.out))), JSON.stringify({ none, bare, disabled, code: r.code, out: r.out.slice(0, 200) })];
   });
 
   await guard('2.80 (d) #8a: threads have no shadow mode: a source that is not live, and a "shadow" mode (STUDIO_THREADS or the table), route nothing and write no would_route / would_drop event; live sources still route; the shadow report is gone (fails on 2.79.2: both events were emitted for every event)', async () => {

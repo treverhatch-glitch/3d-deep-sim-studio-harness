@@ -334,7 +334,7 @@ export function openPhase(b, n, { by, force = null } = {}) {
 }
 
 /**
- * The dev's "do it now" (2.30, J3): an explicit dev verdict ("start Phase 2 now", "port to Godot now")
+ * The dev's "do it now" (2.30, J3): an explicit dev verdict ("start Phase 2 now", "port to Unity now")
  * opens the gate at once, even past an unfinished exit list, and writes the risk to the event log. Only a
  * person; from inside an agent it is a relay with the dev's words and where they said them.
  */

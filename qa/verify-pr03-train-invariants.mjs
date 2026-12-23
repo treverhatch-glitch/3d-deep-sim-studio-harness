@@ -106,7 +106,7 @@ await check('PR03-03 bisect-units read-set pre-ranking probes sole overlapping l
 
 await check('PR03-04 status-truth and communicator render single top-level Culprit Verdict line', async () => {
   const { culpritVerdictLine, truthFacts } = await imp('harness/status-truth.mjs');
-  const { statusText } = await imp('harness/communicator.mjs');
+  const { statusText } = await imp('harness/studio-facts.mjs');
   const evs = [
     { type: 'task.train.unity.bisect', ts: new Date().toISOString(), meta: { culprit: 'T-1607', byName: true } },
   ];

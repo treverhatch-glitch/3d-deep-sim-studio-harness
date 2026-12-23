@@ -136,7 +136,7 @@ console.log(JSON.stringify({ past, live: Boolean(live), other }));`);
     });
     const win = rd?.meta?.window;
     const now = Date.now();
-    const page = probeAt('.probe-331d-page.mjs', `import { commFacts, alertsNow } from ${u('harness/communicator.mjs')};
+    const page = probeAt('.probe-331d-page.mjs', `import { commFacts, alertsNow } from ${u('harness/studio-facts.mjs')};
 const rd = ${JSON.stringify(rd || {})}; const now = Date.now();
 const mk = (until) => ({ ...rd, ts: new Date(now).toISOString(), meta: { ...rd.meta, window: { ...rd.meta.window, until: new Date(until).toISOString() } } });
 const facts = async (events) => commFacts({ root: process.cwd(), deps: { events, needs: [], beta: { on: false }, delegated: false, stuck: null, inProgress: [], engines: [], machine: null } });

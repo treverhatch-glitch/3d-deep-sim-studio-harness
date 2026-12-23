@@ -144,7 +144,7 @@ async function runChecks(root, id, kind, cfg) {
   const { runLimitedSync } = await import('./run-limited.mjs');
   const box = inboxOf(root, id);
   const env = { ...process.env };
-  for (const k of ['STUDIO_REPORT_WEBHOOK', 'STUDIO_COMM_WEBHOOK']) delete env[k];
+  for (const k of ['STUDIO_REPORT_WEBHOOK']) delete env[k];
   const res = [];
   for (const [i, c] of list.entries()) {
     const name = fileSafe(c.name || `check-${i + 1}`).slice(0, 60);

@@ -19,7 +19,7 @@ import { indexFile, codeFiles } from '../harness/codeindex.mjs';
 export const LIMITS = () => ({ fn: Number(process.env.STUDIO_FN_MAX_LINES) || 80, lines: Number(process.env.STUDIO_FILE_MAX_LINES) || 400, kb: Number(process.env.STUDIO_FILE_MAX_KB) || 30 });
 export const GAME_ROOTS = ['cartridges', 'game', 'web', 'src', 'engine'];
 // The templates ship with the harness; they aren't the game's to split.
-const isTemplate = (f) => /^(cartridges\/(_template|example-sim)|engine\/_(?:godot|unity))\//.test(f);
+const isTemplate = (f) => /^(cartridges\/(_template|example-sim)|engine\/_unity)\//.test(f);
 
 /** What's over the limits in one file's text: [{ kind: 'function'|'file', name, size, limit, unit, start?, end?, key? }] (key: an anonymous function's stable key, harness/codeindex.mjs). */
 export function overLimits(file, text, limits = LIMITS()) {
@@ -34,7 +34,7 @@ export function overLimits(file, text, limits = LIMITS()) {
 }
 
 // Not the game's own code: bundled libraries, static files, and the game's helper scripts.
-const SKIP = new Set(['node_modules', '.git', '.studio', '.lanes', 'dist', 'build', 'export', '.godot', '__pycache__', 'public', 'vendor', 'vendors', 'third_party', 'tools', 'captures']);
+const SKIP = new Set(['node_modules', '.git', '.studio', '.lanes', 'dist', 'build', 'export', '__pycache__', 'public', 'vendor', 'vendors', 'third_party', 'tools', 'captures']);
 export const isGameCode = (f) => GAME_ROOTS.includes(f.split('/')[0]) && !isTemplate(f) && !f.split('/').some((p) => SKIP.has(p)) && !/\.min\./.test(f);
 
 export function scan(root, limits = LIMITS()) {
