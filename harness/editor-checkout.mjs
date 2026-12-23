@@ -4,7 +4,7 @@
  * does not answer, is at work, or is not surely ours is ended first: files must not change under an editor nobody can ask.
  */
 import path from 'node:path';
-import { editorAlive, healthy, readInstance, stopEditor } from './editor-service.mjs';
+import { editorAlive, healthy, readInstance, stopEditor } from './editor-client.mjs';
 
 /** Throws when an editor that has to end cannot be ended: then the checkout stays as it is. */
 export async function readyForCheckout(engine, { root, dir, env, log }) {

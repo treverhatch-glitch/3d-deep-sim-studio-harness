@@ -79,8 +79,8 @@ export async function selftest284S({ dir, root, report, tmpRoot }) {
     // ================= 0. the two sides speak the same protocol =================
     const cs = fs.readFileSync(path.join(S, 'engine', '_unity', 'Assets', 'Editor', 'StudioService', 'StudioEditorService.cs'), 'utf8');
     const asm = JSON.parse(fs.readFileSync(path.join(S, 'engine', '_unity', 'Assets', 'Editor', 'StudioService', 'StudioService.Editor.asmdef'), 'utf8'));
-    const esSrc = fs.readFileSync(path.join(S, 'harness', 'editor-service.mjs'), 'utf8');
-    const { PROTOCOL_FIELDS, KINDS } = await import(pathToFileURL(path.join(S, 'harness', 'editor-service.mjs')).href);
+    const esSrc = ['editor-service.mjs', 'editor-client.mjs'].map((f) => fs.readFileSync(path.join(S, 'harness', f), 'utf8')).join('\n');
+    const { PROTOCOL_FIELDS, KINDS } = await import(pathToFileURL(path.join(S, 'harness', 'editor-client.mjs')).href);
     const missing = [];
     for (const [grp, names] of Object.entries(PROTOCOL_FIELDS)) for (const n of names) {
       const inCs = grp === 'args' ? cs.includes(`"${n}"`) : n === 'out' ? /\bpublic string @out\b/.test(cs) : new RegExp(`\\b${n}\\b`).test(cs);

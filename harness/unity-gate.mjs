@@ -20,7 +20,8 @@ import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
 import { jobDone } from './jobs.mjs';
 import { acquireHeavy, heavyRoot, agentEngineRun, trainFirst } from './heavy.mjs';
 import { oomSignature, rigLive } from './heavy-budget.mjs';
-import { readTrack, logEngine } from './engine.mjs';
+import { logEngine } from './engine.mjs';
+import { unityTrack } from './unity-repo.mjs';
 import { infraAbort } from './engine-proof.mjs';
 import { landWaitMin } from './engine-ram.mjs';
 import { engineTarget, engineTask, engineFloor, recordDuration, readTune, tunePath, expectedMinutes } from './engine-tracks.mjs';
@@ -68,16 +69,6 @@ export function landManyCommand(cfg) {
   if (!cfg) return null;
   if (typeof cfg.landMany === 'string' && cfg.landMany.includes('{branches}')) return cfg.landMany;
   return typeof cfg.land === 'string' && cfg.land.includes('{branches}') ? cfg.land : null;
-}
-
-/** The Unity track (engine/<game>/engine.json with engine "unity"), or null. */
-export function unityTrack(engine = 'unity') {
-  try {
-    const t = readTrack();
-    return t?.engine === engine ? t : null;
-  } catch {
-    return null;
-  }
 }
 
 /** The track a task was added on (task add --track), from its task.added event. */

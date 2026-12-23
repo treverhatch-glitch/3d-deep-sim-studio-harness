@@ -77,7 +77,7 @@ export function packsFor({ role, task = {}, track = '', lanes = [] } = {}) {
   return out;
 }
 
-/** The roles section of studio/game.json: { compact (on unless false), shadow (off unless true: a comparison costs one start in three the longer files) }. */
+/** studio/game.json roles: { compact (on unless false), shadow (off unless true: it costs one start in three the longer files) }. */
 export function rolesConf(root) {
   const r = readJson(path.join(root, 'studio', 'game.json'), {})?.roles || {};
   return { compact: r.compact !== false, shadow: r.shadow === true };

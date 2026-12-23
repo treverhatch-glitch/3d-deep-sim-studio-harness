@@ -26,7 +26,9 @@ import { readOverseer } from './overseer.mjs';
 import { withLandLock, matchAny } from './merge-lane.mjs';
 import { engineWeakening } from './engine-weakening.mjs'; import { takeLock } from './holder-lock.mjs'; import { tellRulesGreen } from './land-kept.mjs';
 import { selfIdentity, pidAlive } from './proc-identity.mjs';
-import { runUnityGate, unityConfig, unityTrack, landManyCommand, safeRefName, taskBranch, emptyWhy } from './unity-gate.mjs';
+import { isRepo, lockFile, runningUnityTrain, unityRepo, unityTrack } from './unity-repo.mjs';
+export { runningUnityTrain, unityRepo };
+import { runUnityGate, unityConfig, landManyCommand, safeRefName, taskBranch, emptyWhy } from './unity-gate.mjs';
 import { engineTarget, engineFiles, engineTask, setEngineTask, targetMergeCommand, engineFloor, expectedMinutes } from './engine-tracks.mjs';
 import { boardSettings, boardCost, rideLine } from './train-board.mjs';
 import { selectBatch, batchLimits, oldBatchKeys, laneClass, laneAloneWhy, onlyList, tagCounts, autoLine, configChanges, tagsWhenIdle, tagMaxWaitHours, hoursSetting, nextTag } from './engine-train-control.mjs';
@@ -74,23 +76,10 @@ const evTop = (type, id, msg, extra = {}) => { const e = extra.engine || 'unity'
 export const UNITY_REF_PREFIX = 'unity-train/';
 const queueFile = (root, engine = 'unity') => path.join(root, '.studio', 'train', engineFiles(engine).queue);
 const lastFile = (root, engine = 'unity') => path.join(root, '.studio', 'train', engineFiles(engine).last);
-const lockFile = (root, engine = 'unity') => path.join(root, '.studio', 'locks', engineFiles(engine).lock);
 const refPrefix = (engine = 'unity') => engineFiles(engine).refPrefix;
 
 // ---- settings ----
 
-const isRepo = (dir) => Boolean(dir) && fs.existsSync(dir) && git(dir, 'rev-parse', '--git-dir').status === 0;
-
-/** The Unity repo the harness reads refs in: engines.unity.gateWorktree, else the Unity track's folder, else engines.unity.cwd. Only ref and object commands run there (rev-parse, merge-base, merge-tree --write-tree, commit-tree, update-ref): never checkout, merge, reset or clean. */
-export function unityRepo(cfg, root = REPO_ROOT, engine = 'unity') {
-  const track = unityTrack(engine);
-  for (const d of [cfg?.gateWorktree, track?.folder, cfg?.cwd]) {
-    if (typeof d !== 'string' || !d.trim()) continue;
-    const abs = path.resolve(root, d);
-    if (isRepo(abs)) return abs;
-  }
-  return null;
-}
 
 /** What the train needs from studio/game.json engines.unity: { cfg, many, target, repo, folder } or { error, message }. */
 export function unityTrainSettings(root = REPO_ROOT, engine = 'unity') {
@@ -1030,12 +1019,6 @@ export function landScriptDrift(s, root = mainRoot()) {
 }
 
 // ---- one Unity train at a time ----
-
-/** The running Unity train's record (a live holder of .studio/locks/unity-train.lock), or null. */
-export function runningUnityTrain(root = mainRoot(), engine = 'unity') {
-  const h = readJson(lockFile(root, engine));
-  return h && h.pid && pidAlive(h.pid, h.identity) ? h : null;
-}
 
 /**
  * Hold .studio/locks/unity-train.lock while fn runs. A lock whose process is gone is taken over, one that lives never is

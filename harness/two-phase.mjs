@@ -82,7 +82,7 @@ async function applyRevert(root, engine, st, by) {
   const h = st.hold;
   if (!h || h.kind !== 'revert-proposed' || !st.pending?.sha) { console.error(`No proposed revert waits for ${engine}.`); return 1; }
   const { unityConfig } = await import('./unity-gate.mjs');
-  const { unityRepo } = await import('./unity-train.mjs');
+  const { unityRepo } = await import('./unity-repo.mjs');
   const cfg = unityConfig(root, engine) || {};
   const repo = unityRepo(cfg, root, engine);
   const busy = await landBusy(root, repo, engine);

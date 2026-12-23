@@ -65,7 +65,7 @@ async function main() {
   process.env.STUDIO_UNITY = SELF;
   // The memory floor is the owner's setting for real editors; the stand-in needs none (an unknown figure still refuses).
   process.env.STUDIO_UNITY_MIN_FREE_GB = '0';
-  const service = await import('../harness/editor-service.mjs');
+  const service = { ...await import('../harness/editor-service.mjs'), ...await import('../harness/editor-client.mjs') };
   const { declaredValidators, headlessArgs, judgeBatch, runValidatorBatch, runValidatorBatchSync } = await import('../harness/unity-validator-batch.mjs');
   // Until editor-service.mjs lists the kind, its client refuses it: the wiring adds this one word.
   const wired = service.KINDS.includes('validate-batch');

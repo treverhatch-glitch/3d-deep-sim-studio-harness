@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { isMain } from './is-main.mjs';
-import { editorAlive, healthy, INSTANCES, readInstance, sendRequest } from './editor-service.mjs';
+import { editorAlive, healthy, INSTANCES, readInstance, sendRequest } from './editor-client.mjs';
 import { flagValueOf, num, realOrResolved, walkFiles } from './helpers.mjs';
 import { liveFreeRamGb } from './machine-headroom.mjs';
 import { assertSafeUnityArgs, underHeavy } from './unity.mjs';
