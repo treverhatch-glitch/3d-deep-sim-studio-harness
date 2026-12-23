@@ -75,8 +75,8 @@ console.log(JSON.stringify({ ok: r.ok, error: r.error || null, message: r.messag
     setup();
     const r = probe(Q('T-1', 'feat/del'));
     const e = wk();
-    await guard('3.40 (h1) a lane that deletes a test file in the engine repo: one test-deleted finding, the event engine.weakening, the line in the queue message, and the lane is queued (fails before this change: no event)', () => [
-      r.ok && e.length === 1 && kinds(e[0]) === 'test-deleted' && e[0].meta.mode === 'report' && /T-1: 1 weakened test in the engine repo \(report only\)/.test(r.message) && queue().map((x) => x.task).join() === 'T-1' && !holds()['T-1'],
+    await guard('3.40 (h1) a lane that deletes a test file in the engine repo: one test-deleted finding, the event engine.weakening, the line in the queue message, and the lane is queued and, with no setting (4.0.0), held for the owner (fails before this change: no event)', () => [
+      r.ok && e.length === 1 && kinds(e[0]) === 'test-deleted' && e[0].meta.mode === 'hold' && /T-1: 1 weakened test in the engine repo \(held for the owner\)/.test(r.message) && queue().map((x) => x.task).join() === 'T-1' && Boolean(holds()['T-1']?.trainHold),
       J({ r, e: e.map((x) => x.meta), q: queue() })]);
   }
   { // h2

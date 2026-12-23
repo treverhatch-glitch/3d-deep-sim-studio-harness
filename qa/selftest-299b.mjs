@@ -161,7 +161,7 @@ try { acquireHeavy(process.cwd(), 'unity gate EditMode (engine/x)', { kind: 'uni
   // ================= 1 (c) the agent's own time limit; (d) never the train's or a person's run =================
   {
     resetState();
-    const E = engineRepo({ 'feat/a': { 'Sim/Move/Move.cs': 'class Move { int a; }\n' }, 'feat/b': { 'notes.txt': 'n2\n' } });
+    const E = engineRepo({ 'feat/a': { 'Sim/Move/Move.cs': 'class Move { int a; }\n' }, 'feat/b': { 'notes.txt': 'n2\n' }, 'feat/c': { 'Sim/Fees/Fees.cs': 'class Fees { int c; }\n' } });
     const ctl = ctlOf('limit');
     setEngines({ unity: cfgFor(E, ctl, { agentLandMin: 0.03 }) });
     fs.writeFileSync(`${ctl}-sleep`, '60000');
@@ -180,7 +180,8 @@ try { acquireHeavy(process.cwd(), 'unity gate EditMode (engine/x)', { kind: 'uni
       solo.status !== 'not-run' && !/time limit of an agent's own land run/.test(solo.why || ''), J({ solo })]);
     setEngines({ unity: cfgFor(E, ctl, { agentLandMin: 0.03 }) });
     fs.writeFileSync(`${ctl}-sleep`, '3000');
-    const person = probe(GATE('T-121', 'feat/a'), PERSON);
+    // Its own lane: the run above has landed feat/a, and a run that lands nothing is an error since 4.0.0 (N1).
+    const person = probe(GATE('T-123', 'feat/c'), PERSON);
     queue(E, [['T-122', 'feat/b']]);
     fs.writeFileSync(`${ctl}-sleep`, '3000');
     const train = probe(TRAIN, AGENT);
