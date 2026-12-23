@@ -11,6 +11,7 @@ import { protectedAtLand } from './base-judge.mjs';
 import { git, onPath } from './helpers.mjs';
 import { goldenEdits, GOLDEN, skipsMore, takenAway } from './land-kept.mjs';
 import { holdoutStage } from './holdout-land.mjs';
+import { settle } from './land-warm.mjs';
 import { JUDGES, simGate } from './sim-gates.mjs';
 import { editorOf } from './engines/editor.mjs';
 import { projectOf } from './engines/project.mjs';
@@ -19,10 +20,16 @@ const some = (list, n = 5) => `${list.slice(0, n).join('; ')}${list.length > n ?
 
 function staticStage(at) {
   const { root, dir } = at;
-  const syntax = projectOf().syntax(dir).problems.map((x) => `${x.file}:${x.line} ${x.what}`);
-  const bare = projectOf().writeIds(dir, { check: true })
-    .map((f) => `${f} has no .meta: every machine would give it another guid (open the project in the editor once, or `
-      + 'node harness/engines/unity/meta.mjs <project>, and commit it)');
+  const syntax = projectOf()
+    .syntax(dir)
+    .problems.map((x) => `${x.file}:${x.line} ${x.what}`);
+  const bare = projectOf()
+    .writeIds(dir, { check: true })
+    .map(
+      (f) =>
+        `${f} has no .meta: every machine would give it another guid (open the project in the editor once, or ` +
+        'node harness/engines/unity/meta.mjs <project>, and commit it)',
+    );
   for (const x of goldenEdits(at)) at.review.push(x);
   const refused = at.base === at.head ? '' : protectedAtLand({ code: root, dir: at.tree, main: root, base: at.base });
   if (refused) return { ok: false, why: refused };
@@ -37,12 +44,14 @@ function targetSim({ dir, base, head }) {
   try {
     const r = go(base) ? editorOf().sim(dir, { log: () => {} }) : null;
     return r?.total ? { total: r.total, passed: r.passed, skipped: r.skipped } : null;
-  } finally { if (!go(head)) throw new Error(`the worktree could not go back to ${head}`); }
+  } finally {
+    if (!go(head)) throw new Error(`the worktree could not go back to ${head}`);
+  }
 }
 
 function simStage(at) {
   const { dir, env } = at;
-  if (!onPath(editorOf().dotnet())) return { skipped: true, why: 'no .NET SDK here: Edit Mode runs the sim\'s tests in the editor' };
+  if (!onPath(editorOf().dotnet())) return { skipped: true, why: "no .NET SDK here: Edit Mode runs the sim's tests in the editor" };
   const r = editorOf().sim(dir, { log: () => {} });
   if (!r.ok) return { ok: false, total: r.total, why: some(r.problems || []) };
   at.counts.sim = { total: r.total, passed: r.passed, skipped: r.skipped };
@@ -75,7 +84,32 @@ function validatorStage({ root, engine, dir, env }) {
   return { ok: !failures.length, total: r.results.length, failures, why: some(failures) };
 }
 
+/** The open editor's answer, when there is one and it is green; whatever else it says, a cold editor judges. */
+function warmTests(at, platform) {
+  const w = editorOf().warm.tests({ dir: at.dir, platform, root: at.root, filter: at.quarantine, env: at.env });
+  if (w.ran && w.ok) return w;
+  at.log(
+    `[land] ${platform}: the open editor ${w.ran ? `says red (${some(w.problems)})` : `gave no answer (${w.why})`}: a cold one judges`,
+  );
+  editorOf().warm.close({ root: at.root, env: at.env });
+  at.warm = false;
+  return { ran: false, red: w.ran };
+}
+
 function tests(at, platform) {
+  const warm = at.warm ? warmTests(at, platform) : null;
+  if (!warm?.ran) {
+    const r = coldTests(at, platform);
+    if (r.ok && warm?.red) settle(at.root, at.engine, { apart: `${platform} red` });
+    return r;
+  }
+  const { total, passed, skipped = 0 } = warm.results;
+  if (!at.quarantine) at.counts[platform] = { total, passed, skipped };
+  const more = at.quarantine ? '' : skipsMore(at, platform, at.counts[platform]);
+  return { ok: !more, total, failures: [], why: more };
+}
+
+function coldTests(at, platform) {
   if (at.quarantine) at.log(`[land] left out of ${platform}: ${at.quarantine}`);
   const args = at.quarantine ? ['-testFilter', at.quarantine] : [];
   const allowEmpty = editorOf().tests.allowEmpty(platform, { root: at.root });
@@ -92,10 +126,18 @@ const editStage = (at) => tests(at, 'EditMode');
 const playStage = (at) => tests(at, 'PlayMode');
 
 function buildStage(at) {
+  if (at.warm) editorOf().warm.close({ root: at.root, env: at.env }); // it holds the project
   const r = editorOf().build(at.dir, at.cfg.landBuild, { env: at.env, heavyRoot: at.root, log: at.log });
   const output = r.out && path.resolve(at.dir, at.cfg.landBuild === 'windows' ? 'Build/Windows/Game.exe' : 'Build/WebGL/index.html');
   return { ok: r.ok, why: some(r.problems || []), ...(r.ok ? { output } : {}) };
 }
 
-export const STAGES = Object.freeze({ static: staticStage, sim: simStage, holdout: holdoutStage, validators: validatorStage,
-  edit: editStage, play: playStage, build: buildStage });
+export const STAGES = Object.freeze({
+  static: staticStage,
+  sim: simStage,
+  holdout: holdoutStage,
+  validators: validatorStage,
+  edit: editStage,
+  play: playStage,
+  build: buildStage,
+});

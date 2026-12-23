@@ -22,6 +22,7 @@ export const CONTRACT = Object.freeze({
     'lint?': 'lint(options) → a fast look at changed scenes and assets, for the stop hook',
     shipped: '{ files, packages, stripping } of a build: what a licence or disclosure list must name',
     quarantine: '{ filter, env }: how the test runner is told to leave a test out',
+    kits: '{ list, make }: the kinds of game a new project can start as, and a project of one',
   },
   editor: {
     version: 'version(dir) → the editor version the project is pinned to',
@@ -33,10 +34,12 @@ export const CONTRACT = Object.freeze({
     validators: 'validators(options) → the project validators in one editor run',
     limitMin: 'the minutes after which any editor run is ended',
     service: 'service() → a promise of { startEditor, checkBranch }: the editor that stays open',
+    'warm?': '{ open, tests, close }: the land\'s own open editor (harness/land-warm.mjs)',
   },
   player: {
     smoke: '{ run, infoFile }: starts a built player and presses through it',
     capture: '{ run, shots, reportPath }: pictures of the running game',
+    'fast?': '{ can, clip, needsEditor }: the same seconds of a seed as pictures, with changed rules and numbers and no editor',
   },
   pipelines: {
     validation: 'the stages of harness/pipelines/unity-validation/core.mjs for one lane',

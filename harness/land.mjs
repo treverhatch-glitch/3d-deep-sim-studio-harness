@@ -17,6 +17,7 @@ import { git, slash } from './helpers.mjs';
 import { takeLock } from './holder-lock.mjs';
 import { recordCounts } from './land-kept.mjs';
 import { STAGES } from './land-stages.mjs';
+import { plan, settle } from './land-warm.mjs';
 import { mainRoot } from './main-root.mjs';
 import { editorOf } from './engines/editor.mjs';
 
@@ -134,6 +135,23 @@ function settingsOf(root, engine) {
   return cfg;
 }
 
+/** Is an editor open for this land's stages? Off, or the day's cold control: then none may be. */
+function openEditor(at, probe) {
+  const { root, engine, cfg, env, log, dir } = at;
+  if (cfg.landWarm !== true || !editorOf(engine).warm) return false;
+  const p = probe ? { warm: false, why: 'cold: a look at the target alone' } : plan(root, engine, cfg);
+  if (!p.warm) {
+    log(`[land] ${p.why}`);
+    editorOf(engine).warm.close({ root, env });
+    at.cold = !probe;
+    return false;
+  }
+  const r = editorOf(engine).warm.open({ dir, root, env });
+  log(r.ok ? `[land] ${p.why}` : `[land] the editor did not open (${r.why}): this land is cold`);
+  at.cold = !r.ok;
+  return r.ok;
+}
+
 function run({ root, engine, branches, env, log, stages }) {
   const cfg = settingsOf(root, engine);
   const probe = env.STUDIO_LAND_PROBE === '1';
@@ -189,6 +207,7 @@ function run({ root, engine, branches, env, log, stages }) {
       review: [],
     };
     report.review = at.review;
+    at.warm = openEditor(at, probe);
     for (const name of stagesFor({ probe, build: cfg.landBuild || '' })) stage(name, () => stages[name](at));
     for (const x of at.review) log(`[land-review] a person should look at this: ${x}`);
     if (probe) return report;
@@ -196,6 +215,7 @@ function run({ root, engine, branches, env, log, stages }) {
     if (wrote) log(`[land] note: the editor changed tracked files; the commit that was tested lands as it is:\n${wrote}`);
     advance(repo, cfg.target, tip, head);
     recordCounts(at, at.counts);
+    if (cfg.landWarm === true && at.cold) settle(root, engine, { cold: true });
     report.stages.land = { status: 'pass', seconds: 0 };
     log(`[land] ${cfg.target} is ${head.slice(0, 10)}: ${branches.join(', ')}`);
     return report;

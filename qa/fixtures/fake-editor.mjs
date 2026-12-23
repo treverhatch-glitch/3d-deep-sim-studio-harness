@@ -13,6 +13,7 @@
  *   dieOnce        a kind: the editor exits on the next such request; cleared when used
  *   dieOnStart     exit right after taking the lock, before any heartbeat (while set)
  *   ignoreQuit     answer quit but keep running
+ *   testRed        the one test of a test request fails
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -104,7 +105,9 @@ function handle(req) {
     fs.mkdirSync(path.dirname(req.resultsPath), { recursive: true });
     fs.writeFileSync(
       req.resultsPath,
-      `<?xml version="1.0"?>\n<test-run result="Passed" total="1" passed="1" failed="0"><test-case id="1" name="Works" fullname="Game.Rules.Tests.Works" result="Passed"/></test-run>\n`,
+      c.testRed
+        ? `<?xml version="1.0"?>\n<test-run result="Failed" total="1" passed="0" failed="1"><test-case id="1" name="Works" fullname="Game.Rules.Tests.Works" result="Failed"><failure><message>no</message></failure></test-case></test-run>\n`
+        : `<?xml version="1.0"?>\n<test-run result="Passed" total="1" passed="1" failed="0"><test-case id="1" name="Works" fullname="Game.Rules.Tests.Works" result="Passed"/></test-run>\n`,
     );
     return answer(req, { ok: true, results: req.resultsPath });
   }

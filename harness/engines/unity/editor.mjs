@@ -3,6 +3,7 @@ import { craftConfig, liveEditorDrift, unityStaticStage } from './craft.mjs';
 import { GATE_LIMIT_MIN } from './run.mjs';
 import { build, dotnetBin, editModePlan, projectVersion, runSim, runUnityTests, simPurity, unityAllowEmpty } from './unity.mjs';
 import { runValidatorBatchSync } from './validator-batch.mjs';
+import { warmEditor } from './warm-tests.mjs';
 
 export const editor = Object.freeze({
   version: projectVersion,
@@ -14,4 +15,5 @@ export const editor = Object.freeze({
   validators: runValidatorBatchSync,
   limitMin: GATE_LIMIT_MIN,
   service: () => import('./editor-service.mjs'),
+  warm: warmEditor,
 });
