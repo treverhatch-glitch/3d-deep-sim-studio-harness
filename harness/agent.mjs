@@ -48,7 +48,7 @@ import { agentEnv, agentLikeName, agentClean, cleanMcp, toolsVerdict } from './a
 import { rescueStartModel, startPreflight, clearQuotaOnCleanEnd, noteRoleStart } from './agent-start-extra.mjs';
 import { reviewLaunch, studioRoot } from './review-family.mjs';
 import { toolForModel, toolByShape, toolMismatch, toolCapabilities } from './model-tool.mjs';
-import { toolCommand } from './tool-adapters.mjs';
+import { toolCommand, LAUNCHABLE } from './tool-adapters.mjs';
 import { startReviewAsk } from './review-ask.mjs';
 import { mapStale, writeMap } from './map.mjs';
 import { pitfallsForPrompt } from './pitfalls.mjs';
@@ -987,6 +987,11 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
     custom = `node harness/rehearsal-agent.mjs {agent} {task} ok`;
     rehearsal = true;
   }
+  if (!custom && !LAUNCHABLE.includes(tool)) { // refused before a copy, a branch or a session record is made
+    let regWhy = '';
+    try { const r = (await import('./tool-registry.mjs')).readRegistry(); if ((r.listed || []).includes(String(tool).toLowerCase()) && !r.trusted) regWhy = ` studio/tools.json lists ${tool}, but it doesn't count: ${r.why}.`; } catch {}
+    return { ok: false, message: `No launch command for tool "${tool}".${regWhy} Use --tool claude|codex|cursor|grok, a tool the owner defined in studio/tools.json (npm run tools), or set STUDIO_${roleKey(role)}_CMD (with {kickoff}, {agent}, {model}).` };
+  }
   // A code-writing role on a task with no lane gets its own copy too (no path claims), so its half-done files never block
   // other tasks' `task done`. Producer, Director and planner stay in the main checkout; STUDIO_LANELESS=shared turns it off.
   // A custom command (STUDIO_<ROLE>_CMD, STUDIO_TOOL_<TOOL>_CMD, STUDIO_AGENT_CMD) runs in the copy (cwd) with STUDIO_MAIN_ROOT
@@ -1075,12 +1080,6 @@ export async function runAgent({ role, agent, tool, model, fallback = [], task =
   const effort = tune.effort; // the task's own; none: no flag, the model's default (not one level from the review mode)
   const addDirs = laneAddDirs({ copy, engineDir: engineLane?.dir || null });
   const cmd = custom ? null : toolCommand(tool, { model, prompt, effort, addDirs, engineDir: engineLane?.dir || null, role });
-  if (!custom && !cmd) dropStarting(agent);
-  if (!custom && !cmd) {
-    let regWhy = '';
-    try { const r = (await import('./tool-registry.mjs')).readRegistry(); if ((r.listed || []).includes(String(tool).toLowerCase()) && !r.trusted) regWhy = ` studio/tools.json lists ${tool}, but it doesn't count: ${r.why}.`; } catch {}
-    return { ok: false, message: `No launch command for tool "${tool}".${regWhy} Use --tool claude|codex|cursor|grok, a tool the owner defined in studio/tools.json (npm run tools), or set STUDIO_${roleKey(role)}_CMD (with {kickoff}, {agent}, {model}).` };
-  }
   fs.mkdirSync(AGENTS_DIR, { recursive: true });
   const logFile = path.join(AGENTS_DIR, `${agent}.log`);
   const out = fs.openSync(logFile, 'a');

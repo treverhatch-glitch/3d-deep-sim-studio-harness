@@ -55,7 +55,7 @@ export async function selftest2781E({ dir, report, tmpRoot, root }) {
     const roles = (k) => [['builder', `builder-s${k}`, k === 1 ? 'claude-opus-5-5' : 'claude-sonnet-4-6', ids[k === 1 ? 0 : 1]], ['engine-porter', `engine-porter-${k}`, 'claude-opus-5-5', ids[k === 1 ? 2 : 3]], ['reviewer', `reviewer-r${k}`, k === 1 ? 'gemini-3-pro' : 'claude-opus-5-5', ids[k === 1 ? 4 : 5]], ['producer', `prod-${k}`, 'claude-opus-5-5', ids[k === 1 ? 6 : 7]]];
     const build = (k, off) => probe(S, `const OFF = ${off};
 if (OFF) { const RD = Date; globalThis.Date = class extends RD { constructor(...a) { if (!a.length) super(RD.now() + OFF); else super(...a); } static now() { return RD.now() + OFF; } }; }
-const ag = await import(${u(S, 'harness/agent.mjs')});
+const ag = await import(${u(S, 'harness/tool-adapters.mjs')});
 const k = await import(${u(S, 'harness/kickoff.mjs')});
 const pf = await import(${u(S, 'harness/pitfalls.mjs')});
 const pl = await import(${u(S, 'harness/prompt-layout.mjs')});
@@ -93,7 +93,7 @@ console.log(JSON.stringify(res));`, env);
   {
     const { S, env } = studio('points');
     const r = probe(S, `const sc = await import(${u(S, 'harness/session-cap.mjs')});
-const ag = await import(${u(S, 'harness/agent.mjs')});
+const ag = await import(${u(S, 'harness/tool-adapters.mjs')});
 const E = { STUDIO_SESSION_CONTEXT: '120000' };
 const pt = (role, model, extra = {}) => sc.sessionLimits({ ...E, ...extra }, { role, model }).context;
 const rule = ag.refreshRule({ task: 'T-1', role: 'reviewer', model: 'claude-opus-5-5' });
@@ -124,7 +124,7 @@ console.log(JSON.stringify({ builder: pt('builder', 'claude-opus-5-5'), reviewer
     writeIn(S, '.studio/gates/builder-f1.json', JSON.stringify({ at: new Date(Date.now() + 1000).toISOString(), rows: [{ id: 'lint', ok: true }, { id: 'game:test', ok: false }] }));
     const pa = task(S, ['pause', id, '--agent', 'builder-f1', '--note', 'out of turns'], who);
     const h = textIn(S, `studio/handoffs/${id}.md`);
-    const k = probe(S, `const ag = await import(${u(S, 'harness/agent.mjs')}); console.log(JSON.stringify({ k: ag.refreshKickoff ? ag.refreshKickoff(${JSON.stringify(id)}) : '' }));`, env);
+    const k = probe(S, `const ag = await import(${u(S, 'harness/tool-adapters.mjs')}); console.log(JSON.stringify({ k: ag.refreshKickoff ? ag.refreshKickoff(${JSON.stringify(id)}) : '' }));`, env);
     await guard('2.78.1 (e, hand-off): a hand-back carries, from harness state, the lane (game/toy/src/panel), the commits the task made (sha + subject, the task\'s own only), the last verify (red, game:test) and the exact next command (fix game:test, npm run verify -- --only game:test, then npm run verify); a refresh relaunch\'s prompt carries that block (fails on 2.78.0: no lane, commits, verdict or next command, and the relaunch only said "read the hand-off")', () => [
       st.status === 0 && pa.status === 0 && /- Lane: game\/toy\/src\/panel/.test(h) && new RegExp(`- Commits since [0-9a-f]{8} \\(2\\): [0-9a-f]{7,} ${id}: restock button; [0-9a-f]{7,} ${id}: restock count`).test(h) && !/T-999999/.test(h)
         && /- Last verify: red \(game:test\)/.test(h) && /- Next command: fix game:test .*npm run verify -- --only game:test, then npm run verify/.test(h)
@@ -139,8 +139,7 @@ console.log(JSON.stringify({ builder: pt('builder', 'claude-opus-5-5'), reviewer
 import path from 'node:path';
 const ev = await import(${u(S, 'harness/event.mjs')});
 const sc = await import(${u(S, 'harness/session-cap.mjs')});
-const ag = await import(${u(S, 'harness/agent.mjs')});
-const as = await import(${u(S, 'harness/agy-stream.mjs')});
+const ag = await import(${u(S, 'harness/tool-adapters.mjs')});
 const gd = path.join(ev.STUDIO_STATE_DIR, 'gates');
 fs.mkdirSync(path.join(gd, 'out'), { recursive: true });
 const since = Date.now() - 5000;
@@ -163,13 +162,13 @@ red('builder-n5', 'game:test', 'FAIL a'); check('builder-n5'); sc.flagException(
 const debug = check('builder-n5');
 red('reviewer-n6', 'game:test', 'FAIL a'); red('reviewer-n6', 'golden', 'FAIL b');
 const rev = check('reviewer-n6', { role: 'reviewer' });
-// claude: -c/-r are continue/resume; codex: the resume subcommand (its -c is a config flag); agy: --resume/--continue.
-const RESUME = { claude: /^(--resume|--continue|-r|-c|--session-id|--fork-session)$/, codex: /^(resume|--last)$/, agy: /^(--resume|--continue|--session-id)$/ };
-const argvs = ['claude', 'codex', 'agy'].map((tool) => ({ tool, argv: ag.toolCommand(tool, { model: 'm', file: 'f', prompt: 'p', stream: true })?.argv || [] }));
-console.log(JSON.stringify({ first, second, endedBy: flag?.endedBy || null, same, off, early, debug, rev, noResume: argvs.every(({ tool, argv }) => argv.length && !argv.some((x) => RESUME[tool].test(x))), reviewerOneTurn: !as.agyStreamWanted({ role: 'reviewer', env: { } }) }));`, env);
-    await guard('2.78.1 (e, fresh agent): a builder\'s verify red on a different cause (game:test, then golden) past half its refresh point hands off (the refresh flag\'s endedBy names both reds, so the launcher relaunches it fresh from the hand-back); the same cause again, STUDIO_REFRESH_ON_NEW_RED=off, under half the point, a session flagged mid-debug (session exception) and a reviewer keep going; a reviewer\'s launch never resumes a session (no --resume/--continue for claude, codex or agy; agy stream mode stays one-turn for reviewers) (fails on 2.78.0: no new-red check: a session went on with the first red\'s context)', () => {
+// claude: -c/-r are continue/resume; codex: the resume subcommand (its -c is a config flag).
+const RESUME = { claude: /^(--resume|--continue|-r|-c|--session-id|--fork-session)$/, codex: /^(resume|--last)$/ };
+const argvs = ['claude', 'codex'].map((tool) => ({ tool, argv: ag.toolCommand(tool, { model: 'm', file: 'f', prompt: 'p', stream: true })?.argv || [] }));
+console.log(JSON.stringify({ first, second, endedBy: flag?.endedBy || null, same, off, early, debug, rev, noResume: argvs.every(({ tool, argv }) => argv.length && !argv.some((x) => RESUME[tool].test(x))) }));`, env);
+    await guard('2.78.1 (e, fresh agent): a builder\'s verify red on a different cause (game:test, then golden) past half its refresh point hands off (the refresh flag\'s endedBy names both reds, so the launcher relaunches it fresh from the hand-back); the same cause again, STUDIO_REFRESH_ON_NEW_RED=off, under half the point, a session flagged mid-debug (session exception) and a reviewer keep going; a reviewer\'s launch never resumes a session (no --resume/--continue for claude or codex) (fails on 2.78.0: no new-red check: a session went on with the first red\'s context)', () => {
       const j = r.j || {};
-      return [j.first?.handoff === false && j.second?.handoff === true && /different cause \(golden.*previous red \(game:test\)/.test(j.endedBy || '') && j.same?.handoff === false && j.off?.handoff === false && j.early?.handoff === false && j.debug?.handoff === false && j.rev === null && j.noResume && j.reviewerOneTurn,
+      return [j.first?.handoff === false && j.second?.handoff === true && /different cause \(golden.*previous red \(game:test\)/.test(j.endedBy || '') && j.same?.handoff === false && j.off?.handoff === false && j.early?.handoff === false && j.debug?.handoff === false && j.rev === null && j.noResume,
         JSON.stringify({ j, err: out(r).slice(-600) })];
     });
   }
@@ -214,14 +213,14 @@ console.log(JSON.stringify({ first, second, endedBy: flag?.endedBy || null, same
   // ---- 6. agent stop + start with the same name ----
   {
     const { S, env } = studio('names');
-    fs.mkdirSync(path.join(S, '.lanes', 'builder-agyf9'), { recursive: true });
-    writeIn(S, '.lanes/builder-agyf9/left.txt', 'the stopped session\'s copy\n');
+    fs.mkdirSync(path.join(S, '.lanes', 'builder-f9'), { recursive: true });
+    writeIn(S, '.lanes/builder-f9/left.txt', 'the stopped session\'s copy\n');
     const E = { ...env, STUDIO_BUILDER_CMD: `"${process.execPath}" -e "process.exit(0)"`, STUDIO_LANELESS: '' };
-    const plain = node(S, ['harness/agent.mjs', 'start', '--attach', '--role', 'builder', '--agent', 'builder-agyf9', '--tool', 'claude', '--model', 'm'], E);
-    const auto = node(S, ['harness/agent.mjs', 'start', '--attach', '--role', 'builder', '--agent', 'builder-agyf9', '--tool', 'claude', '--model', 'm', '--auto-name'], E);
+    const plain = node(S, ['harness/agent.mjs', 'start', '--attach', '--role', 'builder', '--agent', 'builder-f9', '--tool', 'claude', '--model', 'm'], E);
+    const auto = node(S, ['harness/agent.mjs', 'start', '--attach', '--role', 'builder', '--agent', 'builder-f9', '--tool', 'claude', '--model', 'm', '--auto-name'], E);
     const evs = textIn(S, '.studio/events-2781e.jsonl');
-    await guard('2.78.1 (e, names): `agent start --agent builder-agyf9` while .lanes/builder-agyf9 is still in use is refused up front with a fresh name to use (builder-agyf10, from PU-63\'s nextAgentName); with --auto-name the session starts under that name (agent.renamed logged) (fails on 2.78.0: no suggestion, and --auto-name was ignored)', () => [
-      plain.status !== 0 && /still in use/.test(out(plain)) && /--agent builder-agyf10/.test(out(plain)) && auto.status === 0 && /"type":"agent\.renamed"/.test(evs) && /builder-agyf9 → builder-agyf1\d/.test(evs) && /builder-agyf1\d started/.test(evs),
+    await guard('2.78.1 (e, names): `agent start --agent builder-f9` while .lanes/builder-f9 is still in use is refused up front with a fresh name to use (builder-f10, from PU-63\'s nextAgentName); with --auto-name the session starts under that name (agent.renamed logged) (fails on 2.78.0: no suggestion, and --auto-name was ignored)', () => [
+      plain.status !== 0 && /still in use/.test(out(plain)) && /--agent builder-f10/.test(out(plain)) && auto.status === 0 && /"type":"agent\.renamed"/.test(evs) && /builder-f9 → builder-f1\d/.test(evs) && /builder-f1\d started/.test(evs),
       JSON.stringify({ plain: out(plain).slice(-400), auto: out(auto).slice(-400), ev: evs.split('\n').filter((l) => /renamed|session.start|start_refused/.test(l)).join('\n').slice(-800) })]);
   }
 
@@ -243,7 +242,7 @@ console.log(JSON.stringify({ first, second, endedBy: flag?.endedBy || null, same
     const clean = launch();
     writeIn(W, 'Assets/Half.cs', 'class Half {}\n');
     const dirty = launch();
-    const run = probe(S, `const ag = await import(${u(S, 'harness/agent.mjs')}); const r = await ag.runAgent({ role: 'engine-porter', agent: 'porter-e2', tool: 'custom', model: 'm', task: ${JSON.stringify(id)} }); console.log(JSON.stringify({ ok: r.ok, skipped: r.skipped || false, message: r.message || '' }));`, { ...env, STUDIO_AGENT_CMD: `"${process.execPath}" -e "process.exit(0)"` });
+    const run = probe(S, `const ag = await import(${u(S, 'harness/tool-adapters.mjs')}); const r = await ag.runAgent({ role: 'engine-porter', agent: 'porter-e2', tool: 'custom', model: 'm', task: ${JSON.stringify(id)} }); console.log(JSON.stringify({ ok: r.ok, skipped: r.skipped || false, message: r.message || '' }));`, { ...env, STUDIO_AGENT_CMD: `"${process.execPath}" -e "process.exit(0)"` });
     const same = (p, q) => { try { return fs.realpathSync(p) === fs.realpathSync(q); } catch { return false; } };
     await guard('2.78.1 (e, B-119): an engine pass whose branch is checked out in another clean worktree works in that worktree (named in its note); with uncommitted work there, engineLaunch says where and what to do, and the launch is refused ("no code access") instead of running a session that can\'t reach the code (fails on 2.78.0: git worktree add failed and the session started anyway)', () => [
       id && same(clean.dir || '', W) && clean.reused === true && /already checked out there and clean/.test(clean.note || '') && /checked out in .*uncommitted work \(Assets\/Half\.cs\)/.test(dirty.error || '') && /commit or stash/.test(dirty.error || '') && run.j?.ok === false && /no code access/.test(run.j?.message || ''),

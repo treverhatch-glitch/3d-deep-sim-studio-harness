@@ -73,16 +73,6 @@
       "evidence": "selftest:c3-hang"
     },
     {
-      "id": "AS-08",
-      "name": "an aider-driven builder on an engine track works in its engine lane with exact-case paths",
-      "triggerEvent": "agent.start",
-      "codeLocation": "harness/lane-paths.mjs#sessionDirFor",
-      "contractVersion": 1,
-      "status": "autonomous",
-      "lastVerifiedAt": null,
-      "evidence": "selftest:c3-lane"
-    },
-    {
       "id": "AS-09",
       "name": "a second Play half is admitted by the machine's room at every land run",
       "triggerEvent": "train.land.start",

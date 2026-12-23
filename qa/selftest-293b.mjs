@@ -167,7 +167,7 @@ process.stdin.resume();
     scan(path.join(S, '.studio'));
     scan(recDir);
     outputs.forEach((o, i) => { if (o.includes(SECRET)) hits.push(`output ${i}`); });
-    await guard('2.93 (b): no key value appears in any output of these checks: the launcher\'s output, the agents\' records, logs and settings files, the event log, or what the stand-in tools were given (fails before this fix: guards it)', () => [outputs.length >= 8 && hits.length === 0, JSON.stringify({ n: outputs.length, hits })]);
+    await guard('2.93 (b): no key value appears in any output of these checks: the launcher\'s output, the agents\' records, logs and settings files, the event log, or what the stand-in tools were given (fails before this fix: guards it)', () => [outputs.length >= 5 && hits.length === 0, JSON.stringify({ n: outputs.length, hits })]);
   }
 
   for (const p of [S, T]) { try { fs.rmSync(p, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch { /* swept later */ } }

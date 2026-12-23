@@ -12,7 +12,6 @@ To add an entry, add the entry in the same change as the behaviour and its test;
 | AS-05 | a red after landing is reverted by a checked revert, its dependants with it | train.post_land.red | harness/two-phase.mjs#twoPhaseTick | autonomous | selftest:c3-gate |
 | AS-06 | a hung land run is ended by the train's own watch and started once more | train.land.look | harness/land-hang.mjs#hangLook | autonomous | selftest:c3-hang |
 | AS-07 | the machine's failures get exactly one retry, then stop labelled infrastructure | train.land.not_run | harness/land-hang.mjs#hangStep | autonomous | selftest:c3-hang |
-| AS-08 | an aider-driven builder on an engine track works in its engine lane with exact-case paths | agent.start | harness/lane-paths.mjs#sessionDirFor | autonomous | selftest:c3-lane |
 | AS-09 | a second Play half is admitted by the machine's room at every land run | train.land.start | harness/machine-headroom.mjs#secondStageAdmit | autonomous | selftest:c4-headroom |
 | AS-10 | no new builder session under 8 GB of commit headroom | supervisor.pass | harness/machine-headroom.mjs#sessionsAllowed | autonomous | selftest:c4-headroom |
 | AS-11 | the test runner is told when to recycle its process | train.land.start | harness/test-recycle.mjs#recycleDefaults | autonomous | selftest:c4-plans |

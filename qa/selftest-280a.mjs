@@ -14,14 +14,6 @@ export async function selftest280A({ dir, report }) {
   const guard = guardCap2500Of(report);
   const { ALLOWED } = await import(u('harness/allowlist.mjs'));
 
-  await guard('2.80 (a): when the claim step fails after the claim was recorded, the launcher hands the task back before it reports the failed start, and only when the claim is this agent\'s (fails on 2.79.2: the task stayed claimed by an agent that never ran)', () => {
-    const src = fs.readFileSync(path.join(dir, 'harness', 'agent.mjs'), 'utf8').replace(/\r\n/g, '\n');
-    const at = src.indexOf('const c = claimTask({ agent, task, model, cwd, env });');
-    const block = at >= 0 ? src.slice(at, at + 900) : '';
-    const release = block.indexOf('pauseTask(task, agent,');
-    return [at >= 0 && release > 0 && /l\.key === `task:\$\{task\}` && l\.owner === agent/.test(block.slice(0, release)) && release < block.indexOf('throw new Error(`${task} could not be claimed'),
-      block.slice(0, 700) || 'no claim step'];
-  });
 
   await guard('2.80 (a): dotnet is on the list of commands an agent may run without asking (a Unity studio\'s .NET tests), and no entry names one machine\'s install path (fails on 2.79.2: no dotnet)', () => [
     ALLOWED.some(([n, p]) => n === 'dotnet' && p === 'dotnet *') && ALLOWED.every(([, p]) => !/[A-Za-z]:[\\/]|\/usr\/|Program Files/.test(p)),

@@ -71,7 +71,7 @@ async function testPurityAndRunSim({ dir, T, ok }) {
 
   const unitySrc = rd(path.join(dir, 'harness', 'engines', 'unity', 'unity.mjs')) || '';
   ok('PR07-04: runSim routes dotnet test through runCompiled (compile-residue)',
-    /from\s+['"]\.\/compile-residue\.mjs['"]/.test(unitySrc) && /runCompiled\s*\(/.test(unitySrc),
+    /from\s+['"][./]+compile-residue\.mjs['"]/.test(unitySrc) && /runCompiled\s*\(/.test(unitySrc),
     'missing runCompiled wiring in harness/engines/unity/unity.mjs');
 }
 

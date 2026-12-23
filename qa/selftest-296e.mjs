@@ -133,7 +133,7 @@ process.stdin.resume();
     const o4 = out(s4);
     await guard('2.96 (e3) smoke: a stand-in that dies at once reports first tool call allowed no and the session\'s own reason, exits non-zero, and still cleans up; a launcher that refuses (a tool nobody defined) reports the refusal in words, exits non-zero and cleans up (fails before this fix: there was no smoke command)', () => [
       s3.status !== 0 && /first tool call allowed: no/.test(o3) && /session ended .*: \S+/.test(o3) && /cleaned up: T-\d+ dropped/.test(o3)
-        && s4.status !== 0 && /first tool call allowed: no/.test(o4) && /not started: .*no-such-tool/i.test(o4) && /cleaned up: T-\d+ dropped/.test(o4)
+        && s4.status !== 0 && /first tool call allowed: no/.test(o4) && /lane made: no/.test(o4) && /No launch command for tool .no-such-tool/.test(o4) && /cleaned up: T-\d+ dropped/.test(o4)
         && !/Smoke test/.test(board()) && branches(S) === 'main' && worktrees(S) === 1,
       JSON.stringify({ s3: [s3.status, o3.slice(-500)], s4: [s4.status, o4.slice(-500)], branches: branches(S) })]);
   }

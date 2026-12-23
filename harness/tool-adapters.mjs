@@ -11,6 +11,9 @@ import { BUNDLED_SKILLS, leanArgs } from './session-tools.mjs';
 import { roleSettingsArgs } from './session-load.mjs';
 import { agentClean, cleanMcp } from './agent-env.mjs';
 
+/** The tools toolCommand can start. */
+export const LAUNCHABLE = ['claude', 'codex', 'cursor', 'grok'];
+
 /**
  * How each tool is started: an argv, the prompt on stdin (stdin) or as one argument (promptAt, its index in argv).
  * harness/launch.mjs starts the argv with no shell on every OS. The prompt goes on stdin for claude and codex;

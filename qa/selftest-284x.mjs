@@ -6,7 +6,7 @@
  * changed paths and of its task(s), names the gates it did not run, and records what it covered for task done and the
  * merge train.
  *
- * The studio copy here has stand-in gates that record that they ran: golden and vision (web), demo-unit (engine:demo),
+ * The studio copy here has stand-in gates that record that they ran: golden and vision (web),
  * engine-u ("track": "engine:unity" on the gate), hcheck ("track": "harness" on the gate), docs (harness, judges docs),
  * secrets (all, judges docs) and mystery (an id no table names).
  */
@@ -32,7 +32,7 @@ export async function selftest284X({ dir, report, tmpRoot }) {
   const log = path.join(S, 'gate-ran.txt');
   write('probe-gate.mjs', "import fs from 'node:fs'; fs.appendFileSync(process.env.ZZ_GATE_LOG, process.argv[2] + '\\n');\n");
   const gate = (id, extra = {}) => ({ id, command: `node probe-gate.mjs ${id}`, required: true, lite: true, cache: false, ...extra });
-  write('studio/gates.json', JSON.stringify({ gates: [gate('golden'), gate('vision'), gate('demo-unit'), gate('engine-u', { track: 'engine:unity' }), gate('hcheck', { track: 'harness' }), gate('docs'), gate('secrets'), gate('mystery')] }, null, 2));
+  write('studio/gates.json', JSON.stringify({ gates: [gate('golden'), gate('vision'), gate('engine-u', { track: 'engine:unity' }), gate('hcheck', { track: 'harness' }), gate('docs'), gate('secrets'), gate('mystery')] }, null, 2));
   write('engine/u/engine.json', JSON.stringify({ engine: 'unity' }));
   write('web/g/a.js', 'a\n');
   write('.gitignore', '.studio/\nnode_modules\n');
@@ -50,13 +50,13 @@ export async function selftest284X({ dir, report, tmpRoot }) {
     return { r, ran, rec, text: out(r) };
   };
   const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
-  const ALL = ['docs', 'engine-u', 'demo-unit', 'golden', 'hcheck', 'mystery', 'secrets', 'vision'];
+  const ALL = ['docs', 'engine-u', 'golden', 'hcheck', 'mystery', 'secrets', 'vision'];
   const show = (v) => `ran ${v.ran.join(',')}\n${v.text.split('\n').filter((l) => /\[gates\] (gates by track|not run for|FAIL|PASS)/.test(l)).join('\n')}\n${v.text.slice(-800)}`;
 
   await guard('2.84 (x) a docs-only change runs only the gates that judge docs (docs, secrets) and names the rest: "not run for this change: ..." and the mode line (fails before this fix: every verify ran the web game\'s gates for a docs-only lane)', () => {
     const v = verify({ STUDIO_GATE_CHANGED: 'docs/GUIDE.md,studio/NEXT.md' });
     const nr = (v.text.match(/\[gates\] not run for this change: [^\n]*/) || [''])[0];
-    return [v.r.status === 0 && same(v.ran, ['docs', 'secrets']) && /gates by track: on, this change covers docs/.test(v.text) && ['golden', 'vision', 'demo-unit', 'engine-u', 'hcheck', 'mystery'].every((id) => nr.includes(id)) && /golden, vision \(web track\)/.test(nr) && /mystery \(all track\)/.test(nr) && /touches docs only/.test(nr)
+    return [v.r.status === 0 && same(v.ran, ['docs', 'secrets']) && /gates by track: on, this change covers docs/.test(v.text) && ['golden', 'vision', 'engine-u', 'hcheck', 'mystery'].every((id) => nr.includes(id)) && /golden, vision \(web track\)/.test(nr) && /mystery \(all track\)/.test(nr) && /touches docs only/.test(nr)
       && v.rec?.tracks?.mode === 'by-track' && same(v.rec.tracks.covered, ['docs']) && v.rec.tracks.notRun.length === 6, show(v)];
   });
   await guard('2.84 (x) a note inside the game\'s own folder (game/<name>/notes/x.md) stays on the game\'s track, since the game\'s checks may read it; a .md under docs/ or the studio board is docs', async () => {
@@ -65,13 +65,13 @@ export async function selftest284X({ dir, report, tmpRoot }) {
     const want = ['web', 'web', 'engine:unity', 'docs', 'docs', 'docs', '*', '*'];
     return [got.every(([, t], i) => t === want[i]), JSON.stringify(got)];
   });
-  await guard('2.84 (x) an engine-track task whose lane touches only engine paths runs no web gate: the Unity gate and the every-change gates run, golden, vision and the Demo gate do not (fails before this fix: Unity work ran every web gate)', () => {
+  await guard('2.84 (x) an engine-track task whose lane touches only engine paths runs no web gate: the Unity gate and the every-change gates run, golden and vision do not (fails before this fix: Unity work ran every web gate)', () => {
     const v = verify({ STUDIO_GATE_CHANGED: 'engine/u/Assets/Port.cs', STUDIO_VERIFY_TASKS: 'T-9' });
     const v2 = verify({ STUDIO_VERIFY_TASKS: 'T-9' }); // its work in its own repo: no studio diff, the task's track decides
     return [v.r.status === 0 && same(v.ran, ['engine-u', 'mystery', 'secrets']) && /not run for this change: [^\n]*golden/.test(v.text) && /touches engine:unity only/.test(v.text)
       && v2.r.status === 0 && same(v2.ran, ['engine-u', 'mystery', 'secrets']), `${show(v)}\n---\n${show(v2)}`];
   });
-  await guard('2.84 (x) a web task runs no engine gate: a lane that changed web code runs the web gates and the every-change gates, not the Unity or Demo gate', () => {
+  await guard('2.84 (x) a web task runs no engine gate: a lane that changed web code runs the web gates and the every-change gates, not the Unity gate', () => {
     const v = verify({ STUDIO_GATE_CHANGED: 'web/g/a.js', STUDIO_VERIFY_TASKS: 'T-8' });
     return [v.r.status === 0 && same(v.ran, ['golden', 'mystery', 'secrets', 'vision']) && /engine-u \(engine:unity track\)/.test(v.text), show(v)];
   });
@@ -100,7 +100,7 @@ export async function selftest284X({ dir, report, tmpRoot }) {
       wide = recordCovers(rec(['engine:unity', 'web']), { root: S, tree: 'x', changed: ['web/g/a.js'], tasks: ['T-9'] });
     } finally { delete process.env.STUDIO_MAIN_ROOT; }
     const src = fs.readFileSync(path.join(S, 'harness', 'train.mjs'), 'utf8');
-    return [same(v.ran, ['engine-u', 'demo-unit', 'golden', 'mystery', 'secrets', 'vision']) && !narrow.ok && /needs web/.test(narrow.why) && !/needs/.test(wide.why || '') && /env\.STUDIO_VERIFY_TASKS = tasks\.join/.test(src), `${show(v)}\n${JSON.stringify({ narrow, wide })}`];
+    return [same(v.ran, ['engine-u', 'golden', 'mystery', 'secrets', 'vision']) && !narrow.ok && /needs web/.test(narrow.why) && !/needs/.test(wide.why || '') && /env\.STUDIO_VERIFY_TASKS = tasks\.join/.test(src), `${show(v)}\n${JSON.stringify({ narrow, wide })}`];
   });
   await guard('2.84 (x) a gate entry\'s "track" overrides the table: engine-u (engine:unity) runs for a Unity task only, hcheck (harness) for a harness change only; a game check in the game\'s manifest follows its own "track" in the game gate', async () => {
     const u = verify({ STUDIO_GATE_CHANGED: 'engine/u/Assets/Port.cs' });

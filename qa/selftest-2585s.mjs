@@ -42,11 +42,11 @@ console.log(JSON.stringify({
     otherTree: j(rec({ tree: O }), ctx({ recTree: O })), forgedTree: j(rec(), ctx({ recTree: O })), noTreeNoOptIn: j(rec({ tree: undefined }), ctx()),
     notClean: j(rec(), ctx({ clean: false })), gameFailed: j(rec({ rows: [{ id: 'game', ok: false }] }), ctx()), noGameRow: j(rec({ rows: [] }), ctx()), cached: j(rec({ rows: [{ id: 'game', ok: true, cached: true }] }), ctx()),
     old: j(rec({ at: new Date(Date.now() - 30 * 3600000).toISOString() }), ctx()), narrower: j(rec({ scoped: true, changed: ['game/x/b.ts'] }), ctx()),
-    scopedButDoneRunsAll: j(rec({ scoped: true, changed: ['game/x/a.ts'] }), ctx({ changed: null })), engineMissing: j(rec(), ctx({ needEngine: ['demo/x'], hadEngine: [] })),
+    scopedButDoneRunsAll: j(rec({ scoped: true, changed: ['game/x/a.ts'] }), ctx({ changed: null })),
     relatedOnly: j(rec({ related: true }), ctx()), incomingOnly: j(rec({ incomingOnly: true }), ctx()), none: j(null, ctx()), unknownTree: j(rec(), ctx({ tree: '' })),
   },
 }));`);
-  report('2.58.5 (H-3): a green full verify stands in for task done\'s game checks only on the same tree, clean, full and at least as wide; dirty, partial, fast, other or forged tree, untracked files, failing, cached, old, narrower, no engine gate, related-only and landing re-check records never do',
+  report('2.58.5 (H-3): a green full verify stands in for task done\'s game checks only on the same tree, clean, full and at least as wide; dirty, partial, fast, other or forged tree, untracked files, failing, cached, old, narrower, related-only and landing re-check records never do',
     pure.good === true && pure.scopedGood === true && pure.oldOptIn === true && pure.refused && Object.values(pure.refused).every((v) => v === false), JSON.stringify(pure).slice(0, 2000));
 
   // ---- H-3 (end to end): task done with a game check that fails when run again (as under load) ----

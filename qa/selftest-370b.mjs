@@ -6,8 +6,7 @@
  *    (userSettings: true never, false from the start); b3 meta.loaded counts the init record beside meta.firstCall, the
  *    digest line and `agent cost` show them; b4 a system record before the init record is clean, no init record still
  *    warns; b5 the clock line is in the first message, after the cached prefix (same prefix hash at two times); b6
- *    effort by size (1 low, 5 high), the task's own wins, no size no flag; b7 aider's new empty files are removed, alone
- *    they are "no change", beside a real change the change is committed; b8-b10 a record shaped like a real one:
+ *    effort by size (1 low, 5 high), the task's own wins, no size no flag; b8-b10 a record shaped like a real one:
  *    ids from source, @builtin never off, skillsBy, account skills, one cannot_turn_off a day. No real tool or key.
  */
 import fs from 'node:fs';
@@ -227,29 +226,6 @@ console.log(JSON.stringify({ argv: a, settings: s }));`;
     return [ok, JSON.stringify({ rows, why, said: said.map((e) => e.msg) })];
   });
 
-  // ===== b7 the aider empty-file guard =====
-  await guard('3.70 (b7) aider leaves two new empty files and nothing else: both removed, handed back "no change" naming them; with one real change beside them the empty ones are removed and only the change is committed (fails before: the empty files committed as the work)', async () => {
-    const ap = await imp('harness/aider-protocol.mjs');
-    const repo = (name) => { const r = path.join(T, name); fs.mkdirSync(r, { recursive: true }); g(r, 'init', '-q', '-b', 'main'); write(r, 'a.txt', 'a\n'); g(r, 'add', '-A'); g(r, 'commit', '-qm', 'base'); return r; };
-    const genv = { ...process.env, ...ident };
-    const run = (cmd, args, opts) => (cmd === process.execPath ? { status: 0, stdout: '', stderr: '' } : spawnSync(cmd, args, { ...opts, windowsHide: true, env: { ...(opts?.env || process.env), ...ident } }));
-    const paused = [];
-    const fin = (cwd) => ap.finishAiderTask({ agent: 'aid-1', task: 'T-9', title: 'x', tool: 'aider', cwd, env: genv, pause: (...a) => paused.push(a), run });
-    const r1 = repo('aider-empty');
-    write(r1, 'empty1.cs', ''); write(r1, 'sub/empty2.cs', '');
-    const a = fin(r1);
-    const r2 = repo('aider-real');
-    write(r2, 'empty3.cs', ''); write(r2, 'a.txt', 'a\nb\n');
-    const b = fin(r2);
-    const shown = spawnSync('git', ['show', '--name-only', '--format=', 'HEAD'], { cwd: r2, encoding: 'utf8', windowsHide: true }).stdout.trim();
-    const rows = {
-      a: [a.result, a.cause, a.line], gone1: !fs.existsSync(path.join(r1, 'empty1.cs')) && !fs.existsSync(path.join(r1, 'sub', 'empty2.cs')),
-      note: String(paused[0]?.[2] || ''), b: [b.result, b.committed], shown, gone3: !fs.existsSync(path.join(r2, 'empty3.cs')),
-    };
-    const ok = a.result === 'handed' && a.cause === 'no-change' && /empty1\.cs/.test(rows.note) && /empty2\.cs/.test(rows.note) && rows.gone1
-      && b.result === 'done' && Boolean(b.committed) && shown === 'a.txt' && rows.gone3;
-    return [ok, JSON.stringify(rows)];
-  });
 
   // ===== b8, b9, b10: an init record shaped like a real one (hook records first, init 6th), made-up names =====
   const sl = await imp('harness/session-load.mjs');

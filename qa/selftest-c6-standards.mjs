@@ -22,11 +22,13 @@ export async function selftestC6Standards({ dir, report }) {
   report('C6 standards: the registry validates against the tree with no problem', v.ok,
     v.problems.length ? v.problems.join('\n') : '');
 
-  // 2. The ids run from AS-01 without a gap, in order, and the first 26 (the first registry) are all there.
-  const ids = reg.standards.map((e) => e.id);
-  const want = Array.from({ length: Math.max(26, ids.length) }, (_, i) => `AS-${String(i + 1).padStart(2, '0')}`);
-  report('C6 standards: every id AS-01..AS-26 is present, in order',
-    JSON.stringify(ids) === JSON.stringify(want), JSON.stringify(ids));
+  // 2. The ids ascend, and the only ones missing are those of the standards that were retired: a number is never used again.
+  const RETIRED = ['AS-08', 'AS-27', 'AS-37', 'AS-65'];
+  const nums = reg.standards.map((e) => Number(e.id.slice(3)));
+  const all = Array.from({ length: nums.at(-1) }, (_, i) => i + 1);
+  const gone = all.filter((n) => !nums.includes(n)).map((n) => `AS-${String(n).padStart(2, '0')}`);
+  report('C6 standards: the ids ascend from AS-01 to the last, and only the retired ones are missing',
+    nums.every((n, i) => !i || n > nums[i - 1]) && gone.join() === RETIRED.join(), JSON.stringify({ gone }));
 
   // 3. The doc is the render of the registry.
   const docFile = path.join(dir, 'docs', 'AUTONOMOUS-STANDARDS.md');

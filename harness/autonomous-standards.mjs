@@ -85,7 +85,7 @@ function checkEvidence(root, evidence, entryLabel, problems) {
 
 /**
  * Validates a registry object against the tree at root. Returns { ok, problems: [text] }.
- * Checks versions, ids (unique, AS-nn with 2+ digits, in order), required fields and their types, the two statuses, a gap text on
+ * Checks versions, ids (unique, AS-nn with 2+ digits, ascending), required fields and their types, the two statuses, a gap text on
  * every P0_gap, the codeLocation and evidence of each entry against the files, and lastVerifiedAt (null or a valid UTC
  * time not in the future).
  */
@@ -97,6 +97,7 @@ export function validateRegistry(reg, { root = DEFAULT_ROOT, now = Date.now() } 
   if (!Array.isArray(reg.standards)) return { ok: false, problems: [...problems, 'standards must be an array'] };
 
   const seen = new Set();
+  let last = 0;
   reg.standards.forEach((e, i) => {
     const label = typeof e?.id === 'string' ? e.id : `entry ${i + 1}`;
     if (!e || typeof e !== 'object') { problems.push(`${label}: not an object`); return; }
@@ -105,8 +106,10 @@ export function validateRegistry(reg, { root = DEFAULT_ROOT, now = Date.now() } 
       problems.push(`${label}: id must match AS-nn (2+ digits)`);
     } else {
       if (seen.has(e.id)) problems.push(`${label}: duplicate id`);
-      const expected = `AS-${String(i + 1).padStart(2, '0')}`;
-      if (e.id !== expected) problems.push(`${label}: id is out of order (expected ${expected})`);
+      // Ascending, gaps allowed: a retired standard's number is never given to another one.
+      const n = Number(e.id.slice(3));
+      if (n <= last) problems.push(`${label}: id is out of order (it follows AS-${String(last).padStart(2, '0')})`);
+      last = Math.max(last, n);
       seen.add(e.id);
     }
     if (!nonEmpty(e.name)) problems.push(`${label}: name must be text`);

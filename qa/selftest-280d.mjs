@@ -22,17 +22,6 @@ export async function selftest280D({ dir, report, tmpRoot }) {
     return r;
   };
 
-  await guard('2.80 (d) #1: a builder on an aider-run tool (vertex, nim, aider) with no --task is refused before anything starts, saying to pass --task (fails on 2.79.2: the launch went ahead and aider ran with its whole repo map)', async () => {
-    const src = (tool, task) => `import { startAgent } from ${JSON.stringify(u('harness/agent.mjs'))};
-const r = startAgent({ role: 'builder', agent: 'builder-t280d', tool: ${JSON.stringify(tool)}, model: 'm'${task ? `, task: ${JSON.stringify(task)}` : ''} });
-console.log('R ' + JSON.stringify({ ok: r.ok, message: r.message }));`;
-    const rows = ['vertex', 'nim', 'aider'].map((t) => {
-      const r = probe(src(t, null));
-      const j = JSON.parse((r.out.split('\n').find((l) => l.startsWith('R ')) || 'R {}').slice(2));
-      return { t, ok: j.ok, msg: j.message };
-    });
-    return [rows.every((x) => x.ok === false && /--task/.test(x.msg || '') && /no task/.test(x.msg || '')), JSON.stringify(rows)];
-  });
 
   await guard('2.80 (d) #2: `ask show <id>` and `ask help` / --help / -h are read-only, and a lone lowercase word prints the usage and exits non-zero instead of filing an ask (fails on 2.79.2: they each filed an ask titled "show"/"help")', async () => {
     const asks = path.join(dir, 'studio', 'asks');

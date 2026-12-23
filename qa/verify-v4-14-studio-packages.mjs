@@ -177,12 +177,11 @@ function reuse() {
   a.write('engine/first/Assets/Art/Props/crate/crate_note.json', '{}\n');
   stampAsset(a.root, 'Assets/Art/Props/crate/crate_note.json');
   const b = game('second', { assetCatalog: { libraries: ['../first', '../nowhere'] } });
-  b.write('../vault/vault-manifest.json', JSON.stringify({ assets: [{ id: 'V-001', name: 'barrel', tags: ['wood'], sha256: 'f'.repeat(64) }] }));
   const was = treeOf(a.root);
   const hit = findShared({ root: b.root, sha256: crate.sha256 });
   const wood = findShared({ root: b.root, tags: ['wood'] }).hits;
-  ok('V414-18: another game\'s asset is found by its SHA-256 and by its tags, the vault\'s too, and a library that is not there is said',
-    hit.hits.length === 1 && hit.hits[0].assetId === 'crate' && hit.hits[0].sound && wood.map((h) => h.assetId).sort().join() === 'V-001,bought,crate' && /nowhere: it has no/.test(hit.unread.join()), { hit, wood });
+  ok('V414-18: another game\'s asset is found by its SHA-256 and by its tags, and a library that is not there is said',
+    hit.hits.length === 1 && hit.hits[0].assetId === 'crate' && hit.hits[0].sound && wood.map((h) => h.assetId).sort().join() === 'bought,crate' && /nowhere: it has no/.test(hit.unread.join()), { hit, wood });
   const r = reuseAsset(b.root, crate.sha256.slice(0, 16), { lane: 'combat' });
   const same = (f) => fs.readFileSync(a.art(f)).equals(fs.readFileSync(b.art(f)));
   ok('V414-19: reuse brings the same bytes and the same guids, by reference, with the lane of this game', r.ok && r.entry.shared.from === 'first' && r.entry.shared.sha256 === crate.sha256

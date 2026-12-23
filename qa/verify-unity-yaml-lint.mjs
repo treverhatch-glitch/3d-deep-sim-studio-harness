@@ -173,8 +173,8 @@ check('UL-12 the real stop hook blocks on a broken guid and lets a sound change 
   fs.mkdirSync(path.join(root, '.claude', 'hooks'), { recursive: true });
   fs.mkdirSync(path.join(root, 'harness'), { recursive: true });
   fs.copyFileSync(path.join(REPO, '.claude', 'hooks', 'stop-gate.mjs'), path.join(root, '.claude', 'hooks', 'stop-gate.mjs'));
-  for (const n of fs.readdirSync(path.join(REPO, 'harness')).filter((x) => x.endsWith('.mjs'))) {
-    fs.copyFileSync(path.join(REPO, 'harness', n), path.join(root, 'harness', n));
+  for (const n of fs.readdirSync(path.join(REPO, 'harness')).filter((x) => x.endsWith('.mjs') || x === 'engines')) {
+    fs.cpSync(path.join(REPO, 'harness', n), path.join(root, 'harness', n), { recursive: true });
   }
   write(root, 'studio/gates.json', JSON.stringify({ gates: [{ id: 'ok', command: 'node -v', lite: true }] }));
   write(root, 'scripts/run-gates.mjs', 'process.exit(0);\n');
