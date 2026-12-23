@@ -1,0 +1,28 @@
+{
+  "source": "https://docs.meshy.ai/api/v2/retexture.md",
+  "read": "2026-12-22",
+  "create": {
+    "method": "POST",
+    "url": "https://api.meshy.ai/openapi/v2/retexture",
+    "required": [
+      "input_task_id",
+      "texture_prompt",
+      "texture_model"
+    ],
+    "allowed": [
+      "input_task_id",
+      "model_url",
+      "texture_prompt",
+      "texture_image_url",
+      "multiview_image_urls",
+      "texture_model",
+      "uv_mode",
+      "enable_pbr",
+      "texture_resolution",
+      "remove_lighting",
+      "target_formats",
+      "thumbnail_resolution"
+    ],
+    "promptMax": 800
+  }
+}

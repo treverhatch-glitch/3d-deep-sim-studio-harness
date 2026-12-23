@@ -3,12 +3,16 @@
  * qa/verify-generators.mjs — harness/generators.mjs and harness/asset-thumb.mjs in a studio of its own (a temp folder).
  * The free providers are held to the repo's gates (geometryReport, judge). The paid ones get an injected fetch, so this
  * proves what is sent and what is done with the answers; no request leaves the machine and nothing is paid for.
+ * The request and answer shapes in qa/fixtures/generators/ are written from each service's documentation (source and
+ * date in each file). They are not a recorded paid call: no real call has been made.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { generate, GENERATORS } from '../harness/generators.mjs';
+import { MODELS } from '../harness/generators-paid.mjs';
+import { fixture, MESH, moreChecks, service, wrongWith } from './fixtures/generators/checks.mjs';
 import { thumbFor } from '../harness/asset-thumb.mjs';
 import { writeGlb } from '../harness/glb-write.mjs';
 import { geometryReport, shapeFailures } from '../harness/asset-shape.mjs';
@@ -164,27 +168,12 @@ async function sounds(root) {
   ok('planted: a silent sound is said to be blank', /blank/.test(quiet.why || ''), quiet);
 }
 
-/** A fetch that records every call and answers from a list (the last answer repeats). */
-function service(...answers) {
-  const calls = [];
-  const fetchImpl = async (url, init = {}) => {
-    calls.push({ url: String(url), method: init.method || 'GET', headers: init.headers || {},
-      body: init.body ? JSON.parse(init.body) : null });
-    const next = answers.length > 1 ? answers.shift() : answers[0];
-    if (next instanceof Error) throw next;
-    const [status, body, headers = {}] = next;
-    const raw = Buffer.isBuffer(body) || typeof body === 'string';
-    return new Response(raw ? body : JSON.stringify(body), { status, headers });
-  };
-  return { calls, fetchImpl };
-}
-
 const KEY = 'plantedKEY0123456789abcdefXYZ';
 const LINE = 'MY_SERVICE_LINE';
 const meshyRow = { key: LINE, terms: 'Pro plan: owned by us', usdPerCall: 0.6, maxPerDay: 50 };
 const SIGNED = 'https://assets.example.invalid/m.glb?sig=abc';
 const glb = () => writeGlb({ meshes: [] });
-const succeeded = [200, { status: 'SUCCEEDED', output: { model_urls: { glb: SIGNED } } }];
+const succeeded = [200, MESH.succeeded];
 
 function ask(root, s, more = {}) {
   const slept = [];
@@ -201,13 +190,17 @@ async function meshyRight() {
   const [post, poll] = s.calls;
   ok('meshy returns the GLB with its terms and model', r.ok && r.ext === '.glb' && r.generated.terms === meshyRow.terms
     && r.generated.model === 'latest' && r.generated.seed === null, r);
-  ok('meshy: the request is the documented one', post.url === 'https://api.meshy.ai/openapi/v2/text-to-3d' && post.method === 'POST'
-    && post.headers.Authorization === `Bearer ${KEY}` && post.body.texture_model === 'meshy-7' && post.body.enable_pbr === true
+  ok('meshy: the request fits the documented shape', !wrongWith(MESH, post.body).length, wrongWith(MESH, post.body));
+  ok('planted: a body with mode fails that check', wrongWith(MESH, { ...post.body, mode: 'preview' }).join() === 'unknown field mode');
+  const { texture_model: dropped, ...bare } = post.body;
+  ok('planted: a textured body with no texture_model fails it', wrongWith(MESH, bare).join() === 'missing texture_model', dropped);
+  ok('meshy: the values sent', post.url === MESH.create.url && post.method === MESH.create.method
+    && post.headers.Authorization === `Bearer ${KEY}` && post.body.texture_model === MODELS.meshy.texture && post.body.enable_pbr === true
     && post.body.should_remesh === true && post.body.should_texture === true && post.body.target_formats.join() === 'glb'
     && post.body.target_polycount === 2500 && !('auto_size' in post.body) && !('origin_at' in post.body), post);
   ok('meshy: the prompt carries the style brief, within 800 characters', post.body.prompt.startsWith('a wooden crate\nStyle:')
     && post.body.prompt.length <= 800 && r.generated.prompt === post.body.prompt, post.body.prompt);
-  ok('meshy: it polls the task and honours Retry-After', poll.url === 'https://api.meshy.ai/openapi/v2/tasks/task-1'
+  ok('meshy: it polls the task and honours Retry-After', poll.url === MESH.read_url.replace('{id}', 'task-1')
     && r.slept.join() === '5000,7000,5000', r.slept);
   const last = s.calls[s.calls.length - 1];
   ok('meshy: the key is only in its header and never sent to the signed URL', last.url === SIGNED
@@ -323,7 +316,8 @@ async function elevenlabs() {
   const [c] = s.calls;
   ok('elevenlabs sound: the documented request', c.url === 'https://api.elevenlabs.io/v1/sound-generation?output_format=pcm_24000'
     && c.headers['xi-api-key'] === KEY && c.body.duration_seconds === 30 && c.body.loop === false
-    && c.body.model_id === 'eleven_text_to_sound_v2' && c.body.text.startsWith('a coin\nMusic:')
+    && c.body.model_id === 'eleven_text_to_sound_v3' && c.body.text.startsWith('a coin\nMusic:')
+    && !wrongWith(fixture('elevenlabs-sound-effects'), c.body).length
     && !`${c.url}${JSON.stringify(c.body)}`.includes(KEY), c);
   const wav = r.ok ? readWav(r.bytes) : null;
   ok('elevenlabs sound: the PCM comes back as a 24 kHz mono WAV', wav?.sampleRate === 24000 && wav.channels === 1
@@ -331,7 +325,8 @@ async function elevenlabs() {
   const m = service([200, pcm]);
   await make('music', m, { seconds: 1 });
   ok('elevenlabs music: the documented request', m.calls[0].url === 'https://api.elevenlabs.io/v1/music?output_format=pcm_24000'
-    && m.calls[0].body.music_length_ms === 3000 && m.calls[0].body.model_id === 'music_v1'
+    && m.calls[0].body.music_length_ms === 3000 && m.calls[0].body.model_id === 'music_v2_5'
+    && !wrongWith(fixture('elevenlabs-music'), m.calls[0].body).length
     && m.calls[0].body.force_instrumental === true, m.calls[0]);
   ok('elevenlabs: a spend line each, of the asset kind', usageOf(root).map((u) => u.kind).join() === 'sound,music', usageOf(root));
   for (const [name, body] of [['an empty body', Buffer.alloc(0)], ['an odd byte count', Buffer.alloc(3)]]) {
@@ -386,6 +381,7 @@ try {
   await sounds(root);
   await meshyRight();
   await meshyWrong();
+  await moreChecks({ ok, studio, service, ask, usageOf, KEY, LINE, meshyRow, glb, succeeded });
   await setup();
   await dayCap();
   await budgetCut();

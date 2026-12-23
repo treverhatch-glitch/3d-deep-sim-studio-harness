@@ -1,0 +1,30 @@
+{
+  "source": "https://elevenlabs.io/docs/api-reference/music/compose.md",
+  "read": "2026-12-22",
+  "create": {
+    "method": "POST",
+    "url": "https://api.elevenlabs.io/v1/music",
+    "required": [
+      "model_id",
+      "prompt"
+    ],
+    "allowed": [
+      "prompt",
+      "composition_plan",
+      "music_length_ms",
+      "model_id",
+      "seed",
+      "force_instrumental",
+      "finetune_id",
+      "finetune_strength",
+      "respect_sections_durations",
+      "store_for_inpainting",
+      "sign_with_c2pa"
+    ],
+    "models": [
+      "music_v1",
+      "music_v2",
+      "music_v2_5"
+    ]
+  }
+}

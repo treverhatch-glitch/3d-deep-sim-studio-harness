@@ -1,0 +1,81 @@
+{
+  "source": "https://docs.meshy.ai/api/v2/text-to-3d.md",
+  "read": "2026-12-22",
+  "create": {
+    "method": "POST",
+    "url": "https://api.meshy.ai/openapi/v2/text-to-3d",
+    "required": [
+      "prompt"
+    ],
+    "requiredWhenTextured": [
+      "texture_model"
+    ],
+    "textureOnly": [
+      "texture_model",
+      "enable_pbr"
+    ],
+    "allowed": [
+      "prompt",
+      "should_texture",
+      "texture_model",
+      "ai_model",
+      "enable_pbr",
+      "should_remesh",
+      "target_polycount",
+      "topology",
+      "pose_mode",
+      "target_formats",
+      "auto_size",
+      "origin_at"
+    ],
+    "promptMax": 800,
+    "polycount": [
+      100,
+      300000
+    ]
+  },
+  "accepted": {
+    "id": "task-1",
+    "type": "text-to-3d",
+    "status": "PENDING",
+    "progress": 0,
+    "created_at": 1,
+    "started_at": 0,
+    "finished_at": 0,
+    "expires_at": 0,
+    "preceding_tasks": 0,
+    "consumed_credits": 0,
+    "task_error": null,
+    "input": {},
+    "output": null,
+    "result": "task-1"
+  },
+  "read_url": "https://api.meshy.ai/openapi/v2/tasks/{id}",
+  "succeeded": {
+    "id": "task-1",
+    "type": "text-to-3d",
+    "status": "SUCCEEDED",
+    "progress": 100,
+    "created_at": 1,
+    "started_at": 0,
+    "finished_at": 0,
+    "expires_at": 0,
+    "preceding_tasks": 0,
+    "consumed_credits": 0,
+    "task_error": null,
+    "input": {},
+    "output": {
+      "model_urls": {
+        "glb": "https://assets.example.invalid/m.glb?sig=abc"
+      },
+      "thumbnail_url": "https://assets.example.invalid/t.png",
+      "texture_urls": [
+        {
+          "base_color": "https://assets.example.invalid/b.png"
+        }
+      ],
+      "face_count": 2400
+    },
+    "result": "task-1"
+  }
+}

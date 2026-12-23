@@ -1,0 +1,23 @@
+{
+  "source": "https://elevenlabs.io/docs/api-reference/text-to-sound-effects/convert.md",
+  "read": "2026-12-22",
+  "create": {
+    "method": "POST",
+    "url": "https://api.elevenlabs.io/v1/sound-generation",
+    "required": [
+      "model_id",
+      "text"
+    ],
+    "allowed": [
+      "text",
+      "loop",
+      "duration_seconds",
+      "prompt_influence",
+      "model_id"
+    ],
+    "models": [
+      "eleven_text_to_sound_v2",
+      "eleven_text_to_sound_v3"
+    ]
+  }
+}
