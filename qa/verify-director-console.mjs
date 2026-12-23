@@ -268,6 +268,34 @@ async function theRealOne(task) {
   } finally { c.child.kill(); game.kill(); }
 }
 
+/** A game that is not built says so, and one that hangs holds nobody else up. */
+async function whenTheGameFails() {
+  const session = path.join(S, '.studio', 'tuning', 'session.json');
+  const play = fs.existsSync(path.join(S, 'studio', 'playthrough.json')) ? json('studio/playthrough.json') : null;
+  ok('a new Unity game says how it starts', play?.project === 'engine/moth-run' && /\{box\}/.test(play.launch), play);
+  fs.rmSync(session, { force: true });
+  const c = await start(['--by', 'Hatch']);
+  if (!c.port) { ok('the console starts again', false, c.text); return; }
+  const headers = { 'x-console-key': c.token, 'content-type': 'application/json' };
+  try {
+    const open = await call(c.port, { method: 'POST', url: '/api/act', headers,
+      body: JSON.stringify({ key: 'tune:game', verb: 'open' }) });
+    ok('"Open the game" says why nothing opened', open.status === 409 && /Game\.exe, which is not there/.test(open.json?.message),
+      open.json);
+    write('.studio/tuning/session.json', { box: path.join(S, '.studio', 'tuning', 'hung'), job: '', caps: ['tune'] });
+    const done = [];
+    const slow = call(c.port, { headers }).then((r) => { done.push('state'); return r; });
+    await new Promise((r) => setTimeout(r, 1500));
+    const asked = Date.now();
+    await call(c.port, { url: '/' });
+    done.push('page');
+    const took = Date.now() - asked;
+    const state = (await slow).json;
+    ok('while the console waits on a hung game, another request is answered', done.join() === 'page,state' && took < 1000
+      && /no answer to tune/.test(state.tuning.why), [done, took, state.tuning]);
+  } finally { c.child.kill(); fs.rmSync(session, { force: true }); }
+}
+
 /** The slider's left is the approved picture (blue) and its right the new one (green). */
 async function halves(page) {
   const shot = decodePng(await page.locator('.wipe').first().screenshot());
@@ -303,7 +331,9 @@ async function inABrowser(c) {
   await browser.close();
 }
 
-try { await door(); await buttons(); await sources(); await theRealOne(studio()); } catch (e) { ok('the suite ran to its end', false,
+try {
+  await door(); await buttons(); await sources(); await theRealOne(studio()); await whenTheGameFails();
+} catch (e) { ok('the suite ran to its end', false,
   e.stack); }
 fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 console.log(`DIRECTOR-CONSOLE verify summary: ${passed}/${total} ${passed === total ? 'PASS' : 'FAIL'}`);

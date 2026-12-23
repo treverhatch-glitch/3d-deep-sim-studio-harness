@@ -110,6 +110,17 @@ function keeping() {
     gone);
 }
 
+function ranges() {
+  const branches = () => git('branch', '--list', 'tune/*');
+  const before = branches();
+  const high = keep({ values: { 'sim.SpawnCost': 999999 }, defaults, by: 'H', at, now: 5, gate: () => ({ ok: true }) });
+  const view = keep({ values: { 'camera.fov': 500 }, defaults, by: 'H', at, now: 6 });
+  const live = keep({ values: { 'camera.fov': 42 }, defaults, ranges: { 'camera.fov': { min: 50, max: 70 } }, by: 'H', at, now: 7 });
+  ok('a value outside its knob\'s range is refused by name, and no branch is made', /sim\.SpawnCost goes from 0 to 5000/.test(high.error)
+    && /camera\.fov goes from 10 to 100, not 500/.test(view.error) && /from 50 to 70/.test(live.error) && branches() === before,
+  { high, view, live });
+}
+
 function realRules() {
   if (!DOTNET) { console.log('NOTE no .NET SDK here: the three checks that play the C# sim ran nowhere on this machine'); return; }
   const r = keep({ values: { 'sim.SpawnCost': 200 }, defaults, by: 'Hatch', at, now: 3 });
@@ -122,7 +133,9 @@ function realRules() {
   ok('numbers that make the game unwinnable are said', /start-to-win policy ended/.test(broke.notes?.join()), broke.notes || broke);
 }
 
-try { makeGame(); opening(); await sliders(); values(); keeping(); realRules(); } catch (e) { ok(`the suite ran to its end (${e.stack})`, false); }
+try {
+  makeGame(); opening(); await sliders(); values(); keeping(); ranges(); realRules();
+} catch (e) { ok(`the suite ran to its end (${e.stack})`, false); }
 fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 console.log(`LIVE-TUNING verify summary: ${passed}/${total} ${passed === total ? 'PASS' : 'FAIL'}`);
 process.exit(passed === total ? 0 : 1);

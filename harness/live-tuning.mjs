@@ -16,15 +16,16 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { readJson, writeJson } from './fsafe.mjs';
-import { cut, git, isObj } from './helpers.mjs';
+import { cut, git, isObj, walkFiles } from './helpers.mjs';
 import { projectAt } from './land.mjs';
 import { closeSession, openSession } from './playthrough-run.mjs';
-import { playthroughConfig, send } from './playthrough-wire.mjs';
+import { playthroughConfig, send, sendAsync } from './playthrough-wire.mjs';
 import { simGate, TUNING } from './sim-gates.mjs';
 import { mainRoot } from './worktree.mjs';
 
 const ID = /^[a-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)+$/;
 const STARTING_MS = 5 * 60000;
+const NOT_OPEN = 'no game is open for tuning: npm run tune -- open (or give --box <folder>)';
 const sessionFile = (root) => path.join(root, '.studio', 'tuning', 'session.json');
 const near = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
 
@@ -44,8 +45,17 @@ export function parseValues(pairs) {
 
 /** The running game's knobs, after `set` moved some: { knobs, refused } or { error }. */
 export function tune(box, set = null, { waitSec = 15 } = {}) {
-  if (!box) return { error: 'no game is open for tuning: npm run tune -- open (or give --box <folder>)' };
-  const a = send(box, 'tune', set ? { set } : {}, { waitSec });
+  if (!box) return { error: NOT_OPEN };
+  return knobsOf(send(box, 'tune', set ? { set } : {}, { waitSec }));
+}
+
+/** tune for a server: nothing else waits while the game answers. */
+export async function tuneAsync(box, set = null, { waitSec = 15 } = {}) {
+  if (!box) return { error: NOT_OPEN };
+  return knobsOf(await sendAsync(box, 'tune', set ? { set } : {}, { waitSec }));
+}
+
+function knobsOf(a) {
   if (!a.ok) return { error: a.error || 'the game did not answer' };
   const knobs = (Array.isArray(a.knobs) ? a.knobs : [])
     .filter((k) => ID.test(k?.id) && [k.value, k.min, k.max, k.default].every(Number.isFinite));
@@ -107,6 +117,30 @@ function rules(project, gate) {
   return p.ok ? ['the recorded games were made again; the start-to-win player still wins on every seed'] : p.problems.slice(0, 5);
 }
 
+/**
+ * Each knob's range as the project's own code says it: [Knob(min, max, step)] on a field of Tuning, and the view's
+ * View("id", "label", min, max, ...). The running game's `ranges` come over them.
+ */
+export function knobRanges(project, ranges = {}) {
+  const found = {};
+  const code = ['Assets/Sim', 'Assets/Game'].flatMap((d) => walkFiles(path.join(project, d), (n) => n.endsWith('.cs')))
+    .map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+  const num = String.raw`\s*(-?[\d.]+)[fFdD]?\s*`;
+  for (const [, min, max, name] of code.matchAll(new RegExp(String.raw`\[Knob\(${num},${num},[^\]]*\]\s*public\s+\w+\s+(\w+)`, 'g'))) {
+    found[`sim.${name}`] = { min: Number(min), max: Number(max) };
+  }
+  for (const [, id, min, max] of code.matchAll(new RegExp(String.raw`\bView\("([\w.]+)",\s*"[^"]*",${num},${num},`, 'g'))) {
+    found[id] = { min: Number(min), max: Number(max) };
+  }
+  return { ...found, ...ranges };
+}
+
+function refuseOutside(values, ranges) {
+  const out = Object.entries(values).filter(([id, v]) => ranges[id] && (v < ranges[id].min || v > ranges[id].max))
+    .map(([id, v]) => `${id} goes from ${ranges[id].min} to ${ranges[id].max}, not ${v}`);
+  if (out.length) throw new Error(`nothing was kept: ${out.join('; ')}`);
+}
+
 /** Commits what changed in the worktree; null when nothing did. */
 function commitKept(dir, project, { values, defaults, by, gate }) {
   const at = path.join(dir, project);
@@ -132,7 +166,7 @@ function commitKept(dir, project, { values, defaults, by, gate }) {
  * Keeps values: a new branch off the target branch of the game's repository, one commit. `defaults` is { id: number } from the
  * running game. Returns { branch, base, repo, lines, notes, diff }, { same: true } when nothing differs, or { error }.
  */
-export function keep({ root = mainRoot(), values, defaults = {}, by, now = Date.now(), gate = simGate, at = null }) {
+export function keep({ root = mainRoot(), values, defaults = {}, ranges = {}, by, now = Date.now(), gate = simGate, at = null }) {
   if (!by) return { error: 'say who keeps them: --by <your name>' };
   if (!isObj(values) || !Object.keys(values).length) return { error: 'no value to keep' };
   const odd = Object.entries(values).find(([id, v]) => !ID.test(id) || !Number.isFinite(v));
@@ -148,6 +182,7 @@ export function keep({ root = mainRoot(), values, defaults = {}, by, now = Date.
     repo = where.repo;
     const base = must(repo, 'rev-parse', '--verify', `refs/heads/${target}^{commit}`);
     must(repo, '-c', 'core.longpaths=true', 'worktree', 'add', '-q', '-b', branch, dir, base);
+    refuseOutside(values, knobRanges(path.join(dir, where.project), ranges));
     made = commitKept(dir, where.project, { values, defaults, by, gate });
     return made ? { branch, base, repo, ...made, diff: must(dir, 'diff', '--no-color', base, 'HEAD') } : { same: true };
   } catch (e) {
@@ -166,12 +201,15 @@ function row(k) {
   return `  ${k.id.padEnd(26)} ${String(k.value).padStart(9)}   ${k.min} to ${k.max}${off}${k.atStart ? '   counts in a new game' : ''}`;
 }
 
+/** The knobs a game listed, as keep's `ranges`. */
+export const rangesOf = (knobs) => Object.fromEntries(knobs.map((k) => [k.id, { min: k.min, max: k.max }]));
+
 function runKeep(o, given) {
   const live = o.box || openBox() ? tune(o.box || openBox()) : { knobs: [] };
   if (live.error) return { error: live.error };
   const defaults = Object.fromEntries(live.knobs.map((k) => [k.id, k.default]));
   const kept = Object.keys(given).length ? given : Object.fromEntries(live.knobs.map((k) => [k.id, k.value]));
-  const r = keep({ values: kept, defaults, by: typeof o.by === 'string' ? o.by : '' });
+  const r = keep({ values: kept, defaults, ranges: rangesOf(live.knobs), by: typeof o.by === 'string' ? o.by : '' });
   if (r.error) return r;
   if (r.same) return { say: 'Nothing to keep: the game plays with these values already.' };
   return { say: [`Branch ${r.branch} in ${r.repo}:`, ...r.lines.map((l) => `  ${l}`), ...r.notes.map((n) => `  ${n}`), '',

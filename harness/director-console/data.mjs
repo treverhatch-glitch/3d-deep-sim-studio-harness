@@ -150,10 +150,10 @@ async function lookOf({ root, files }) {
 }
 
 async function tuningOf({ root }) {
-  const { openBox, tune } = await import('../live-tuning.mjs');
+  const { openBox, tuneAsync } = await import('../live-tuning.mjs');
   const box = openBox(root);
   if (!box) return { open: false, knobs: [] };
-  const r = tune(box, null, { waitSec: 3 });
+  const r = await tuneAsync(box, null, { waitSec: 3 });
   return r.error ? { open: true, knobs: [], why: r.error } : { open: true, knobs: r.knobs };
 }
 

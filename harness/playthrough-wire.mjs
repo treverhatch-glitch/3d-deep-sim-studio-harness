@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT } from './event.mjs';
 import { readJson, sleepMs } from './fsafe.mjs';
@@ -67,28 +68,59 @@ export function refusal(cmd, args, { caps = [], persona = 'blue', wire = WIRE } 
 }
 
 let seq = 0;
-/** One request through the mailbox: writes in/<id>.tmp, renames it, waits for out/<id>.json. { ok, ... } or { ok: false, error }. */
-export function send(box, cmd, args = {}, { waitSec = 30 } = {}) {
+/** Puts one request in the mailbox. look(): its answer, or null for not yet. giveUp(waitSec): takes it back. */
+function post(box, cmd, args) {
   const id = `${Date.now().toString(36)}-${process.pid.toString(36)}-${(seq++).toString(36)}`;
   const inDir = path.join(box, 'in'); const outFile = path.join(box, 'out', `${id}.json`);
   fs.mkdirSync(inDir, { recursive: true });
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
   fs.writeFileSync(path.join(inDir, `${id}.tmp`), JSON.stringify({ cmd, ...args }));
   fs.renameSync(path.join(inDir, `${id}.tmp`), path.join(inDir, `${id}.json`));
-  const until = Date.now() + waitSec * 1000;
-  while (Date.now() < until) {
-    if (fs.existsSync(outFile)) {
+  return {
+    look() {
+      if (!fs.existsSync(outFile)) return null;
       let a = null;
-      try { a = JSON.parse(fs.readFileSync(outFile, 'utf8')); } catch { sleepMs(20); continue; }
+      try { a = JSON.parse(fs.readFileSync(outFile, 'utf8')); } catch { return null; }
       try { fs.rmSync(outFile, { force: true }); } catch { /* the next sweep */ }
       return a && typeof a === 'object' ? a : { ok: false, error: 'the bridge answered with something that is not an object' };
-    }
+    },
+    giveUp(waitSec) {
+      try { fs.rmSync(path.join(inDir, `${id}.json`), { force: true }); } catch { /* the bridge took it late */ }
+      return { ok: false, timeout: true,
+        error: `no answer to ${cmd} in ${waitSec} s (is the game running and reading ${path.relative(REPO_ROOT, inDir) || inDir}?)` };
+    },
+  };
+}
+
+/** One request through the mailbox: writes in/<id>.tmp, renames it, waits for out/<id>.json. { ok, ... } or { ok: false, error }. */
+export function send(box, cmd, args = {}, { waitSec = 30 } = {}) {
+  const sent = post(box, cmd, args);
+  const until = Date.now() + waitSec * 1000;
+  while (Date.now() < until) {
+    const a = sent.look();
+    if (a) return a;
     sleepMs(15);
   }
-  try { fs.rmSync(path.join(inDir, `${id}.json`), { force: true }); } catch { /* the bridge took it late */ }
-  return { ok: false,
-    error: `no answer to ${cmd} in ${waitSec} s (is the game running and reading ${path.relative(REPO_ROOT, inDir) || inDir}?)`,
-      timeout: true };
+  return sent.giveUp(waitSec);
+}
+
+/** send without holding the process: for a server that has others to answer meanwhile. */
+export async function sendAsync(box, cmd, args = {}, { waitSec = 30 } = {}) {
+  const sent = post(box, cmd, args);
+  const until = Date.now() + waitSec * 1000;
+  while (Date.now() < until) {
+    const a = sent.look();
+    if (a) return a;
+    await delay(15);
+  }
+  return sent.giveUp(waitSec);
+}
+
+/** The launch command's program when it is named by a path (not looked up on PATH) and no file is there, or ''. */
+function missingProgram(command, cwd) {
+  const m = /^\s*(?:"([^"]+)"|(\S+))/.exec(command);
+  const program = m?.[1] || m?.[2] || '';
+  return /[\\/]/.test(program) && !/[{}$%]/.test(program) && !fs.existsSync(path.resolve(cwd, program)) ? program : '';
 }
 
 const quoteFor = (s) => (/^[\w./:\\-]*$/.test(s) ? s : `"${String(s).replace(/"/g, '\\"')}"`);
@@ -102,6 +134,9 @@ export function launch(cfg, { box, seed, start, save = '', label, root = REPO_RO
   if (save && !cfg.launch.includes('{save}')) return { error: `Starting from a save needs {save} in the launch command (${CONFIG_REL}).` };
   const cmd = cfg.launch.replaceAll('{box}', quoteFor(box)).replaceAll('{seed}', String(seed)).replaceAll('{start}', quoteFor(start))
     .replaceAll('{save}', save ? quoteFor(save) : '');
+  const gone = missingProgram(cfg.launch, path.resolve(root, cfg.project || '.'));
+  if (gone) return { error: `The launch command in ${CONFIG_REL} starts ${gone}, which is not there: build the game first`
+    + ' (npm run engine:build).' };
   fs.rmSync(box, { recursive: true, force: true });
   fs.mkdirSync(box, { recursive: true });
   const heavy = path.join(path.dirname(fileURLToPath(import.meta.url)), 'heavy.mjs');

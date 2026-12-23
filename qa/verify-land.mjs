@@ -84,7 +84,9 @@ function newGame() {
   ok('its project is a clean repository of its own that the studio ignores', git('status', '--porcelain') === '' && git('branch', '--show-current') === 'main'
     && fs.readFileSync(path.join(S, '.gitignore'), 'utf8').includes('/engine/moth-run/'));
   const id = /productGUID: (\w+)[\s\S]*productName: (.*)/.exec(fs.readFileSync(path.join(G, 'ProjectSettings', 'ProjectSettings.asset'), 'utf8'));
-  ok('it has a product name and id of its own', id && !/^0+$/.test(id[1]) && id[2].trim() === 'Moth Run', id);
+  const app = /^ {4}Standalone: (.*)$/m.exec(fs.readFileSync(path.join(G, 'ProjectSettings', 'ProjectSettings.asset'), 'utf8'))?.[1];
+  ok('it has a product name and id of its own', id && !/^0+$/.test(id[1]) && id[2].trim() === 'Moth Run'
+    && app?.trim() === 'com.studio.mothrun', [id, app]);
   const metas = sh(S, process.execPath, ['harness/unity-meta.mjs', 'engine/moth-run', '--check']);
   ok('every asset has its .meta', metas.code === 0, metas.text);
   const settings = sh(S, process.execPath, ['harness/game-config-check.mjs']);

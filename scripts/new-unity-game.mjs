@@ -5,6 +5,7 @@
  *   engine/<name>/                  the whole template project, for the Bible's systems and dimension, with its track file
  *                                   (engine.json), recorded games (golden.json) and .meta files, in a git repository of its own
  *   game/<name>/studio.gates.json   the required checks of the rules: the C# sim, played with .NET (harness/sim-gates.mjs)
+ *   studio/playthrough.json         how the built game starts, for playtesters and live tuning (left alone when there is one)
  * There is no cartridge and no JavaScript sim: Assets/Sim is the game's only one, in the editor, in .NET and in the build.
  */
 import { randomBytes } from 'node:crypto';
@@ -37,6 +38,12 @@ export const ruleGates = (name) => ({
     paths: [`engine/${name}/`] })),
 });
 
+/** How the built player starts with its bridge (docs/PLAYTHROUGH.md); the harness holds a blue run to blue's commands. */
+export const playSettings = (name) => ({
+  launch: '"Build/Windows/Game.exe" -studioBridge {box} -studioBridgeMode red -studioBridgeStart {start}',
+  project: `engine/${name}`, startModes: ['new'], seed: 1,
+});
+
 function readme(name) {
   return [`# ${name}`, '',
     'A Unity game. Its rules are the plain C# in `Assets/Sim`: the editor, .NET and the build run that one copy.', '',
@@ -48,12 +55,23 @@ function readme(name) {
     `| land a branch on \`${TARGET}\` | the train does it with \`harness/land.mjs\` |`, ''].join('\n');
 }
 
-/** The game's own name and product id: with the template's, two games would share a save folder and a player log. */
+/** com.<company>.<name without dashes>; each part starts with a letter, as the stores ask. */
+export function applicationId(company, name) {
+  const part = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^(?![a-z])/, 'g');
+  return `com.${part(company)}.${part(name)}`;
+}
+
+/** The game's own name, product id and application id: the template's would make two games share a save folder and a log. */
 function ownIdentity(dir, name) {
   const file = path.join(dir, 'ProjectSettings', 'ProjectSettings.asset');
   const title = name.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
-  fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/^( {2}productGUID: ).*$/m, `$1${randomBytes(16).toString('hex')}`)
-    .replace(/^( {2}productName: ).*$/m, `$1${title}`));
+  const text = fs.readFileSync(file, 'utf8');
+  const id = applicationId(/^ {2}companyName: (.*)$/m.exec(text)?.[1], name);
+  fs.writeFileSync(file, text.replace(/^( {2}productGUID: ).*$/m, `$1${randomBytes(16).toString('hex')}`)
+    .replace(/^( {2}productName: ).*$/m, `$1${title}`)
+    .replace(/^( {2}applicationIdentifier:\r?\n)((?: {4}.*\r?\n)*)/m, (_, head, rows) => head
+      + rows.replace(/^( {4}(?:Android|Standalone|iPhone): ).*?(\r?)$/gm, `$1${id}$2`))
+    .replace(/^( {2}overrideDefaultApplicationIdentifier: )0/m, '$11'));
 }
 
 /** The tool servers a Unity crew uses: Blender for the makers of models, none for anybody else (each one is a program to start). */
@@ -94,6 +112,8 @@ export async function newUnityGame({ root, name, keepActive = false, env = proce
   const gameFile = path.join(root, 'studio', 'game.json');
   const before = fs.existsSync(gameFile) ? fs.readFileSync(gameFile) : null;
   const ignored = fs.existsSync(path.join(root, '.gitignore')) ? fs.readFileSync(path.join(root, '.gitignore')) : null;
+  const playFile = path.join(root, 'studio', 'playthrough.json');
+  const playBefore = fs.existsSync(playFile);
   const lines = [];
   try {
     if (!readMode().scope) setScope(scopeOf(), 'new-game');
@@ -106,6 +126,9 @@ export async function newUnityGame({ root, name, keepActive = false, env = proce
     ownIdentity(dir, name);
     writeMissingMetas(dir);
     json(path.join(own, 'studio.gates.json'), ruleGates(name));
+    if (keepActive || playBefore) lines.push(say('studio/playthrough.json is not changed: set its "launch" and "project" to open'
+      + ` ${name} from the console`));
+    else json(playFile, playSettings(name));
     const servers = path.join(root, 'studio', 'mcp-roles.json');
     if (!fs.existsSync(servers)) json(servers, SERVERS);
     if (onPath(env.STUDIO_DOTNET || 'dotnet')) {
@@ -119,6 +142,7 @@ export async function newUnityGame({ root, name, keepActive = false, env = proce
     for (const d of [dir, own]) fs.rmSync(d, { recursive: true, force: true });
     if (before) fs.writeFileSync(gameFile, before); else fs.rmSync(gameFile, { force: true });
     if (ignored) fs.writeFileSync(path.join(root, '.gitignore'), ignored);
+    if (!playBefore) fs.rmSync(playFile, { force: true });
     return { ok: false, lines: [say(`${name} was not made: ${e.message}`)] };
   }
   emitEvent({ type: 'game.new', agent: 'producer', target: `engine/${name}`,
