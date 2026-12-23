@@ -203,9 +203,9 @@ console.log(JSON.stringify({ p0: p[0].list, p1: p[1].list?.map((x) => x.tokensIn
   report('2.30q #8: task done --usage with a bad value refuses before closing anything', bad.status !== 0 && /--usage wants/.test(out(bad)), out(bad).slice(0, 300));
 
   // Compact output: gates and the task list.
-  const full = run(dir, 'node scripts/run-gates.mjs --only purity,isolation', { ...base, STUDIO_COMPACT_OUTPUT: 'off' });
-  const comp = run(dir, 'node scripts/run-gates.mjs --only purity,isolation', { ...base, STUDIO_COMPACT_OUTPUT: 'on' });
-  report('2.30q #8: compact verify prints less, keeps PASS lines, writes each gate log to .studio/gates/out', comp.status === 0 && full.status === 0 && out(comp).length < out(full).length && /PASS purity/.test(out(comp)) && fs.existsSync(path.join(dir, '.studio', 'gates', 'out', 'purity.log')), `${out(full).length} -> ${out(comp).length}`);
+  const full = run(dir, 'node scripts/run-gates.mjs --only secrets,holdout', { ...base, STUDIO_COMPACT_OUTPUT: 'off' });
+  const comp = run(dir, 'node scripts/run-gates.mjs --only secrets,holdout', { ...base, STUDIO_COMPACT_OUTPUT: 'on' });
+  report('2.30q #8: compact verify prints less, keeps PASS lines, writes each gate log to .studio/gates/out', comp.status === 0 && full.status === 0 && out(comp).length < out(full).length && /PASS secrets/.test(out(comp)) && fs.existsSync(path.join(dir, '.studio', 'gates', 'out', 'secrets.log')), `${out(full).length} -> ${out(comp).length}`);
   const lf = run(dir, 'node harness/task.mjs list', base);
   const lc = run(dir, 'node harness/task.mjs list', { ...base, STUDIO_COMPACT_OUTPUT: 'on' });
   const la = run(dir, 'node harness/task.mjs list --all', { ...base, STUDIO_COMPACT_OUTPUT: 'on' });

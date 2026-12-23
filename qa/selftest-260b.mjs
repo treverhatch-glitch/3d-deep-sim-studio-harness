@@ -53,8 +53,8 @@ export async function selftest260B({ dir, run, report, tmpRoot, root }) {
   write(dir, 'game/demo/src/other.ts', lines(25, (i) => `export const o${i} = ${i};`));
   // Exemptions where they don't count: another file of the game, and a manifest studio/protected.json doesn't cover.
   write(dir, 'game/demo/size-rule.json', `${JSON.stringify({ sizeRule: { exempt: ['src/other.ts'], importLinesFree: true } }, null, 2)}\n`);
-  write(dir, 'cartridges/zz/studio.gates.json', `${JSON.stringify({ sizeRule: { exempt: ['src/c.ts'], importLinesFree: true } }, null, 2)}\n`);
-  write(dir, 'cartridges/zz/src/c.ts', lines(25, (i) => `export const c${i} = ${i};`));
+  write(dir, 'engine/zz/studio.gates.json', `${JSON.stringify({ sizeRule: { exempt: ['src/c.ts'], importLinesFree: true } }, null, 2)}\n`);
+  write(dir, 'engine/zz/src/c.ts', lines(25, (i) => `export const c${i} = ${i};`));
   g(dir, 'init', '-q', '-b', 'main'); g(dir, 'config', 'core.autocrlf', 'false');
   g(dir, 'add', '-A'); g(dir, 'commit', '-qm', 'studio', '--no-verify');
 
@@ -109,12 +109,12 @@ export async function selftest260B({ dir, run, report, tmpRoot, root }) {
   man.sizeRule.exempt.push('src/other.ts');
   write(dir, 'game/demo/studio.gates.json', `${JSON.stringify(man, null, 2)}\n`);
   write(dir, 'game/demo/src/other.ts', lines(30, (i) => `export const o${i} = ${i};`));
-  write(dir, 'cartridges/zz/src/c.ts', lines(30, (i) => `export const c${i} = ${i};`));
+  write(dir, 'engine/zz/src/c.ts', lines(30, (i) => `export const c${i} = ${i};`));
   write(dir, 'game/demo/src/modules.ts', lines(30, (i) => `export const m${i} = ${i};`));
-  commitAll(t3, 'grow, and exempt myself', 'game/demo/studio.gates.json', 'game/demo/src/other.ts', 'cartridges/zz/src/c.ts', 'game/demo/src/modules.ts');
-  const el = grewOf(t3, ['game/demo/src/other.ts', 'cartridges/zz/src/c.ts', 'game/demo/src/modules.ts']);
-  report('2.60.0 (#2a): an exemption the task writes itself (its own commit to the manifest), one in a manifest studio/protected.json doesn\'t cover (cartridges/zz/studio.gates.json) and one in another file (game/demo/size-rule.json) are ignored: both files are refused and the refusal says the copy\'s sizeRule isn\'t used; the owner\'s exemption on main still applies (fails on 2.59.1: no exemption applied at all)',
-    Array.isArray(el.grew) && el.grew.some((x) => /other\.ts is 31 lines/.test(x)) && el.grew.some((x) => /cartridges\/zz\/src\/c\.ts is 31 lines/.test(x)) && !el.grew.some((x) => /modules\.ts/.test(x)) && el.grew.some((x) => /sizeRule.*isn't used/.test(x)),
+  commitAll(t3, 'grow, and exempt myself', 'game/demo/studio.gates.json', 'game/demo/src/other.ts', 'engine/zz/src/c.ts', 'game/demo/src/modules.ts');
+  const el = grewOf(t3, ['game/demo/src/other.ts', 'engine/zz/src/c.ts', 'game/demo/src/modules.ts']);
+  report('2.60.0 (#2a): an exemption the task writes itself (its own commit to the manifest), one in a manifest studio/protected.json doesn\'t cover (engine/zz/studio.gates.json) and one in another file (game/demo/size-rule.json) are ignored: both files are refused and the refusal says the copy\'s sizeRule isn\'t used; the owner\'s exemption on main still applies (fails on 2.59.1: no exemption applied at all)',
+    Array.isArray(el.grew) && el.grew.some((x) => /other\.ts is 31 lines/.test(x)) && el.grew.some((x) => /engine\/zz\/src\/c\.ts is 31 lines/.test(x)) && !el.grew.some((x) => /modules\.ts/.test(x)) && el.grew.some((x) => /sizeRule.*isn't used/.test(x)),
     JSON.stringify(el).slice(0, 2000));
   g(dir, 'switch', '-q', 'main');
 

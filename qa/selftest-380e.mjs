@@ -58,7 +58,7 @@ export async function selftest380E({ dir, report, tmpRoot }) {
       }
     }
     const ok = names.length >= 1 && JSON.stringify(Object.keys(presets).sort()) === JSON.stringify([...names].sort()) && bad.length === 0
-      && m.presetProblems(dir).length === 0 && Object.keys(presets.strict?.set || {}).length >= 5;
+      && m.presetProblems(dir).length === 0 && Object.keys(presets.strict?.set || {}).length >= 4;
     return [ok, `${Object.keys(presets)} ${bad.join('; ')}`];
   });
 

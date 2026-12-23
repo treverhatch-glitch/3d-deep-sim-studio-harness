@@ -35,7 +35,7 @@ console.log(JSON.stringify({ got, logs }));`;
   // 1. Two claims that fit run together; a third waits, saying what for.
   {
     clearLocks();
-    const p = probe(takes([{ label: 'play A', kind: 'browser-playtest' }, { label: 'job B', kind: 'heavy', ramGb: 5 }, { label: 'big C', kind: 'heavy', ramGb: 8 }]), { STUDIO_TEST_MACHINE: machine() });
+    const p = probe(takes([{ label: 'play A', kind: 'heavy', ramGb: 5 }, { label: 'job B', kind: 'heavy', ramGb: 5 }, { label: 'big C', kind: 'heavy', ramGb: 8 }]), { STUDIO_TEST_MACHINE: machine() });
     const [a, b, c] = p.got || [];
     guard('2.68.0 (n): two heavy claims that fit the RAM budget (5 + 5 GB of 14 free) hold machine:heavy together; a third (8 GB) waits with "waiting for RAM: needs 8 GB, 4 free" (2.67.2: one slot, the second waits as busy)', () => [
       a?.ok && b?.ok && a.held !== b.held && c && !c.ok && c.code === 'HEAVY_BUSY' && (p.logs || []).some((l) => /big C waiting for RAM: needs 8 GB, 4 free/.test(l)) && /waiting for RAM: needs 8 GB, 4 free/.test(c.msg),

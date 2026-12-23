@@ -39,7 +39,7 @@ const ask = (imports, code) => {
 
 try {
   fs.mkdirSync(S);
-  const copy = ['harness', 'scripts', 'qa/protected-check.mjs', 'studio', 'cartridges', 'package.json', '.gitignore', '.gitattributes'];
+  const copy = ['harness', 'scripts', 'qa/protected-check.mjs', 'studio', 'package.json', '.gitignore', '.gitattributes'];
   for (const d of copy) {
     if (fs.existsSync(path.join(HERE, d))) fs.cpSync(path.join(HERE, d), path.join(S, d), { recursive: true, filter: (f) => !/[\\/](\.studio|approvals|tasks|events)$/.test(f) });
   }

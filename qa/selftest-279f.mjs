@@ -58,19 +58,19 @@ export async function selftest279F({ dir, report, tmpRoot, root }) {
     const { S, ev, env } = studio('stats');
     writeIn(S, 'studio/mode.json', `${JSON.stringify({ mode: null, history: [], scope: 'lite' })}\n`);
     const now = Date.now();
-    const run = (agoH, failed, extra = {}) => JSON.stringify({ ts: iso(now - agoH * 3600000), type: 'gates.run', msg: 'verify', meta: { ms: 1000, scoped: false, partial: false, ran: 5, failed, gameMs: 4000, gateMs: { game: 4000, golden: 2000 }, ...extra } });
+    const run = (agoH, failed, extra = {}) => JSON.stringify({ ts: iso(now - agoH * 3600000), type: 'gates.run', msg: 'verify', meta: { ms: 1000, scoped: false, partial: false, ran: 5, failed, gameMs: 4000, gateMs: { game: 4000, protected: 2000 }, ...extra } });
     writeIn(S, '.studio/events-279f.jsonl', [
-      run(2, ['game']), run(30, []), run(60, ['game', 'hooks']), run(100, [], { gateMs: { game: 6000, golden: 4000 }, gameMs: 6000 }),
-      run(5, ['golden'], { partial: true }), // a partial run counts for no gate
+      run(2, ['game']), run(30, []), run(60, ['game', 'hooks']), run(100, [], { gateMs: { game: 6000, protected: 4000 }, gameMs: 6000 }),
+      run(5, ['protected'], { partial: true }), // a partial run counts for no gate
       run(24 * 10, ['regressions']), // older than the 7-day window
     ].join('\n') + '\n');
     const r = node(S, ['scripts/run-gates.mjs', 'stats', '--json'], env);
     let j = null; try { j = JSON.parse(String(r.stdout).trim().split('\n').pop()); } catch {}
     const row = (id) => j?.rows?.find((x) => x.id === id);
     const txt = node(S, ['scripts/run-gates.mjs', 'stats', '--days', '7'], env);
-    await guard('2.79 (f): `npm run gates -- stats --json` counts full verifies of the last 7 days (4), per lite gate: game red 2 times, last red the newest day, 4.5 s average; golden 2.5 s, never red: isolation (runs 4); the partial run and the 10-day-old run count for nothing; the text says "never red in 7 days" (fails on 2.78.2: `stats` is not a command; it ran every gate)', () => [
-      r.status === 0 && j?.verifies === 4 && row('game')?.runs === 4 && row('game')?.red === 2 && row('game')?.lastRed === iso(now - 2 * 3600000).slice(0, 10) && row('game')?.avgMs === 4500 && row('golden')?.red === 0 && row('golden')?.avgMs === 2500
-        && row('isolation')?.neverRed === true && row('isolation')?.runs === 4 && row('hooks')?.red === 1 && !row('regressions')?.red && /isolation .*never red in 7 days/.test(out(txt)) && !/game .*never red/.test(out(txt)),
+    await guard('2.79 (f): `npm run gates -- stats --json` counts full verifies of the last 7 days (4), per lite gate: game red 2 times, last red the newest day, 4.5 s average; protected 2.5 s, never red: secrets (runs 4); the partial run and the 10-day-old run count for nothing; the text says "never red in 7 days" (fails on 2.78.2: `stats` is not a command; it ran every gate)', () => [
+      r.status === 0 && j?.verifies === 4 && row('game')?.runs === 4 && row('game')?.red === 2 && row('game')?.lastRed === iso(now - 2 * 3600000).slice(0, 10) && row('game')?.avgMs === 4500 && row('protected')?.red === 0 && row('protected')?.avgMs === 2500
+        && row('secrets')?.neverRed === true && row('secrets')?.runs === 4 && row('hooks')?.red === 1 && !row('regressions')?.red && /secrets .*never red in 7 days/.test(out(txt)) && !/game .*never red/.test(out(txt)),
       JSON.stringify({ status: r.status, j, text: out(txt).slice(0, 700), err: out(r).slice(-300) })]);
     const h = node(S, ['harness/health.mjs', '--morning', '--json'], env);
     let hj = null; try { hj = JSON.parse(String(h.stdout).trim().split('\n').pop()); } catch {}

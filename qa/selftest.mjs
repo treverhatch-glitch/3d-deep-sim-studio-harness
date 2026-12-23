@@ -2300,21 +2300,21 @@ console.log(JSON.stringify({ none: escalationFor('T-500', { events: [t('task.sta
 // 2.30e: gate cache. (2.83: the token ledger's checks went with the token ledger module; npm run tokens and npm run score give its numbers.)
 if (inShard()) {
   const dir2 = copyRepo();
-  const cmd = 'node scripts/run-gates.mjs --tier fast --only purity';
+  const cmd = 'node scripts/run-gates.mjs --tier fast --only secrets';
   const res1 = run(dir2, cmd);
-  report('2.30e: gate-cache: first run of purity passes', res1.status === 0 && /PASS purity/.test(res1.stdout) && !/cached/.test(res1.stdout), `${res1.stdout}${res1.stderr}`);
+  report('2.30e: gate-cache: the first run of a gate passes', res1.status === 0 && /PASS secrets/.test(res1.stdout) && !/cached/.test(res1.stdout), `${res1.stdout}${res1.stderr}`);
 
   const res2 = run(dir2, cmd);
-  report('2.30e: gate-cache: second run of purity is cached', res2.status === 0 && /PASS purity \(cached/.test(res2.stdout), `${res2.stdout}${res2.stderr}`);
+  report('2.30e: gate-cache: its second run is cached', res2.status === 0 && /PASS secrets \(cached/.test(res2.stdout), `${res2.stdout}${res2.stderr}`);
 
-  SABOTAGE.purity(dir2);
+  SABOTAGE.secrets(dir2);
   const res3 = run(dir2, cmd);
-  report('2.30e: gate-cache: purity fails after sabotage, not from cache', res3.status === 1 && /FAIL purity/.test(res3.stdout) && !/cached/.test(res3.stdout), `${res3.stdout}${res3.stderr}`);
+  report('2.30e: gate-cache: it fails after a change, not from cache', res3.status === 1 && /FAIL secrets/.test(res3.stdout) && !/cached/.test(res3.stdout), `${res3.stdout}${res3.stderr}`);
 
   const dir3 = copyRepo();
-  run(dir3, 'node scripts/run-gates.mjs --tier fast --only purity'); // prime cache
-  const resMerge = run(dir3, 'node scripts/run-gates.mjs --tier merge --only purity');
-  report('2.30e: gate-cache: merge tier ignores cache', resMerge.status === 0 && /PASS purity/.test(resMerge.stdout) && !/\(cached/.test(resMerge.stdout), `${resMerge.stdout}${resMerge.stderr}`);
+  run(dir3, 'node scripts/run-gates.mjs --tier fast --only secrets'); // prime cache
+  const resMerge = run(dir3, 'node scripts/run-gates.mjs --tier merge --only secrets');
+  report('2.30e: gate-cache: merge tier ignores cache', resMerge.status === 0 && /PASS secrets/.test(resMerge.stdout) && !/\(cached/.test(resMerge.stdout), `${resMerge.stdout}${resMerge.stderr}`);
   for (const d of [dir2, dir3]) fs.rmSync(d, { recursive: true, force: true });
 }
 

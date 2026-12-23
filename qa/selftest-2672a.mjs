@@ -187,9 +187,9 @@ console.log(JSON.stringify({ ok: true }));`);
       write(dir, `qa/regressions/${t}.json`, `${JSON.stringify({ id: t, seed: 7, description: 'count off by one', fixed: true })}\n`);
       const dc = run(dir, `node harness/done-check.mjs ${t}`, { ...env, STUDIO_LOCK_OWNER: 'fixer-1' });
       const brief = (() => { try { return fs.readFileSync(path.join(dir, '.studio', 'briefs', `${t}.md`), 'utf8'); } catch { return ''; } })();
-      guard('2.67.2 health: a bug task\'s "Regression saved" refusal names the file written since the claim and what it lacks (tick, sha256), the path qa/regressions/<ID>.json, the pin command and the fails-before command; its focus brief has the same steps (2.67.1: a generic line; T-132 committed a fix and stopped there)', () => [
-        s3.status === 0 && dc.status !== 0 && new RegExp(`qa/regressions/${t}\\.json \\(missing tick \\(an integer\\), sha256`).test(out(dc)) && new RegExp(`node qa/fails-before\\.mjs qa/regressions/${t}\\.json`).test(out(dc))
-          && /check-regressions\.mjs --update/.test(out(dc)) && /## The regression this bug needs/.test(brief) && new RegExp(`qa/fails-before\\.mjs qa/regressions/${t}\\.json`).test(brief),
+      guard('2.67.2 health: a bug task\'s "Regression saved" refusal names the file written since the claim and what it lacks (a named test), the path qa/regressions/<ID>.json and the fails-before command; its focus brief has the same steps (2.67.1: a generic line; T-132 committed a fix and stopped there)', () => [
+        s3.status === 0 && dc.status !== 0 && new RegExp(`qa/regressions/${t}\\.json \\(missing "kind": "test"`).test(out(dc)) && new RegExp(`node qa/fails-before\\.mjs qa/regressions/${t}\\.json`).test(out(dc))
+          && /## The regression this bug needs/.test(brief) && new RegExp(`qa/fails-before\\.mjs qa/regressions/${t}\\.json`).test(brief),
         JSON.stringify({ s3: out(s3).slice(-300), dc: out(dc).slice(-1500), brief: brief.slice(-900) }).slice(0, 3000)]);
     }
   } finally {

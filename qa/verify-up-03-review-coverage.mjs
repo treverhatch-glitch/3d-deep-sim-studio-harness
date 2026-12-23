@@ -47,7 +47,7 @@ const NOTES = { handoff: 'HANDBACK-MARK trust me it works', lesson: 'LESSON-MARK
 
 function makeStudio() {
   const keep = (src) => !/[\\/](node_modules|\.git|\.studio|\.lanes)$/.test(src) && !/[\\/]qa[\\/]selftest[^\\/]*$/.test(src);
-  for (const rel of ['harness', 'scripts', 'qa', 'studio', 'cartridges', 'package.json']) {
+  for (const rel of ['harness', 'scripts', 'qa', 'studio', 'package.json']) {
     if (fs.existsSync(path.join(REPO, rel))) fs.cpSync(path.join(REPO, rel), path.join(S, rel), { recursive: true, filter: keep });
   }
   for (const f of ['models.json', 'review.json', 'game.json']) fs.rmSync(path.join(S, 'studio', f), { force: true });

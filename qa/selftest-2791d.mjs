@@ -172,7 +172,7 @@ console.log(JSON.stringify({ found: a.found.length }));`;
       }
       return probe(S, `import { checkDone } from ${u(S, 'harness/done-check.mjs')};
 const r = checkDone({ id: 'T-77', title: 'Playtest the build', role: 'qa', type: 'playtest' }, 0);
-console.log(JSON.stringify({ type: r.type, rows: r.checks.filter((c) => /playtest/i.test(c.label)).map((c) => ({ label: c.label.slice(0, 90), ok: c.ok })) }));
+console.log(JSON.stringify({ type: r.type, rows: r.checks.filter((c) => /playthrough|current build/i.test(c.label)).map((c) => ({ label: c.label.slice(0, 90), ok: c.ok })) }));
 `, env);
     };
     const without = run(false);

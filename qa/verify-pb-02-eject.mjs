@@ -102,7 +102,7 @@ const SMALL = { STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off', STUDIO_WAT
 export function worldKit(name) {
   const T = fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
   const S = path.join(T, 'studio-copy');
-  const skip = new Set(['.git', '.studio', '.lanes', 'node_modules', 'bench', 'templates', 'web', 'cartridges', 'docs']);
+  const skip = new Set(['.git', '.studio', '.lanes', 'node_modules', 'bench', 'templates', 'web', 'docs']);
   fs.cpSync(REPO, S, { recursive: true, filter: (src) => !skip.has(path.relative(REPO, src).split(path.sep)[0]) });
   for (const x of ['studio/beta.json', 'studio/task-holds.json', 'studio/engine', 'studio/mode.json', 'studio/handoffs']) fs.rmSync(path.join(S, x), { recursive: true, force: true });
   const stub = write(T, 'land-stub.mjs', STUB);

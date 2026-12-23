@@ -39,7 +39,7 @@ export async function selftest260C({ dir, run, report, tmpRoot }) {
 
   // ---- the harness repo (H = the copied tree) and its remote ----
   g(dir, 'init -q -b main');
-  write(dir, 'qa/golden/shared.json', golden({ a: 'one', b: 'ten' }));
+  write(dir, 'engine/shared/golden.json', golden({ a: 'one', b: 'ten' }));
   // The board as a studio has it (the self-test's copy may hold a fixture board without DONE.md).
   for (const [rel, heading] of [['studio/NEXT.md', '## BACKLOG\n'], ['studio/DONE.md', '## DONE\n']]) {
     const now = fs.existsSync(path.join(dir, rel)) ? fs.readFileSync(path.join(dir, rel), 'utf8').replace(/\r\n/g, '\n') : '';
@@ -53,8 +53,8 @@ export async function selftest260C({ dir, run, report, tmpRoot }) {
   g(dir, 'checkout -q -b claude/260');
   bump('2.60.0');
   write(dir, 'harness/new-in-260.txt', 'new in 2.60.0\n');
-  write(dir, 'qa/golden/upgrade-new.json', '{ "recorded": 1 }\n');
-  write(dir, 'qa/golden/shared.json', golden({ a: 'one', b: 'TEN (harness)' }));
+  write(dir, 'engine/upgrade-new/golden.json', '{ "recorded": 1 }\n');
+  write(dir, 'engine/shared/golden.json', golden({ a: 'one', b: 'TEN (harness)' }));
   g(dir, 'add -A');
   g(dir, 'commit -q --no-verify -m "2.60.0: the harness release commit (no stamp)"');
   g(dir, 'checkout -q -b claude/260b');
@@ -72,7 +72,7 @@ export async function selftest260C({ dir, run, report, tmpRoot }) {
   try { fs.symlinkSync(fs.realpathSync(path.join(dir, 'node_modules')), path.join(S, 'node_modules'), 'junction'); } catch {}
   sg('config core.autocrlf false');
   sg('config core.hooksPath scripts/hooks');
-  write(S, 'qa/golden/shared.json', golden({ a: 'ONE (studio)', b: 'ten' }));
+  write(S, 'engine/shared/golden.json', golden({ a: 'ONE (studio)', b: 'ten' }));
   const studioGolden = sg('commit -q -am "studio: re-record shared" -m "Golden-Reason: the studio\'s own retune moves k1"');
   sg('worktree add -q .lanes/builder-1 -b lane/builder-1');
   write(S, 'studio/NEXT.md', read('studio/NEXT.md').replace('## BACKLOG\n', '## BACKLOG\n- [ ] **T-100** [P1] (`builder`) — studio work queued this morning\n'));
@@ -129,9 +129,9 @@ export async function selftest260C({ dir, run, report, tmpRoot }) {
       && /^Studio-Hooks: v\w+ t\w+ merge$/m.test(msg1) && /"type":"upgrade\.merged"/.test(events),
     `${out(raw).slice(-300)}\n---\n${out(person)}\n---\n${msg1}`);
   report('2.60.0 (#3c): upgrade --merge adds "Golden-Reason: from <ref> (upgrade)" only for goldens that come unchanged from the ref; a golden combined with the studio\'s change is refused (merge undone) until a person gives --golden-reason',
-    combined.status === 1 && /golden file\(s\) differ from origin\/claude\/260's/.test(out(combined)) && /qa\/golden\/shared\.json/.test(out(combined)) && !/upgrade-new/.test(out(combined))
+    combined.status === 1 && /golden file\(s\) differ from origin\/claude\/260's/.test(out(combined)) && /engine\/shared\/golden\.json/.test(out(combined)) && !/upgrade-new/.test(out(combined))
       && afterCombined.head === before && !afterCombined.merging
-      && /qa\/golden\/upgrade-new\.json/.test(fromRefLine) && !/shared\.json/.test(fromRefLine) && /^Golden-Reason: the 2\.60\.0 sim fix moves k10.*shared\.json/m.test(msg1),
+      && /engine\/upgrade-new\/golden\.json/.test(fromRefLine) && !/engine\/shared/.test(fromRefLine) && /^Golden-Reason: the 2\.60\.0 sim fix moves k10.*engine\/shared\/golden\.json/m.test(msg1),
     `${out(combined)}\n---\n${msg1}`);
 
   // The allowance is for that merge only: the same variable doesn't let a plain commit through.

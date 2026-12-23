@@ -65,7 +65,7 @@ const PASSES = ['PASS text: the C# text is checked', 'PASS compile: 46 files com
 
 function makeStudio() {
   const keep = (src) => !/[\\/](node_modules|\.git|\.studio|\.lanes)$/.test(src) && !/[\\/]qa[\\/](selftest|verify-)[^\\/]*$/.test(src);
-  for (const rel of ['harness', 'scripts', 'qa', 'studio', 'cartridges', '.claude', 'package.json']) {
+  for (const rel of ['harness', 'scripts', 'qa', 'studio', '.claude', 'package.json']) {
     if (fs.existsSync(path.join(REPO, rel))) fs.cpSync(path.join(REPO, rel), path.join(S, rel), { recursive: true, filter: keep });
   }
   for (const f of ['beta.json', 'task-holds.json', 'engine', 'mode.json', 'handoffs', 'bible', 'proposed.json', 'proof-debt.json', 'references/anchors.json']) {

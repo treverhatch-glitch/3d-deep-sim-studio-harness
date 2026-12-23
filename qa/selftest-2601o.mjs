@@ -193,7 +193,7 @@ export async function selftest2601O({ dir, run, report, tmpRoot }) {
   {
     const d = dirG;
     const env = { ...base };
-    const gold = 'qa/golden/demo-2601o.json';
+    const gold = 'engine/demo/golden.json';
     write(d, gold, '{ "win": 10 }\n');
     g(d, ['init', '-q', '-b', 'main']); g(d, ['config', 'core.autocrlf', 'false']);
     g(d, ['add', '-A']); g(d, ['commit', '-qm', 'studio', '--no-verify']);
@@ -234,8 +234,8 @@ export async function selftest2601O({ dir, run, report, tmpRoot }) {
       const id = (out(run(d, 'node harness/task.mjs add "Make the crate glow" --role builder --priority P1', env)).match(/"id": "(T-\d+)"/) || [])[1];
       const st = run(d, `node harness/task.mjs start ${id} --agent bld-d`, env);
       // A change to the rules with no test (made a failing check here).
-      const sim = 'game/demo/src/sim/glow.mjs';
-      write(d, sim, 'export const glow = 1;\n');
+      const sim = 'game/demo/sim/Glow.cs';
+      write(d, sim, 'public static class Glow { public const int On = 1; }\n');
       g(d, ['add', sim]); g(d, ['commit', '-qm', `${id}: glow`, '-m', `Studio-Task: ${id}`, '--no-verify']);
       const dn = run(d, `node harness/task.mjs done ${id} --agent bld-d --train`, env);
       const text = out(dn);

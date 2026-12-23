@@ -1,7 +1,7 @@
 /**
  * qa/selftest-266e.mjs — 2.66.0 (e), the pieces that join 2.66's parts: who may silence a check, and the Fix: line in
  * a train's hand-back.
- *   - studio/fuzz.ignore.json silences fuzz findings: not owner-only (the owner's decision, 2026-11-02: a game dev or
+ *   - studio/quarantine.json silences test failures: not owner-only (the owner's decision, 2026-11-02: a game dev or
  *     an outside agent), but not a worker's call either. A lane that changes it, directly or through a config
  *     proposal, is tier C (released by a person, or an outside agent recording a person's permission).
  *   - docs/settings-baseline.json only shrinks: names added to it since the main branch's copy fail the docs check, so
@@ -15,11 +15,11 @@ import { gitDirOf, out } from './kit.mjs';
 
 export async function selftest266E({ dir, run, report }) {
   const { classifyLane } = await import(pathToFileURL(path.join(dir, 'harness', 'tiers.mjs')).href);
-  const direct = classifyLane({ files: [{ path: 'studio/fuzz.ignore.json', status: 'M' }] });
-  const viaProposal = classifyLane({ files: [{ path: 'studio-proposals/T-1.json', status: 'A' }], proposals: { 'studio-proposals/T-1.json': ['studio/fuzz.ignore.json'] } });
+  const direct = classifyLane({ files: [{ path: 'studio/quarantine.json', status: 'M' }] });
+  const viaProposal = classifyLane({ files: [{ path: 'studio-proposals/T-1.json', status: 'A' }], proposals: { 'studio-proposals/T-1.json': ['studio/quarantine.json'] } });
   const other = classifyLane({ files: [{ path: 'studio-proposals/T-2.json', status: 'A' }], proposals: { 'studio-proposals/T-2.json': ['studio/autonomy.json'] } });
-  const lowered = classifyLane({ files: [{ path: 'studio/fuzz.ignore.json', status: 'M' }], settings: { tiers: { set: { silencer: 'A' } } } });
-  report('2.66.0 (e): a lane that changes studio/fuzz.ignore.json (directly, or by a config proposal targeting it) is tier C, held for a game dev\'s release or an outside agent with their permission; a game\'s manifest can\'t lower it; a proposal for another unprotected file stays B (fails on 2.65.2: the ignore list was tier B, landing with no one looking)',
+  const lowered = classifyLane({ files: [{ path: 'studio/quarantine.json', status: 'M' }], settings: { tiers: { set: { silencer: 'A' } } } });
+  report('2.66.0 (e): a lane that changes studio/quarantine.json (directly, or by a config proposal targeting it) is tier C, held for a game dev\'s release or an outside agent with their permission; a game\'s manifest can\'t lower it; a proposal for another unprotected file stays B (fails on 2.65.2: the ignore list was tier B, landing with no one looking)',
     direct.tier === 'C' && viaProposal.tier === 'C' && other.tier === 'B' && lowered.tier === 'C',
     JSON.stringify({ direct: direct.tier, viaProposal: viaProposal.tier, other: other.tier, lowered: lowered.tier }));
 

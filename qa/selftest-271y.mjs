@@ -197,7 +197,7 @@ http.createServer((req, res) => { let b = ''; req.on('data', (c) => { b += c; })
     const bw = body.split(/\s+/).filter(Boolean).length;
     await guard('271y brief: npm run brief -- builder --write writes .studio/briefs/role-builder.md from the real rules: the AGENTS file\'s Never rules, the builder pitfall (not the art one), the protected list, the gates with their Fix remedies, the policy file\'s "never" and notes, the claim/lane commands, its sources\' hash and what it cut, under 800 words; without it the kickoff reads the AGENTS file (fails on 2.70.0: `brief builder` prints a task brief, writes nothing)', () => [
       w.status === 0 && text.startsWith('<!-- generated') && /sources-sha256: [0-9a-f]{64}; body-sha256: [0-9a-f]{64}/.test(text) && bw <= 800 && /Never commit with `--no-verify`|Never edit `harness\/`/.test(body)
-        && /crane height/.test(body) && !/yard palette/.test(body) && /`studio\/protected\.json`/.test(body) && /`golden`: .*golden -- --update/.test(body)
+        && /crane height/.test(body) && !/yard palette/.test(body) && /`studio\/protected\.json`/.test(body) && /`protected`: /.test(body)
         && /money, delete-lanes/.test(body) && /renaming crates/.test(body) && /lock\.mjs claim path:/.test(body) && /(Cut to fit 800 words|Nothing was cut)/.test(body)
         && /Read `AGENTS(\.lite)?\.md`/.test(out(k0)) && !/role-builder/.test(out(k0)),
       `${bw} words\n${out(w).slice(-600)}\n${body.slice(0, 2500)}\nkickoff0: ${out(k0).slice(0, 400)}`]);

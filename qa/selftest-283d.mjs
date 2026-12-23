@@ -190,13 +190,13 @@ console.log(JSON.stringify({ rec: engineTask(${JSON.stringify(id || 'none')}, { 
     const p = probe(`import { webCodeNamed } from ${JSON.stringify(pathToFileURL(path.join(S, 'harness/native.mjs')).href)};
 const r = ${JSON.stringify(roots)};
 console.log(JSON.stringify({
-  folder: webCodeNamed('fix rounding in cartridges/demo/sim/fees', r.native), dotted: webCodeNamed('see ./web/demo/a', r.native), other: webCodeNamed('fix Assets/game/demo.cs and engine/game/demo/x', r.native),
+  folder: webCodeNamed('fix rounding in game/demo/sim/fees', r.native), dotted: webCodeNamed('see ./web/demo/a', r.native), other: webCodeNamed('fix Assets/game/demo.cs and engine/game/demo/x', r.native),
   ts: webCodeNamed('Fix the fee rounding in fees.ts', r.native), tsx: webCodeNamed('Panel.tsx crashes', r.native), mjs: webCodeNamed('harness/task.mjs is slow', r.native),
   engine: webCodeNamed('Add Assets/Scripts/Fuel.cs and Assets/Prefabs/Ramp.prefab', r.native), product: webCodeNamed('Upgrade Node.js for the build', r.native), empty: webCodeNamed('', r.native),
   plain: webCodeNamed('fix fees.ts in game/demo/sim', r.plain), off: webCodeNamed('fix fees.ts in game/demo/sim', r.off),
 }));`);
     await guard('2.83 webCodeNamed (pure): a path under the web game folder or a .ts/.tsx/.mjs file name is web code with the reason; an engine path only, a bare "Node.js", an empty text and another folder\'s game/demo are not; a studio that is not native is untouched (fails before this fix: the function did not exist)', () => [
-      p.folder?.web && /cartridges\/demo\/sim\/fees/.test(p.folder.why) && p.dotted?.web && p.ts?.web && /fees\.ts/.test(p.ts.why) && p.tsx?.web && p.mjs?.web
+      p.folder?.web && /game\/demo\/sim\/fees/.test(p.folder.why) && p.dotted?.web && p.ts?.web && /fees\.ts/.test(p.ts.why) && p.tsx?.web && p.mjs?.web
         && !p.engine?.web && !p.product?.web && !p.empty?.web && !p.other?.web && !p.plain?.web && !p.off?.web && p.plain?.why === '',
       JSON.stringify(p),
     ]);

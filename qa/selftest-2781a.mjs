@@ -143,8 +143,8 @@ console.log(JSON.stringify({ lanes: s.lanes, blocked: s.blocked, reasons: s.reas
   // ---- shared-sim ----
   {
     const tasks = [{ id: 'T-001', title: 'Early game: the starting economy', ip: true }, { id: 'T-002', title: 'Early game: starting cash rule' }, { id: 'T-003', title: 'Polish the page header' }];
-    const events = [added('T-001', { scope: 'cartridges/example-sim/**' }), added('T-002', { scope: 'cartridges/example-sim/index.mjs' }), added('T-003', { scope: 'web/example-sim/index.html' })];
-    await guard('2.78.1 (phase awareness): a ready builder task whose predicted files touch shared sim code (the cartridge\'s core file, cartridges/*/index.* by default) is stacked --after the open task on the same shared file (T-002 after T-001 in studio/task-holds.json, blocked "chain"), a task elsewhere is not (T-003), and the plan says so ("Stacked on shared sim code"); STUDIO_SHARED_SIM=off stacks nothing (fails on 2.78.0: T-002 had no --after and ran beside T-001)', async () => {
+    const events = [added('T-001', { scope: 'game/demo/src/**' }), added('T-002', { scope: 'game/demo/src/sim.mjs' }), added('T-003', { scope: 'game/demo/index.html' })];
+    await guard('2.78.1 (phase awareness): a ready builder task whose predicted files touch shared sim code (**/src/sim.* and the like by default) is stacked --after the open task on the same shared file (T-002 after T-001 in studio/task-holds.json, blocked "chain"), a task elsewhere is not (T-003), and the plan says so ("Stacked on shared sim code"); STUDIO_SHARED_SIM=off stacks nothing (fails on 2.78.0: T-002 had no --after and ran beside T-001)', async () => {
       const { S, env } = studio('shared', { tasks, events });
       const code = (S0) => `const lp = await import(${u(S0, 'harness/line-producer.mjs')});
 const s = await lp.lineProducerPass({});
@@ -155,7 +155,7 @@ console.log(JSON.stringify({ lanes: s.lanes, blocked: s.blocked, order: s.order,
       const off = probe(S2, { ...env2, STUDIO_SHARED_SIM: 'off' }, 'shared-off', code(S2));
       const h2 = holdsOf(S2);
       const ok = (h['T-002']?.after || []).includes('T-001') && !(h['T-003']?.after || []).length
-        && (r.blocked || []).some((b) => b.task === 'T-002' && b.kind === 'chain' && /shared sim code/.test(b.why)) && /Stacked on shared sim code.*T-002 after T-001.*cartridges\/example-sim\/index\.mjs/.test(r.text || '')
+        && (r.blocked || []).some((b) => b.task === 'T-002' && b.kind === 'chain' && /shared sim code/.test(b.why)) && /Stacked on shared sim code.*T-002 after T-001.*game\/demo\/src\/sim\.mjs/.test(r.text || '')
         && !(h2['T-002']?.after || []).length && !(off.lanes?.stacked || []).length && (off.order || []).includes('T-002');
       return [ok, JSON.stringify({ stacked: r.lanes?.stacked, blocked: r.blocked, h, offStacked: off.lanes?.stacked, h2, err: ok ? '' : `${r._err} ${off._err}` }).slice(0, 3500)];
     });

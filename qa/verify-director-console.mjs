@@ -138,7 +138,7 @@ async function sources() {
 
 function studio() {
   const skip = /(^|[\\/])(node_modules|\.git|\.studio|obj|bin|Library|dist)([\\/]|$)|^qa[\\/](selftest|verify-)/;
-  for (const d of ['harness', 'scripts', 'studio', 'docs', 'engine/_unity', 'cartridges', 'qa', 'package.json', 'tools', '.claude',
+  for (const d of ['harness', 'scripts', 'studio', 'docs', 'engine/_unity', 'qa', 'package.json', 'tools', '.claude',
     'AGENTS.md', '.gitignore']) {
     fs.cpSync(path.join(HERE, d), path.join(S, d), { recursive: true, filter: (f) => !skip.test(path.relative(HERE, f)) });
   }

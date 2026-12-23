@@ -1,7 +1,6 @@
 /**
  * qa/selftest-280f.mjs — 2.80 (f): the trial's small fixes.
  *   N4/N13  a quarantined test file the lane itself changed runs in that lane's game check (it can prove its own fix).
- *   N12     qa/test-golden.py judges a regression the way the Node side does: a "kind": "test" file has no replay to hash.
  *   N14     done-check prints one progress line before it replays the regressions on the old code.
  *   R3-6    the selftest's template tree never reads the adopted game's files into its buffer.
  *   N6      `task done --no-op "<why>"` closes a chore: it skips "Changes exist" and "Full verify" only.
@@ -79,23 +78,6 @@ export async function selftest280F({ dir, run, report, tmpRoot, root }) {
     return [ok, JSON.stringify({ other: [other.status, other.text.slice(-700)], mine: [mine.status, mine.text.slice(-900)] })];
   });
 
-  // ---- N12: the Python golden check skips a regression that is a seeded game test ----
-  await guard('2.80 (f, N12): qa/test-golden.py exits 0 with a qa/regressions/ file of "kind": "test" (no replay, no sha256) beside the real goldens, as the Node check does (fails on 2.79.2: it demanded a 256-bit sha256 of every regression file)', () => {
-    const R = path.join(tmpRoot, `280f-py-${process.pid}-${++n}`);
-    made.push(R);
-    fs.mkdirSync(path.join(R, 'qa', 'regressions'), { recursive: true });
-    for (const e of fs.readdirSync(harnessRoot, { withFileTypes: true })) {
-      if (/^(\.git|\.lanes|\.studio|qa)$/.test(e.name)) continue;
-      try { if (e.isDirectory()) fs.symlinkSync(path.join(harnessRoot, e.name), path.join(R, e.name), 'junction'); else fs.copyFileSync(path.join(harnessRoot, e.name), path.join(R, e.name)); } catch {}
-    }
-    fs.symlinkSync(path.join(harnessRoot, 'qa', 'golden'), path.join(R, 'qa', 'golden'), 'junction');
-    for (const f of ['test-golden.py', 'hash-vectors.json']) fs.copyFileSync(path.join(harnessRoot, 'qa', f), path.join(R, 'qa', f));
-    writeIn(R, 'qa/regressions/BUG-unit.json', `${JSON.stringify({ id: 'BUG-unit', kind: 'test', test: { file: 'game/x/a.test.ts', name: 'a' }, seed: 1, description: 'x', fixed: true })}\n`);
-    const py = spawnSync(process.platform === 'win32' ? 'python' : 'python3', [path.join(R, 'qa', 'test-golden.py')], { windowsHide: true, cwd: R, encoding: 'utf8', timeout: 170000 });
-    const text = `${py.stdout || ''}${py.stderr || ''}`;
-    return [py.status === 0 && !/FAIL/.test(text) && /PASS/.test(text), text.slice(-1200)];
-  });
-
   // ---- N14, N6: done-check on a copy of the harness ----
   const D = path.join(tmpRoot, `280f-dc-${process.pid}-${++n}`);
   made.push(D);
@@ -108,8 +90,9 @@ export async function selftest280F({ dir, run, report, tmpRoot, root }) {
   await guard('2.80 (f, N14): done-check prints "[done-check] replaying 1 regression(s) on the commit before the fix ...: this can take minutes" before it replays the bug\'s regression on the old code (fails on 2.79.2: silent until the result)', () => {
     const id = addTask('Bug: crates stack on one tile', 'bug');
     const st = run(D, `node harness/task.mjs start ${id} --agent builder-f1`, env);
-    const reg = JSON.parse(fs.readFileSync(path.join(harnessRoot, 'qa', 'regressions', 'example-same-tick.json'), 'utf8'));
-    writeIn(D, 'qa/regressions/BUG-280f.json', `${JSON.stringify({ ...reg, id: 'BUG-280f' }, null, 2)}\n`);
+    writeIn(D, 'studio/game.json', JSON.stringify({ regressionTest: { command: 'node --test --test-name-pattern={name} --test-reporter=junit --test-reporter-destination={junit} {file}' } }));
+    writeIn(D, 'game/demo/crates.test.mjs', "import test from 'node:test';\ntest('crates', () => {});\n");
+    writeIn(D, 'qa/regressions/BUG-280f.json', JSON.stringify({ id: 'BUG-280f', kind: 'test', test: { file: 'game/demo/crates.test.mjs', name: 'crates' }, seed: 1, description: 'x', fixed: true }));
     gitIn(D, 'add', '-A'); gitIn(D, 'commit', '-qm', 'fix', '--no-verify', '--trailer', `Studio-Task: ${id}`);
     const r = run(D, `node harness/done-check.mjs ${id}`, env);
     return [Boolean(id) && st.status === 0 && /\[done-check\] replaying 1 regression\(s\) on the commit before the fix \(\w+\^\): this can take minutes/.test(text(r)), `${id} ${text(st)} ${text(r)}`.slice(-1500)];

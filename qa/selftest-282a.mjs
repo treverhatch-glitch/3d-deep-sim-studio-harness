@@ -278,9 +278,9 @@ console.log(JSON.stringify({ dflt, sdk: sdk?.command, noFolder, own, obj, no }))
 const roots = ${JSON.stringify(roots)};
 const v = Object.fromEntries(Object.entries(roots).map(([k, root]) => [k, nativeVerdict(root, {})]));
 console.log(JSON.stringify({ v, envOff: nativeEngine(roots.only, { STUDIO_NATIVE: 'off' }), envOn: nativeEngine(roots.web, { STUDIO_NATIVE: 'unity' }), envBad: nativeEngine(roots.web, { STUDIO_NATIVE: 'otherengine' }), brief: nativeBrief(roots.said, {}), none: nativeBrief(roots.web, {}) }));`);
-    await guard('2.82 native mode, the verdict: native when studio/game.json says "native": "<engine>", or names a game and exactly one engine with no web game; never by inference for a studio with a web game folder, a cartridge, engine twins, two engines, or no game of its own (the template); "native": false and STUDIO_NATIVE=off turn it off, STUDIO_NATIVE=<a configured engine> turns it on, a name that is no configured engine is refused with the reason; the kickoff lines exist only in a native studio', () => [
+    await guard('2.82 native mode, the verdict: native when studio/game.json says "native": "<engine>", or names a game and exactly one engine with no web game; never by inference for a studio with a web game folder, engine twins, two engines, or no game of its own (the template); "native": false and STUDIO_NATIVE=off turn it off, STUDIO_NATIVE=<a configured engine> turns it on, a name that is no configured engine is refused with the reason; the kickoff lines exist only in a native studio', () => [
       r.v?.only?.native && r.v.only.engine === 'unity' && r.v.said?.native && r.v.said.from === 'studio/game.json "native"' && !r.v.web.native && /web game \(game\/demo\)/.test(r.v.web.why) && !r.v.no.native && !r.v.two.native
-        && !r.v.template.native && /no game of its own/.test(r.v.template.why) && !r.v.cart.native && !r.v.twins.native && !r.v.wrong.native && /names no engine/.test(r.v.wrong.why)
+        && !r.v.template.native && /no game of its own/.test(r.v.template.why) && !r.v.twins.native && !r.v.wrong.native && /names no engine/.test(r.v.wrong.why)
         && r.envOff === null && r.envOn === 'unity' && r.envBad === null && /native unity/.test(r.brief) && /Build each feature once/.test(r.brief) && /no port tasks/.test(r.brief) && r.none === '',
       JSON.stringify(r).slice(0, 2500)]);
   }

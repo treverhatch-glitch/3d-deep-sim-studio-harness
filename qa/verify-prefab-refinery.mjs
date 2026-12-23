@@ -48,7 +48,7 @@ const approve = (name) => run(['harness/art.mjs', 'approve', designs().filter((d
 
 function studio() {
   const skip = /(^|[\\/])(node_modules|\.git|\.studio|obj|bin|Library|dist)([\\/]|$)|^qa[\\/](selftest|verify-)/;
-  for (const d of ['harness', 'scripts', 'studio', 'docs', 'engine/_unity', 'cartridges', 'qa', 'package.json', 'tools', 'game',
+  for (const d of ['harness', 'scripts', 'studio', 'docs', 'engine/_unity', 'qa', 'package.json', 'tools', 'game',
     '.claude', 'AGENTS.md']) {
     const from = path.join(HERE, d);
     if (fs.existsSync(from)) fs.cpSync(from, path.join(S, d), { recursive: true, filter: (f) => !skip.test(path.relative(HERE, f)) });

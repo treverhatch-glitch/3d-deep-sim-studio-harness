@@ -117,7 +117,7 @@ function replay(t) {
 let failed = 0;
 try {
   if (!onPath(process.env.STUDIO_DOTNET || 'dotnet')) { console.log('REPLAY verify summary: not run: no .NET SDK here'); process.exit(process.env.CI ? 1 : 0); }
-  for (const d of ['harness', 'scripts', '.claude', 'studio', 'cartridges', 'engine', 'qa', 'docs', 'package.json', 'AGENTS.md', 'AGENTS.lite.md', '.gitignore']) {
+  for (const d of ['harness', 'scripts', '.claude', 'studio', 'engine', 'qa', 'docs', 'package.json', 'AGENTS.md', 'AGENTS.lite.md', '.gitignore']) {
     if (fs.existsSync(path.join(HERE, d))) fs.cpSync(path.join(HERE, d), path.join(S, d), { recursive: true, filter: (f) => !/([\\/]qa[\\/](selftest|verify-)[^\\/]*|[\\/](node_modules|bin|obj))$/.test(f) });
   }
   fs.rmSync(path.join(S, 'studio', 'game.json'), { force: true });

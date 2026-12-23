@@ -56,7 +56,7 @@ const probe = (body, env) => {
 
 function makeStudio() {
   const keep = (src) => !/[\\/](node_modules|\.git|\.studio|\.lanes)$/.test(src) && !/[\\/]qa[\\/]selftest[^\\/]*$/.test(src);
-  for (const rel of ['harness', 'scripts', 'qa', 'studio', 'cartridges', 'package.json']) {
+  for (const rel of ['harness', 'scripts', 'qa', 'studio', 'package.json']) {
     if (fs.existsSync(path.join(REPO, rel))) fs.cpSync(path.join(REPO, rel), path.join(S, rel), { recursive: true, filter: keep });
   }
   for (const f of ['beta.json', 'task-holds.json', 'engine', 'mode.json', 'handoffs', 'bible', 'proposed.json', 'references/anchors.json']) {

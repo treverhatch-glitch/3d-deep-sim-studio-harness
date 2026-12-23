@@ -40,7 +40,7 @@ function check(id, what, good, seen = '') {
 
 // ---------- the studio ----------
 
-const COPIED = ['harness', 'scripts', '.claude', 'studio', 'cartridges', 'engine', 'package.json', 'AGENTS.md', 'AGENTS.lite.md'];
+const COPIED = ['harness', 'scripts', '.claude', 'studio', 'engine', 'package.json', 'AGENTS.md', 'AGENTS.lite.md'];
 /** What a run on any machine needs: figures for its memory, and nothing started that outlives the walk. No gate is off. */
 const SETTINGS = { STUDIO_MACHINE_SCAN: 'off', STUDIO_HEAVY_PROGRAMS: 'off', STUDIO_CPU_PROBE: 'off', STUDIO_RAM_FLOOR_GB: '0',
   STUDIO_UNITY_MIN_FREE_GB: '0', STUDIO_TEST_LIVE_MEM: JSON.stringify({ freeGb: 64, commitUsedGb: 10, commitLimitGb: 128 }),
