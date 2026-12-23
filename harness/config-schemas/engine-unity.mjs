@@ -4,8 +4,8 @@
  * (accelerator, mcp) are that file's.
  */
 export const ENGINE_UNITY_KEYS = Object.freeze(
-  `allowEmpty batchMax builds codeOnly codeOnlyTimeoutMin cwd folder gateWorktree infraRetry label land landBuild landMany laneGb
-   ownerPaths quarantine quarantineMax quarantineMaxDays role service target timeoutMin visual weakening`
+  `allowEmpty batchMax builds codeOnly codeOnlyTimeoutMin cwd folder gateWorktree infraRetry label land landBuild landMany landWarm
+   laneGb ownerPaths quarantine quarantineMax quarantineMaxDays role service target timeoutMin visual weakening`
     .split(/\s+/)
     .sort(),
 );
@@ -30,6 +30,7 @@ export default {
   starterDefaults: {},
   validate(cfg) {
     const u = cfg?.engines?.unity;
-    return u === undefined || isObj(u) ? [] : ['engines.unity is not an object'];
+    if (u !== undefined && !isObj(u)) return ['engines.unity is not an object'];
+    return ['boolean', 'undefined'].includes(typeof u?.landWarm) ? [] : ['engines.unity.landWarm is true or false'];
   },
 };
