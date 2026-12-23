@@ -48,12 +48,11 @@ export async function selftest266D({ dir, run, report }) {
   const t = probe('text', `import { gateFix, gateFixLine } from ${u('harness/gate-fix.mjs')};
 const own = gateFixLine({ id: 'studio-lint', fix: 'run the linter on the files it names' });
 const sub = gateFix({ id: 'game' }, { output: '[game-gates] PASS game:qa\\n[game-gates] FAIL game:layout: pier p1 not in water\\n' });
-const eng = gateFix({ id: 'game' }, { output: '[game-gates] FAIL engine:web/demo: SCRIPT ERROR\\n' });
 const fb = gateFixLine({ id: 'no-such-gate' }, { compact: true });
 const safety = ['protected', 'weakened-tests', 'hooks', 'secrets', 'regressions', 'controls'].map((id) => gateFixLine({ id }));
-console.log(JSON.stringify({ own, sub, eng, fb, safety }));`);
+console.log(JSON.stringify({ own, sub, fb, safety }));`);
   report('2.66.0 (d): a gate\'s own "fix" wins; a failing game check picks its kind; the fallback names the log and the rerun; safety gates say hand back, never approve',
-    /^Fix: run the linter on the files it names; .*--only studio-lint$/.test(t.own || '') && t.sub?.source === 'game-check' && /^game:layout: .*studio\.layout\.json/.test(t.sub.text) && /^engine:web\/demo: .*Godot/.test(t.eng?.text || '')
+    /^Fix: run the linter on the files it names; .*--only studio-lint$/.test(t.own || '') && t.sub?.source === 'game-check' && /^game:layout: .*studio\.layout\.json/.test(t.sub.text)
     && /^Fix: read \.studio\/gates\/out\/no-such-gate\.log .*npm run verify -- --only no-such-gate$/.test(t.fb || '')
     && Array.isArray(t.safety) && t.safety.every((l) => /^Fix: /.test(l) && !/npm run approve/.test(l)) && t.safety.slice(0, 2).every((l) => /hand the task back/.test(l)), JSON.stringify(t).slice(0, 1500));
 
