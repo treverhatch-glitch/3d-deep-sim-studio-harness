@@ -174,7 +174,7 @@ async function trains() {
     write(kit.S, '.studio/engine/unity-land-hogs.json', J({ since, at: Date.now(), hogs: [{ name: 'powershell', pid: 16732, gb: 14.9, start: Date.now() - 3 * 3600000 }] }));
     const st = kit.status();
     ok('PB07-2-STATUS', 'train status says what the land waits for and names the process', /waits for RAM: it needs 12 GB, 1\.1 GB free, waited 18 of 90 min/.test(st) && /powershell \(pid 16732\) 14\.9 GB since/.test(st), st.slice(0, 1500));
-    const c = kit.node([path.join(kit.S, 'harness', 'studio-facts.mjs'), 'preview']);
+    const c = kit.node([path.join(kit.S, 'harness', 'studio-facts.mjs')]);
     ok('PB07-2-POST', 'and so does the Studio Status post', /unity: The land run waits for RAM/.test(c.stdout), `${c.stdout}${c.stderr}`.slice(0, 1800));
   } finally { kit.end(); }
 }

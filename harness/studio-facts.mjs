@@ -1,13 +1,14 @@
 /**
  * harness/studio-facts.mjs — what the studio is doing now, read once (commFacts), the alerts that are open (alertsNow, with
- * who must act), and both as text (statusText). No AI session, no tokens. harness/report-post.mjs posts them to the owner's
- * webhook; harness/owner-page.mjs prints them.
+ * who must act), and both as text (statusText). No AI session, no tokens. harness/report-post.mjs posts the alerts to the
+ * owner's webhook; harness/owner-page.mjs prints them; `node harness/studio-facts.mjs` prints the whole status.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { REPO_ROOT, readRecentEvents } from './event.mjs';
 import { pidAlive as alive, readJson } from './fsafe.mjs';
 import { cut as short, hhmm, listCut as cut } from './helpers.mjs';
+import { isMain } from './is-main.mjs';
 
 const LOW_BUILDERS_MS = 10 * 60000;
 /** When a wait becomes an alert: free disk (GB), crashes in an hour, everything blocked or a lane stuck (minutes). */
@@ -292,4 +293,9 @@ export function pendingNotices(root = REPO_ROOT, sent = [], now = Date.now()) {
   const out = [];
   for (const l of lines.slice(-200)) { try { const n = JSON.parse(l); if (n?.key && n.text && !had.has(n.key) && now - (Date.parse(n.at) || 0) < 86400000 && !out.some((x) => x.key === n.key)) out.push(n); } catch {} }
   return out.slice(-20);
+}
+
+if (isMain(import.meta.url)) {
+  const f = await commFacts({});
+  console.log(statusText(f, { alerts: alertsNow(f) }));
 }

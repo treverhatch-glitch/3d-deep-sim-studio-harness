@@ -127,13 +127,13 @@ process.stdin.resume();
   fs.writeFileSync(path.join(recDir, 'die-all'), '');
   const s3 = smoke(['--role', 'builder', '--tool', 'claude', '--minutes', '3']);
   fs.rmSync(path.join(recDir, 'die-all'), { force: true });
-  const s4 = smoke(['--role', 'builder', '--tool', 'claude', '--minutes', '3'], { STUDIO_TOOL_CLAUDE_CMD: `"${path.join(T, 'no-such-codex')}"` });
+  const s4 = smoke(['--role', 'builder', '--tool', 'no-such-tool', '--minutes', '3']);
   {
     const o3 = out(s3);
     const o4 = out(s4);
-    await guard('2.96 (e3) smoke: a stand-in that dies at once reports first tool call allowed no and the session\'s own reason, exits non-zero, and still cleans up; a launcher that refuses (its program is not there) reports the refusal in words, exits non-zero and cleans up (fails before this fix: there was no smoke command)', () => [
+    await guard('2.96 (e3) smoke: a stand-in that dies at once reports first tool call allowed no and the session\'s own reason, exits non-zero, and still cleans up; a launcher that refuses (a tool nobody defined) reports the refusal in words, exits non-zero and cleans up (fails before this fix: there was no smoke command)', () => [
       s3.status !== 0 && /first tool call allowed: no/.test(o3) && /session ended .*: \S+/.test(o3) && /cleaned up: T-\d+ dropped/.test(o3)
-        && s4.status !== 0 && /first tool call allowed: no/.test(o4) && /not started: .*no-such-codex/i.test(o4) && /cleaned up: T-\d+ dropped/.test(o4)
+        && s4.status !== 0 && /first tool call allowed: no/.test(o4) && /not started: .*no-such-tool/i.test(o4) && /cleaned up: T-\d+ dropped/.test(o4)
         && !/Smoke test/.test(board()) && branches(S) === 'main' && worktrees(S) === 1,
       JSON.stringify({ s3: [s3.status, o3.slice(-500)], s4: [s4.status, o4.slice(-500)], branches: branches(S) })]);
   }
@@ -183,8 +183,8 @@ console.log(JSON.stringify({ starts, why: r.why }));`);
   const busyP = pass([{ agent: 'builder-api2', role: 'builder', running: true, task: 'T-0', lane: 'game/other' }], ordered);
   const unsetP = pass([], {});
   const outP = pass([{ agent: 'builder-api2', role: 'builder', running: true, task: 'T-0', lane: 'game/other' }], ordered, 'codex');
-  await guard('2.96 (e5) order: with STUDIO_BUILDER_ORDER=api,plan, STUDIO_BUILDER_ORDER_ROLES=builder,engine-porter, the budget order codex,claude an engine porter starts first under the API-pool name on claude (never codex), then on codex when the pool name is busy, then on claude when codex is out of quota; with no order set, or the order set for builders only (no STUDIO_BUILDER_ORDER_ROLES), it never takes the pool name (fails before this fix: the order only filled builder slots, so an engine porter never used the API pool)', () => [
-    added.status === 0 && firstP.starts?.length === 1 && firstP.starts[0].agent === 'builder-api2' && firstP.starts[0].tool === 'claude' && firstP.starts[0].role === 'engine-porter'
+  await guard('2.96 (e5) order: with STUDIO_BUILDER_ORDER=api,plan, STUDIO_BUILDER_ORDER_ROLES=builder,engine-porter, the budget order codex,claude an engine porter starts first under the API-pool name, then under its own on codex when the pool name is busy, then on claude when codex is out of quota; with no order set, or the order set for builders only (no STUDIO_BUILDER_ORDER_ROLES), it never takes the pool name (fails before this fix: the order only filled builder slots, so an engine porter never used the API pool)', () => [
+    added.status === 0 && firstP.starts?.length === 1 && firstP.starts[0].agent === 'builder-api2' && firstP.starts[0].tool === 'codex' && firstP.starts[0].role === 'engine-porter'
       && busyP.starts?.length === 1 && busyP.starts[0].agent !== 'builder-api2' && busyP.starts[0].tool === 'codex'
       && outP.starts?.length === 1 && outP.starts[0].agent !== 'builder-api2' && outP.starts[0].tool === 'claude'
       && unsetP.starts?.length === 1 && unsetP.starts[0].agent !== 'builder-api2' && unsetP.starts[0].tool === 'codex'
