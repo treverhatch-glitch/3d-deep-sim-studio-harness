@@ -62,13 +62,14 @@ import { assetGateText, fileAssetHandoff } from './asset-gate.mjs';
 import { reviewsAtDone } from './asset-review.mjs'; import { gatesAtDone, reportClosed } from './done-gates.mjs';
 import { checkStamped, stampWrite, watchCommand } from './workaround.mjs';
 import { gateEnv } from './gate-env.mjs';
+import { judgeEnv, judgesFor } from './base-judge.mjs';
 import { shrinkAtDone } from './ratchet.mjs';
 import { capRefusal } from './round-cap.mjs';
 import { eligibility, recordAttempt, clearAttempts, sameBlocker, startRefusalWords } from './attempts.mjs';
 import { pinRefusal, pinnedTask } from './task-pin.mjs';
 import { actorOf, WORKER_NAME } from './permission.mjs';
 import { TASK_LINE_RE } from './board-line.mjs';
-import { actId, gitInRootOf, readTextOrNull as read, isOn, stormGuardOn, isOff } from './helpers.mjs';
+import { actId, gitInRootOf, gitOut, readTextOrNull as read, isOn, stormGuardOn, isOff } from './helpers.mjs';
 
 // The board is the main checkout's (boardRoot): a hand-made lane copy has no link to main's studio/ and would read its own git snapshot.
 export const NEXT_FILE = path.join(boardRoot(), 'studio', 'NEXT.md');
@@ -858,13 +859,19 @@ export function completeTask(taskId, note = '', agent = null, { force = false, r
     ];
     const start = taskBase(target.id);
     // The checks run as the gates do, without code-loading NODE_OPTIONS or git redirects (harness/gate-env.mjs).
-    const safetyEnv = gateEnv({ ...process.env, ...(start ? { STUDIO_TASK_BASE: start } : {}) });
+    // The base's copy of them, so that a lane is not judged by its own edit of one (harness/base-judge.mjs).
+    const main = mainRoot();
+    const base = inLaneCopy() ? gitOut(REPO_ROOT, 'merge-base', 'HEAD', mainBranchOf(main)) : start;
+    const judges = judgesFor(REPO_ROOT, { main, base });
+    const safetyEnv = { ...(judges.own ? gateEnv(process.env) : judgeEnv(REPO_ROOT, { main })),
+      ...(start ? { STUDIO_TASK_BASE: start } : {}) };
     for (const [id, rel, args] of SAFETY) {
-      const file = path.join(REPO_ROOT, rel);
+      const file = path.join(judges.dir, rel);
       if (!fs.existsSync(file)) { failed.push({ id, rel, why: `${rel} is missing` }); continue; }
       const r = spawnSync(process.execPath, [file, ...args], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', env: safetyEnv, maxBuffer: 32 * 1024 * 1024 });
       if (r.status !== 0) failed.push({ id, rel, why: `${r.stderr || ''}${r.stdout || ''}`.trim().split('\n').slice(-12).join('\n') || `exit ${r.status}`, out: `${r.stderr || ''}${r.stdout || ''}` });
     }
+    judges.release();
     for (const [id, name] of [['hooks', 'STUDIO_HOOKS_CHECK'], ['weakened-tests', 'STUDIO_WEAKENED_TESTS']]) {
       if (isOff(process.env[name])) emitEvent({ type: 'safety.off', agent: agent || target.role, task: target.id, msg: `${target.id} closed with the ${id} check off (${name}=off)` });
     }

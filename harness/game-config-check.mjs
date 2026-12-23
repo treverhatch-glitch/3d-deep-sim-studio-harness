@@ -28,6 +28,7 @@ export const KNOWN_TOP = Object.freeze([
 /** Sections with a known-keys list: an unknown key inside one warns like an unknown top-level key. */
 export const SECTIONS = Object.freeze({
   roles: ['compact', 'shadow'],
+  gates: ['strictStopGate'],
   config: ['strict'],
   dispatcher: ['name', 'cronPeriodMin', 'watchdog', 'authority', 'requeueAfterMin'],
 });
@@ -65,6 +66,11 @@ export function engineUnityKeys(registry = null) {
 
 const ENGINE_NAMES = ['unity', 'godot', 'unreal'];
 
+/** Every name rulesConfig (harness/engine-rules.mjs) and the rules tools read under engines.unity.rules. */
+const RULES_KEYS = Object.freeze(['ahead', 'build', 'byName', 'env', 'first', 'focus', 'guard', 'ignore', 'infra', 'inputs', 'inputsIgnore',
+  'inputsWritten', 'keyEnv', 'landGate', 'lfs', 'limits', 'long', 'maxLanes', 'memory', 'paths', 'peak', 'pins', 'quarantineFilter',
+  'ratchets', 'shards', 'share', 'slow', 'test', 'testAfterBuild', 'timedOutTtlMin', 'timeoutMin', 'times']);
+
 /** One error per unknown key of engines.unity, and per engine whose name is nearly one; a warning for a name only test fixtures write. */
 function engineKeyProblems(json, registry) {
   const u = json.engines?.unity;
@@ -83,6 +89,11 @@ function engineKeyProblems(json, registry) {
     }
     const near = nearest(k, known);
     errors.push(`${at} is not a setting${near ? `; did you mean ${near}?` : ''}`);
+  }
+  for (const k of Object.keys(isObj(u.rules) ? u.rules : {})) {
+    if (isCommentKey(k) || RULES_KEYS.includes(k)) continue;
+    const near = nearest(k, RULES_KEYS);
+    errors.push(`studio/game.json: engines.unity.rules.${k} is not a setting${near ? `; did you mean ${near}?` : ''}: the rules check would run without it`);
   }
   return { errors, warnings };
 }

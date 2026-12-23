@@ -141,7 +141,7 @@ function run({ root, engine, branches, env, log, stages }) {
     report.commit = head;
     if (!probe && head === tip) throw new Stop('error',
       `nothing to land: ${cfg.target} already has every commit of ${branches.join(', ')}`);
-    const at = { root, engine, cfg, env, log, dir: path.join(dir, project), quarantine: env.STUDIO_UNITY_QUARANTINE_FILTER || '',
+    const at = { root, engine, cfg, env, log, tree: dir, dir: path.join(dir, project), quarantine: env.STUDIO_UNITY_QUARANTINE_FILTER || '',
       project, base: tip, head, target: cfg.target, counts: {}, review: [] };
     report.review = at.review;
     for (const name of stagesFor({ only, probe, build: cfg.landBuild || '' })) stage(name, () => stages[name](at));

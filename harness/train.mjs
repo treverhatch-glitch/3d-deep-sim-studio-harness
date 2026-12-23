@@ -70,6 +70,7 @@ import { misplacedTrailers, misplacedTrailerText } from './trailers.mjs';
 import { shadowFlush, studioBatch, studioPick, studioTap } from './train-shadow.mjs';
 import { classMeta } from './breaker.mjs';
 import { actId, dropCause, stdoutOf as out, strList as strs, relPosix, git, slash, switchOf, stampId as stamp, isOff } from './helpers.mjs';
+import { isJudge, protectedAtLand } from './base-judge.mjs';
 
 
 export const TRAIN_DIR = path.join('.studio', 'train');
@@ -678,6 +679,14 @@ export function verifyTree(sc, { id, n, tree, changed, all, seen, tasks = [], la
   };
   if (seen.has(tree)) return { ...judged(seen.get(tree)), cached: true };
   const root = sc.root;
+  // The gates below run from the merged tree. When that brings its own checks, this checkout's copy judges it first.
+  const refused = changed.some(isJudge) ? protectedAtLand({ code: root, dir: sc.dir, main: root }) : '';
+  if (refused) {
+    log(`[train] ${id}: this checkout's own protected-files check refuses tree ${tree.slice(0, 8)}`);
+    const red = { ok: false, rec: null, gates: ['protected'], detail: refused.split('\n').slice(0, 8), why: `failed: protected (judged by ${mainBranch(root)}'s copy of the check)`, log: null };
+    seen.set(tree, red);
+    return red;
+  }
   let notReused = '';
   for (const rec of fresh ? [] : recordedVerifies(root, { tree, lanes })) {
     if (rec.tree !== tree) continue;

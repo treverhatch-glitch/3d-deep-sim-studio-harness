@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { unityStaticStage } from './unity-craft.mjs';
 import { csharpSyntax } from './pipelines/unity-validation/adapters/unity-csharp-syntax.mjs';
+import { protectedAtLand } from './base-judge.mjs';
 import { build, dotnetBin, runSim, runUnityTests, simPurity, unityAllowEmpty } from './unity.mjs';
 import { git, onPath } from './helpers.mjs';
 import { goldenEdits, GOLDEN, rulesNotGreen, skipsMore, takenAway } from './land-kept.mjs';
@@ -25,6 +26,8 @@ function staticStage(at) {
     .map((f) => `${f} has no .meta: every machine would give it another guid (open the project in the editor once, or `
       + 'node harness/unity-meta.mjs <project>, and commit it)');
   for (const x of goldenEdits(at)) at.review.push(x);
+  const refused = at.base === at.head ? '' : protectedAtLand({ code: root, dir: at.tree, main: root, base: at.base });
+  if (refused) return { ok: false, why: refused };
   const problems = [...takenAway(at), ...simPurity(dir).problems, ...syntax, ...bare, ...unityStaticStage(dir, { root }).problems];
   return { ok: !problems.length, why: some(problems) };
 }

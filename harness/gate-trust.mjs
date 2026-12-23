@@ -85,7 +85,8 @@ const REFUSED_WHY = {
  * STUDIO_MAIN_ROOT that isn't the main worktree is refused too (anywhere else the callers check mainRootTrust).
  */
 export function refusedOverrides(dir, env = process.env) {
-  const set = Object.entries(LANE_REFUSED).filter(([k, weak]) => String(env[k] || '').trim() && weak(env[k]));
+  const itself = (k) => k === 'STUDIO_PROTECT_ROOT' && realPath(env[k]) === realPath(dir); // harness/base-judge.mjs: no other folder
+  const set = Object.entries(LANE_REFUSED).filter(([k, weak]) => String(env[k] || '').trim() && weak(env[k]) && !itself(k));
   const mr = String(env.STUDIO_MAIN_ROOT || '').trim();
   if (!set.length && !mr) return [];
   if (!isLaneCheckout(dir)) return [];

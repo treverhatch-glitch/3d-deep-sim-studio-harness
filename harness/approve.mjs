@@ -127,7 +127,8 @@ function studioBranchOfLane(env = process.env) {
  */
 export function resolveBase(envIn = process.env) {
   // 2.71.1 (A09, S01): in a lane copy a named base (STUDIO_PROTECT_BASE, GITHUB_BASE_REF) is ignored (gate-trust.mjs).
-  const env = trustedEnv(ROOT, envIn).env;
+  // 4.0.0: code that runs from outside the lane (harness/base-judge.mjs) was given its base by the train or the land.
+  const env = ROOT === REPO_ROOT ? trustedEnv(ROOT, envIn).env : envIn;
   const tries = [];
   const decisive = new Set([env.STUDIO_PROTECT_BASE].filter(Boolean));
   if (env.STUDIO_PROTECT_BASE) tries.push(env.STUDIO_PROTECT_BASE);
@@ -340,7 +341,7 @@ export function betaVerdict(doc, { atBase: old = false } = {}) {
 
 /** Is this exact set of protected changes approved? { enforced, ok, changes, why } */
 export function checkProtected({ env = process.env } = {}) {
-  const note = trustedEnv(ROOT, env).note; // 2.71.1: an override a lane copy can't use is ignored, and said so
+  const note = ROOT === REPO_ROOT ? trustedEnv(ROOT, env).note : null; // 2.71.1: an override a lane copy can't use is ignored, and said so
   const r = checkProtectedWith(env);
   return note ? { ...r, note } : r;
 }
