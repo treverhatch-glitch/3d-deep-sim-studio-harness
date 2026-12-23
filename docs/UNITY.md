@@ -8,7 +8,7 @@ docs/ENGINE.md is the overview. This page has what the project template expects 
 | --- | --- | --- |
 | the rules | `Assets/Sim/`, an assembly with `noEngineReferences: true` | .NET, in seconds: purity, tests, recorded games |
 | the game | `Assets/Game/`; `GameDriver` steps the rules in `FixedUpdate` | Edit Mode and Play Mode tests |
-| every control | `Assets/Tests/PlayMode/ControlsTests.cs` writes `qa/reports/controls-unity.json` | the gate `controls`, against the list in the Bible |
+| every control | `Assets/Tests/PlayMode/Kit/ControlsTests.cs` writes `qa/reports/controls-unity.json` | the gate `controls`, against the list in the Bible |
 
 `GameDriver` builds the camera, the light and the HUD in code, because scene and prefab files are full of ids that are hard to review. Use prefabs for what an artist makes
 in the editor, and keep the wiring in code. The purity check refuses `UnityEngine`, wall clocks, unseeded chance, threads, files and the network in `Assets/Sim`; it reads

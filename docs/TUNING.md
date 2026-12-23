@@ -26,7 +26,7 @@ Playtesters cannot send `tune`: a playtest judges the game as it is.
 
 ## Adding a knob
 
-A number of the rules: a field of `Tuning` in `Assets/Sim/Sim.cs` with `[Knob(min, max, step)]`, and `AtStart = true` when it
+A number of the rules: a field of `Tuning` in `Assets/Sim/Rules.cs` with `[Knob(min, max, step)]`, and `AtStart = true` when it
 only counts in a new game. A test fails for a field with no knob. It is called `sim.<Field>`.
 
 Anything else: add a line to `BuildKnobs()` in `Assets/Game/GameDriver.Tuning.cs` with a way to read it and to set it. A game

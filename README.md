@@ -12,14 +12,12 @@ project `engine/_unity`; each game is a repository of its own.
 
 ```bash
 npm run setup                  # packages, git hooks, .env
-npm run bible -- intake        # questions about your game
-npm run new-game my-game       # a Unity 6 project: rules in C#, tests, recorded games, a land script
+npm run console                # New: one sentence and a few chips become a playable game; no other command needed
 npm run preflight -- --fix     # is everything ready
 npm run studio -- start        # agents work, their work is checked and lands (docs/RUNNING.md)
-npm run console                # all of it in the browser: what waits for you, takes, sliders, cost
 ```
 
-`npm run help` lists all 24 commands. A project you have already: `npm run engine -- link unity ../my-game`.
+By hand: `npm run new-game my-game -- --kit platformer` (or `arena`, `collector`). `npm run help` lists all 24 commands. A project you have already: `npm run engine -- link unity ../my-game`.
 
 Keys go in `.env` only (gitignored). `node scripts/secret-scan.mjs` checks exactly what git would publish.
 
@@ -30,6 +28,7 @@ On Windows, PowerShell may refuse `npm run ...` ("running scripts is disabled on
 
 | You want to | Use |
 | --- | --- |
+| start a game from a sentence, and say yes stage by stage | `npm run console`, New ([docs/CONSOLE.md](docs/CONSOLE.md)) |
 | decide what waits for you, and see the look and the cost | `npm run console` ([docs/CONSOLE.md](docs/CONSOLE.md)) |
 | see one change made three ways and pick one | `npm run takes -- start "<the change>" --by <you>` ([docs/TAKES.md](docs/TAKES.md)) |
 | move the running game's numbers and keep the good ones | `npm run tune` ([docs/TUNING.md](docs/TUNING.md)) |
@@ -44,8 +43,8 @@ What of this ran in a real Unity editor, and what has only met a stand-in, is in
 | --- | --- |
 | `studio/` | The board, the Game Bible, roles, skills, decisions, budgets, the list of gates |
 | `harness/` | The programs, in four layers: kernel, engine (Unity behind a small contract), work, studio |
-| `engine/` | The Unity template; your game beside it, a repository of its own |
-| `qa/` | The harness's own tests, the regressions of your game |
+| `engine/` | The Unity template and its three genre kits ([engine/_unity/README.md](engine/_unity/README.md)); your game beside it, a repository of its own |
+| `qa/` | The harness's own tests, the regressions of your game, the benchmark's tasks |
 | `scripts/` | Gates, setup, releases, hooks |
 | `docs/` | One page an area |
 

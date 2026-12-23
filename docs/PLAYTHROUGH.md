@@ -38,7 +38,7 @@ One JSON file per request: the harness writes `<box>/in/<id>.tmp`, renames it to
 - `shot { file, ui }`, `burst { dir, frames, everyTicks, ui, stallSeconds? }` (frames at sim-tick steps, never wall-clock
   time; it answers `files` and `ticks`, each frame's real tick: the record keeps them as `burstTicks` and `watch --burst`
   prints them on the sheet),
-  `press { name | text }`, `click { x, y }`, `key`, `drag`, `scroll`, `wait { ticks | seconds, stallSeconds? }`, `dump { file }`,
+  `press { name | text }`, `click { x, y }`, `key { key, seconds? }` (`d+space` is two keys at once, held that long), `drag`, `scroll`, `wait { ticks | seconds, stallSeconds? }`, `dump { file }`,
   `save { slot }` (answers `{ file }`), `load { slot }`, `speed { x }`, `resize { w, h }`, `quit`, and the harness's own
   `perf { op: start | read | stop }` (the speed probe, below).
   Red runs only: `state`, `act { action }`, `eval { js }`.

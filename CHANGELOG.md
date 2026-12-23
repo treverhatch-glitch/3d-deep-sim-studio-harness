@@ -4,6 +4,24 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [5.1.0] — 2026-12-24
+"From a sentence to a game." Row 1 to 5 of the plan's third wave. [docs/CONSOLE.md](docs/CONSOLE.md), [engine/_unity/README.md](engine/_unity/README.md),
+[docs/TAKES.md](docs/TAKES.md).
+- **Three genre kits**: a side-scrolling platformer, a top-down arena and a third-person collector, each a whole small game with its own rules, levels,
+  look, sound, menus and a policy that wins it. `npm run new-game <name> -- --kit <id>`. The old economy demo is only a test's game now.
+- **New, in the console**: one sentence and a few chips become `studio/direction.json`, and that a playable game. Four stages (Concept, Look, Sound,
+  Playable) wait for your yes, and paid work waits for its stage. Long work is a job with progress and Stop.
+- **Seconds, not minutes**: a changed rule, number or level is a new ten-second clip without the editor. Takes play side by side in step, beside
+  the game as it is today.
+- **The land can keep its editor open** (`"landWarm": true` under the engine in `studio/game.json`, off by default): a green from the open editor
+  counts, a red is judged by a cold one, a cold land comes at least once a day, and when the two disagree every land is cold for a day.
+- **What it costs, before you press**: every paid button and every set of takes, with a limit, and what a kept take has cost.
+- **A benchmark**: twenty Unity tasks with hidden milestones, and arms that change one part of the harness (`node scripts/bench.mjs`,
+  [docs/RESEARCH.md](docs/RESEARCH.md)). No model has run it yet.
+- **Found on the way**: key presses never reached a built player whose window had no focus, and the old check counted clicks only; a land
+  crashed on Windows when a folder had a short name; the 2D scene for pictures had a light that pointed at nothing; "Keep" held the console while it worked.
+- **To do after an upgrade**: a game made before 5.1 keeps its rules and view. `studio/bible/controls.json` starts empty and is filled by `new-game`.
+
 ## [5.0.0] — 2026-12-23
 "The diet." One engine with a door for the next one, one loop, one train, and a third of the code. It drops features: read "Gone" before
 you upgrade a studio that uses them. [docs/ENGINE.md](docs/ENGINE.md), [docs/WORK.md](docs/WORK.md), [docs/RUNNING.md](docs/RUNNING.md).
