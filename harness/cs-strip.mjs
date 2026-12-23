@@ -174,3 +174,36 @@ function scanCode(src, pos, stopBraces) {
 
 /** Strip C# comments and string literal text while retaining executable code inside interpolation holes. */
 export const stripCs = (src) => scanCode(String(src || ''), 0, 0).out;
+
+const TEXT = /@"(?:[^"]|"")*"|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g;
+const blank = (s) => s.replace(/[^\n]/g, ' ');
+
+/** Where the statement or block that starts at `from` ends (in code whose strings are blanked). */
+function statementEnd(mask, from) {
+  let depth = 0;
+  for (let i = from; i < mask.length; i += 1) {
+    if (mask[i] === '(' || mask[i] === '{') depth += 1;
+    else if (mask[i] === ')') depth -= 1;
+    else if (mask[i] === '}') { depth -= 1; if (depth <= 0) return i + 1; }
+    else if (mask[i] === ';' && !depth) return i + 1;
+  }
+  return mask.length;
+}
+
+/** C# whose comments are already gone, with what can never run blanked: `#if false` to its #else or #endif, and `if (false)`. */
+export function liveCs(code) {
+  const nesting = [];
+  let out = code.split('\n').map((line) => {
+    const word = /^\s*#\s*(if|elif|else|endif)\b\s*(.*)$/.exec(line);
+    if (word?.[1] === 'if') nesting.push(word[2].trim() === 'false');
+    else if (word?.[1] === 'endif') nesting.pop();
+    else if (word && nesting.length) nesting[nesting.length - 1] = false;
+    return nesting.includes(true) ? blank(line) : line;
+  }).join('\n');
+  const mask = out.replace(TEXT, blank);
+  for (const m of mask.matchAll(/\bif\s*\(\s*false\s*\)/g)) {
+    const end = statementEnd(mask, m.index + m[0].length);
+    out = out.slice(0, m.index) + blank(out.slice(m.index, end)) + out.slice(end);
+  }
+  return out;
+}

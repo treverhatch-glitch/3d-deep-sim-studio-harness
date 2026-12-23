@@ -73,7 +73,8 @@ function studio(harness, root, game) {
     qualityPreset: 'standard', canonicalPath: ART, tags: ['crate'], systemLane: 'art-vfx',
     provenance: { generator: 'hand', promptHash: '', seed: 0, license: 'own', createdAt: '2026-01-01' },
     boundTests: { headlessIntake: 'EditMode.Art.Crate', playthroughScene: 'PlayMode.Art.Crate' } };
-  json(root, 'studio/assets/manifest.json', { assets: [], catalog: [entry] });
+  const row = { id: 'A-1', file: ART, use: 'game', licence: 'own work', sha256 };
+  json(root, 'studio/assets/manifest.json', { assets: [row], catalog: [entry] });
   json(root, 'studio/stamps/crate.stamp.json', { canonicalPath: ART, sha256 });
   write(root, 'studio/asset-library.json', libraryText(readCatalog(root)));
 }

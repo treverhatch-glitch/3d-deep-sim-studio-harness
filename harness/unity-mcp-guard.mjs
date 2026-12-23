@@ -16,6 +16,9 @@ import { readJson } from './fsafe.mjs';
 import { flagValueOf, inside, isOff, realOrResolved, walkFiles } from './helpers.mjs';
 
 const BRIDGE = /(^|[^a-z])mcp([^a-z]|$)/i;
+/** Agent bridges whose names do not say so. Add a package id here to keep it out of a game's commits. */
+const BRIDGE_PACKAGES = Object.freeze(['com.unity.pipeline']);
+const isBridge = (name, source) => BRIDGE_PACKAGES.includes(name) || BRIDGE.test(name) || BRIDGE.test(source);
 const RENDER = ['com.unity.render-pipelines.universal', 'com.unity.render-pipelines.high-definition'];
 /** What the project's text holds when it uses a package: code, assembly references, or the class number of a component. */
 const M = 'com.unity.modules.';
@@ -76,7 +79,7 @@ export function manifestRules(dir) {
   const names = Object.keys(deps);
   const { code, classes } = textOf(dir);
   const uses = (p) => SIGNS[p][0].test(code) || (SIGNS[p][1] || []).some((c) => classes.has(c));
-  const problems = names.filter((p) => BRIDGE.test(p) || BRIDGE.test(String(deps[p])))
+  const problems = names.filter((p) => isBridge(p, String(deps[p])))
     .map((p) => `Packages/manifest.json: ${p} is an editor bridge for agents: every gate editor would load it. Keep it out of`
       + ' the commit; engines.<x>.mcp.enabled allows it in your own editor (harness/unity-mcp-guard.mjs)');
   problems.push(...MUST.filter((p) => !deps[p] && uses(p)).map((p) => `Packages/manifest.json lacks ${p}, which the project's code uses`));

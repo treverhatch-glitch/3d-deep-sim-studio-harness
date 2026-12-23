@@ -16,6 +16,12 @@ const words = (v) => typeof v === 'string' && v.trim() !== '';
 const only = (v, keys) => isObj(v) && Object.keys(v).every((k) => keys.includes(k));
 const day = (v) => /^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v));
 
+/** Why these are not the two numbers Steam gave the game, or ''. */
+export function idProblem(steam) {
+  if (!whole(steam?.appId) || !whole(steam?.depotId)) return 'appId and depotId are each a whole number over 0';
+  return steam.appId === steam.depotId ? `appId and depotId are both ${steam.appId}: a depot has a number of its own` : '';
+}
+
 /** The optional keys of release.steam. */
 const STEAM = {
   cloud: [(v) => only(v, ['quotaMb', 'paths']) && v.quotaMb > 0 && Array.isArray(v.paths) && v.paths.length > 0 && v.paths.every(words),
@@ -31,6 +37,7 @@ function steamProblems(v) {
   const shape = 'release.steam is { "appId": <number>, "depotId": <number> } and, if wanted, '
     + Object.keys(STEAM).join(', ');
   if (!isObj(v) || !whole(v.appId) || !whole(v.depotId)) return [`release.steam ${said(v)}: ${shape}`];
+  if (idProblem(v)) return [`release.steam: ${idProblem(v)}`];
   return Object.entries(v).filter(([k]) => k !== 'appId' && k !== 'depotId').flatMap(([k, x]) => {
     if (!Object.hasOwn(STEAM, k)) return [`release.steam.${k} is not a setting: ${shape}`];
     return STEAM[k][0](x) ? [] : [`release.steam.${k} ${said(x)} is not ${STEAM[k][1]}`];

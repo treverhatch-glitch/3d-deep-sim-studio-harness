@@ -8,10 +8,10 @@
  * A row that intake never stamped was recorded before evidence existed: what it lacks is a warning, not a failure.
  */
 import path from 'node:path';
-import { classifyLicence, IMAGE_EXT, isModel, MODEL_EXT, underPaths } from '../../asset-gate.mjs';
+import { assetConfig, classifyLicence, IMAGE_EXT, isModel, manifestRows, MODEL_EXT, underPaths } from '../../asset-gate.mjs';
 import { readJson } from '../../fsafe.mjs';
 import { PREPROD_STORYBOARDS_REL, STYLE_LOCK_REL } from '../../storyboard.mjs';
-import { hashFile } from './catalog.mjs';
+import { filesOf, hashFile, stampFile } from './catalog.mjs';
 
 const text = (v) => (typeof v === 'string' ? v.trim() : '');
 const sidecarOf = (rel) => `${rel.slice(0, -path.extname(rel).length)}.asset.json`;
@@ -63,10 +63,13 @@ export function evidenceOf(rel, { root, row, lock, gate, cfg }) {
 /** Files somebody made: each needs a ledger row that says who may ship it. The engine's own text files are the studio's. */
 const CONTENT = new Set([...MODEL_EXT, ...IMAGE_EXT, '.wav', '.ogg', '.mp3', '.aif', '.aiff', '.flac', '.mp4', '.webm', '.mov',
   '.ttf', '.otf']);
-/** Who may ship a file: { row } of the ledger with the same bytes, or { why }. shared: a file of another game's entry. */
-export function rightsTo(abs, rel, { rows, cfg, shared }) {
+/**
+ * Who may ship a file: { row } of the ledger with the same bytes, or { why }. shared: a file of another game's entry.
+ * sha: the hash of bytes that are not a file here (a lane's commit, checked against its stamp).
+ */
+export function rightsTo(abs, rel, { rows, cfg, shared, sha = null }) {
   if (!CONTENT.has(path.extname(rel).toLowerCase())) return {};
-  const sha = hashFile(abs);
+  sha = sha || hashFile(abs);
   const row = rows.find((r) => r.sha256 === sha && r.use === 'game' && !r.pending);
   const own = shared && /^(?:studio-owned|own work|own)\b/i.test(shared.entry.provenance.license);
   if (!row && own && shared.files.some((f) => f.sha256 === sha)) return {};
@@ -77,4 +80,28 @@ export function rightsTo(abs, rel, { rows, cfg, shared }) {
   const kind = row.generated?.terms ? 'allow' : classifyLicence(row.licence, cfg.licences);
   if (kind === 'block' || kind === 'unknown') return { why: `${rel}: its licence "${row.licence || ''}" does not let it ship` };
   return { row };
+}
+
+/**
+ * May the changed files ship? The licence their entry names, and the ledger row of their stamped bytes. A sprite sheet has no
+ * row: its frames' rows answer for it, by the hashes its stamp holds (the frames here may be another checkout's).
+ */
+export function licenceFindings(root, v, changed) {
+  const cfg = assetConfig(root);
+  const rows = [...manifestRows(root, cfg).values()];
+  return v.cat.entries.filter((e) => e.sha256 && e.status !== 'deprecated').flatMap((e) => {
+    const mine = filesOf(e).filter((f) => changed.has(f.file) && v.reader.has(f.file));
+    const said = String(e.provenance?.license || '');
+    const shared = e.shared ? { entry: e, files: filesOf(e) } : null;
+    const sprites = mine.length ? readJson(stampFile(root, e.assetId), null)?.sprites : null;
+    const why = (f) => {
+      const frames = sprites?.sha256 === f.sha256 ? Object.entries(sprites.files || {}) : null;
+      const each = frames ? frames.map(([n, sha]) => [`${sprites.source}/${n}`, sha]) : [[f.file, f.sha256]];
+      return each.map(([file, sha]) => rightsTo(null, file, { rows, cfg, shared, sha }).why).find(Boolean);
+    };
+    return mine.flatMap((f) => {
+      const no = classifyLicence(said, cfg.licences) === 'block' ? `its catalog licence "${said}" does not let it ship` : why(f);
+      return no ? [`asset catalog: ${v.prefix}${f.file}: ${no}`] : [];
+    });
+  });
 }

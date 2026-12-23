@@ -21,6 +21,7 @@ import { git, inside, listCut, mtimeMs, realOrResolved, relPosix, sha256Hex, sla
 import { packageProblems } from '../../studio-packages.mjs';
 import { LANES_REL, projectDirOf } from '../lane-hardware/lifecycle.mjs';
 import { judgeAsset, resolveBudget } from './budgets.mjs';
+import { licenceFindings } from './evidence.mjs';
 import { findShared, sharedProblems } from './library.mjs';
 import { sheetProblems, touchesFrames } from './sprite-sheet.mjs';
 
@@ -394,5 +395,5 @@ export function laneCatalog({ root, repo, head, paths }, project) {
     reader: gitReader({ repo, head, prefix: project, mine: (f) => changed.has(f) }) });
   const r = judge(v);
   const mine = r.problems.filter(touched(changed, v.cat.entries));
-  return { problems: mine.map((p) => `asset catalog: ${text(p)}`), warnings: [] };
+  return { problems: [...mine.map((p) => `asset catalog: ${text(p)}`), ...licenceFindings(root, v, changed)], warnings: [] };
 }

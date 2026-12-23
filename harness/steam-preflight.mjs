@@ -9,9 +9,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { aiDisclosure, codeOf, shippedCode } from './ai-disclosure.mjs';
+import { idProblem } from './config-schemas/release.mjs';
+import { liveCs } from './cs-strip.mjs';
 import { readJson } from './fsafe.mjs';
-import { sha256File } from './helpers.mjs';
+import { sha256Hex } from './helpers.mjs';
 import { parseImageSize } from './image-size.mjs';
+import { decodePng } from './png.mjs';
 import { projectDirOf } from './pipelines/lane-hardware/lifecycle.mjs';
 import { projectFiles } from './pipelines/unity-validation/adapters/unity-docs.mjs';
 import { loadShotList } from './unity-capture.mjs';
@@ -21,6 +24,8 @@ const MIN_SHOTS = 5;
 const CAPTURE_DAYS = 90;
 const row = (id, status, what, fix = '') => ({ id, status, what, fix });
 const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** The C# a build takes along, without what can never run. */
+const runningCode = (project) => shippedCode(project).map((c) => ({ file: c.file, code: liveCs(c.code) }));
 
 // ---------- cloud save ----------
 
@@ -54,7 +59,7 @@ function segment(arg, consts) {
  * { files: ["folder/*.ext"], unread: [file] }. The backup's ending is the one StudioSaveFile itself adds.
  */
 export function savedFiles(project) {
-  const code = shippedCode(project);
+  const code = runningCode(project);
   const own = code.find((c) => /\bclass\s+StudioSaveFile\b/.test(c.code));
   const backup = own && /\bBackupOf\s*\([^)]*\)\s*=>\s*\w+\s*\+\s*"([^"]+)"/.exec(own.code)?.[1];
   const consts = new Map(code.flatMap((c) => [...c.code.matchAll(/\bconst\s+string\s+(\w+)\s*=\s*"([^"\\]*)"/g)])
@@ -104,7 +109,7 @@ const LOADS = /\.Load\w*\s*\(|\b\w*(?:Sim|Game|State)Save\w*\.Read\s*\(/;
 
 function roundTripRow({ project }) {
   const found = (project ? projectFiles(project, ['.cs']) : []).filter((f) => /(^|\/)Tests?\//.test(f)).find((f) => {
-    const code = codeOf(path.join(project, f));
+    const code = liveCs(codeOf(path.join(project, f)));
     return /\[\s*(?:Unity)?Test\b/.test(code) && SAVES.test(code) && LOADS.test(code);
   });
   return found ? row('save-round-trip', 'ok', `${found} saves and loads (read as text: run the tests to see it pass)`)
@@ -112,7 +117,9 @@ function roundTripRow({ project }) {
       'add Assets/Tests/PlayMode/SaveRoundTripTests.cs, as the template has');
 }
 
-const UNLOCK = String.raw`\b\w*(?:Unlock|SetAchievement|Achieve)\w*\s*\([^;{}]*`;
+/** The calls that give a player an achievement: whole names, so UnlockedDoor( or TryUnlockSlot( is none. */
+const GIVES = ['SetAchievement', 'UnlockAchievement', 'AwardAchievement', 'GrantAchievement', 'Achievement', 'Unlock'];
+const UNLOCK = String.raw`\b(?:${GIVES.join('|')})\s*\([^;{}]*`;
 
 function unlocked(id, code) {
   const text = `"${escaped(id)}"`;
@@ -126,7 +133,7 @@ function achievementRow({ steam, project }) {
   const ids = steam?.achievements || [];
   const fix = 'list their ids in release.steam.achievements and call Unlock("<id>") where the player earns each one';
   if (!ids.length) return row(id, 'fail', 'no achievement is listed', fix);
-  const code = shippedCode(project);
+  const code = runningCode(project);
   const twice = [...new Set(ids.filter((x, i) => ids.indexOf(x) !== i))];
   const never = [...new Set(ids)].filter((x) => !unlocked(x, code));
   const why = [twice.length && `listed twice: ${twice.join(', ')}`, never.length && `never unlocked in Assets: ${never.join(', ')}`]
@@ -136,6 +143,18 @@ function achievementRow({ steam, project }) {
 }
 
 // ---------- pictures, capture, art, disclosure, review ----------
+
+/** What a picture shows: a hash of its pixels, and whether it is one colour all but a hundredth. { sha, blank } */
+function pixelsOf(file) {
+  const { rgba } = decodePng(fs.readFileSync(file));
+  const counts = [0, 1, 2].map(() => new Uint32Array(256));
+  for (let i = 0; i < rgba.length; i += 4) for (let c = 0; c < 3; c += 1) counts[c][rgba[i + c]] += 1;
+  const half = rgba.length / 8;
+  const median = counts.map((h) => { let v = 0; for (let n = h[0]; n < half; n += h[v]) v += 1; return v; });
+  let other = 0;
+  for (let i = 0; i < rgba.length; i += 4) if (median.some((m, c) => Math.abs(rgba[i + c] - m) > 8)) other += 1;
+  return { sha: sha256Hex(rgba), blank: other < rgba.length / 400 };
+}
 
 function screenshotRow({ root, packageDir }) {
   const id = 'screenshots';
@@ -151,9 +170,14 @@ function screenshotRow({ root, packageDir }) {
     if (!size || size.w < 1920 || size.h < 1080 || size.w * 9 !== size.h * 16) {
       why.push(`${n} is ${size ? `${size.w}x${size.h}` : 'no picture'}, not 16:9 of 1920x1080 or more`);
     }
-    const sha = sha256File(file);
-    if (seen.has(sha)) why.push(`${n} is the same picture as ${seen.get(sha)}`);
-    seen.set(sha, n);
+    if (size) {
+      try {
+        const { sha, blank } = pixelsOf(file);
+        if (blank) why.push(`${n} is blank: nearly every pixel is one colour`);
+        if (seen.has(sha)) why.push(`${n} is the same picture as ${seen.get(sha)}`);
+        seen.set(sha, n);
+      } catch (e) { why.push(`${n} cannot be read: ${e.message}`); }
+    }
     if (withUi.has(n)) why.push(`${n} is a shot with the interface on`);
   }
   return why.length ? row(id, 'fail', why.join('; '), 'give studio/world/visual-presets.json five or more different views'
@@ -194,6 +218,8 @@ export function steamPreflight({ root, project = projectDirOf(root), packageDir,
     row('build-review', 'todo', 'only a person can send the build to review', 'upload with the Steam command of manifest.json,'
       + ' set the build live on a branch in Steamworks, install and play it through Steam, then press the button that'
       + ' submits the build for review')];
+  const ids = idProblem(steam);
+  if (ids) rows.unshift(row('app-ids', 'fail', ids, 'set release.steam.appId and depotId to the numbers Steamworks shows'));
   return { ok: rows.every((r) => r.status !== 'fail'), rows, disclosure };
 }
 
@@ -209,6 +235,6 @@ export function storeCheck({ root, project, stage, deps = {} }) {
   fs.mkdirSync(path.join(stage, 'steam'), { recursive: true });
   fs.writeFileSync(path.join(stage, 'steam', 'PREFLIGHT.md'), checklist(r.rows));
   fs.writeFileSync(path.join(stage, 'steam', 'AI-DISCLOSURE.md'), `${r.disclosure.text}\n`);
-  return r.rows.filter((x) => x.status === 'fail' && (declared || x.id === 'ai-disclosure'))
+  return r.rows.filter((x) => x.status === 'fail' && (declared || x.id === 'ai-disclosure' || x.id === 'app-ids'))
     .map((x) => `steam preflight: ${x.id}: ${x.what}. ${x.fix}`);
 }

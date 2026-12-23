@@ -29,6 +29,7 @@ const write = (f, text) => { fs.mkdirSync(path.dirname(f), { recursive: true });
 const template = (f) => read(path.join(ROOT, 'engine/_unity', f));
 const png = (w, h, tone) => {
   const rgba = new Uint8Array(w * h * 4).fill(255);
+  for (let i = 0; i < w * h; i += 1) rgba[i * 4 + 1] = ((i % w) >> 4) * 8; // bands: a picture of something
   rgba[0] = tone;
   return encodePng({ width: w, height: h, rgba });
 };
@@ -181,6 +182,41 @@ function disclosure() {
     && JSON.parse(cli.stdout).preGenerated.length === 5, cli);
 }
 
+/** What was accepted before and is nonsense. */
+function nonsense() {
+  const ids = [{ appId: 'not-a-number' }, { depotId: -1 }, { depotId: 480 }, { appId: 1.5 }].map((bad) => {
+    const s = studio({ ...STEAM, ...bad });
+    return rowOf(s, 'app-ids')?.status === 'fail' && release.validate({ release: { steam: { ...STEAM, ...bad } } }).length === 1;
+  });
+  ok('STEAM-19: app and depot ids are whole numbers over 0, and not the same one', ids.every(Boolean), ids);
+  const flat = (w, h, v, dot) => { const rgba = new Uint8Array(w * h * 4).fill(v); rgba[dot * 4] = 255; return encodePng({ width: w,
+    height: h, rgba }); };
+  const shot = (name, bytes) => (s) => write(path.join(s.pkg, 'screenshots', name), bytes);
+  harmed('STEAM-20: a black picture is refused, and so is the same one packed again with other bytes', 'screenshots', 'fail', {
+    black: [shot('one.png', flat(1920, 1080, 0, 7)), /one\.png is blank/],
+    'same pixels': [shot('one.png', Buffer.concat([png(1920, 1080, 1), Buffer.from('more')])), /same picture/],
+  });
+  const test = 'Assets/Tests/PlayMode/SaveRoundTripTests.cs';
+  const dead = (open, close) => (s) => write(at(s, test), `class T { [Test] void A() { ${open} x.Save(); x.Load(); ${close} } }`);
+  harmed('STEAM-21: a save test that can never run is no test', 'save-round-trip', 'fail', {
+    'if (false) with a block': [dead('if (false) { Log("}");', '}'), /no test saves/],
+    'if (false) with one statement': [(s) => write(at(s, test),
+      'class T { [Test] void A() { if (false) x.Save(); if (false) x.Load(); } }'), /no test saves/],
+    '#if false': [dead('\n#if false\n', '\n#endif\n'), /no test saves/],
+  });
+  const awards = 'Assets/Game/Awards.cs';
+  const other = (call) => (s) => change(s, awards, 'Store.Unlock(Rich);', call);
+  harmed('STEAM-22: an achievement is given by a real call that can run', 'achievements', 'fail', {
+    'another name': [other('Doors.UnlockedDoor("RICH");'), /never unlocked in Assets: RICH/],
+    'in if (false)': [other('if (false) { Store.Unlock("RICH"); }'), /never unlocked/],
+    'in #if false': [other('\n#if false\nStore.Unlock("RICH");\n#endif\n'), /never unlocked/],
+  });
+  const kept = studio();
+  change(kept, awards, 'Store.Unlock(Rich);', '\n#if false\nOld();\n#else\nSteamUserStats.SetAchievement("RICH");\n#endif\n');
+  ok('STEAM-23: the #else of #if false runs, and SetAchievement gives one', rowOf(kept, 'achievements').status === 'ok',
+    rowOf(kept, 'achievements'));
+}
+
 function settings() {
   const bad = (steam) => release.validate({ release: { steam: { appId: 1, depotId: 2, ...steam } } }).length;
   const wrong = [{ x: 1 }, { cloud: { quotaMb: 0, paths: ['a'] } }, { cloud: { quotaMb: 1, paths: [] } }, { achievements: 'A' },
@@ -241,7 +277,7 @@ function packaging() {
     && /steam preflight: ai-disclosure/.test(stopped.problems.join()) && empty(calls), stopped);
 }
 
-try { right(); rows(); disclosure(); settings(); packaging(); } catch (err) {
+try { right(); rows(); disclosure(); settings(); nonsense(); packaging(); } catch (err) {
   ok('STEAM-99: the script runs to its end', false, err.stack);
 } finally { fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 end('STEAM');

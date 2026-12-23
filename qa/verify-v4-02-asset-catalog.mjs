@@ -371,6 +371,16 @@ function ownRepo() {
       && waits.warnings.some((w) => /tree\.png: the file is gone/.test(w)), { loose, r, stamped, waits });
   ok('V402-53: a file of somebody else\'s project is copied, never moved or stamped where it is', far.ok && fs.existsSync(path.join(stranger, 'Assets/bush.png'))
     && fs.existsSync(path.join(home, 'Assets/Art/Props/bush/bush.png')) && !fs.existsSync(path.join(stranger, 'Assets/Art')), far);
+  const relicense = (row, entry) => s.ledger((m) => { for (const x of m.assets) x.licence = row;
+    for (const e of m.catalog) e.provenance.license = entry; });
+  const head = git(lane, 'rev-parse', 'HEAD');
+  const said = [['CC-BY-NC-ND 4.0', 'own work'], ['own work', 'CC-BY-NC-ND 4.0'], ['own work', 'own work']].map(([row, entry]) => {
+    relicense(row, entry);
+    s.write('studio/asset-library.json', libraryText({ entries: json(s.at('studio/assets/manifest.json')).catalog, packages: [] }));
+    return judged(head).problems.join(' ');
+  });
+  ok('V402-55: art in the game\'s own repository is licence-checked, by its ledger row and by its catalog entry',
+    /does not let it ship/.test(said[0]) && /catalog licence "CC-BY-NC-ND 4\.0"/.test(said[1]) && said[2] === '', said);
 }
 
 async function rest() {
