@@ -19,6 +19,7 @@ for (const k of ['STUDIO_ROLE', 'STUDIO_LOCK_OWNER']) delete process.env[k];
 const { cleanEnv, onPath } = await import('../harness/helpers.mjs');
 const { allSets, DIRECTIONS, dropTakes, landPicked, pickTake, readSet, setText, startTakes } = await import('../harness/takes.mjs');
 const { promptFor, runTakes } = await import('../harness/takes-run.mjs');
+const { playerKey } = await import('../harness/engines/unity/dev-player.mjs');
 const { runUnityCapture } = await import('../harness/engines/unity/capture.mjs');
 const { TUNING } = await import('../harness/sim-gates.mjs');
 const { pidAlive, spawnedIdentity } = await import('../harness/proc-identity.mjs');
@@ -389,6 +390,40 @@ process.stdin.resume(); let n = 0; setInterval(() => console.log(JSON.stringify(
   }
 }
 
+/** Filmed by the set's own code: a kept player that is a script. a changes a rule, b the view, which only the editor can build. */
+async function filmed() {
+  if (!DOTNET || process.platform !== 'linux') return;
+  const kept = path.join(T, '.studio', 'dev-player', playerKey(REPO));
+  fs.mkdirSync(path.join(kept, 'Game_Data', 'Managed'), { recursive: true });
+  fs.writeFileSync(path.join(kept, 'Game_Data', 'Managed', 'Sim.dll'), 'old');
+  const player = `#!${process.execPath}
+const fs = require('fs'); const a = (k) => process.argv[process.argv.indexOf(k) + 1]; const out = a('-studioClip');
+fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(out + '/000.jpg', 'a frame'); fs.writeFileSync(out + '/clip.json', JSON.stringify({ seed: a('-studioSeed') }));`;
+  fs.writeFileSync(path.join(kept, 'Game.x86_64'), player, { mode: 0o755 });
+  const was = process.env.STUDIO_UNITY;
+  process.env.STUDIO_UNITY = path.join(T, 'no-unity-here');
+  try {
+    const r = start({ count: 2, seed: 7 });
+    await runTakes(r.set, { save, deps: { session, gates: async () => ({ ok: true, why: [] }) } });
+    const [a, b] = readSet(T, r.set.id).takes;
+    const has = (n) => fs.existsSync(path.join(r.set.home, 'clips', `${n}.clip`));
+    ok(
+      'a take and the game as it is are filmed from the same seed, without the editor',
+      a.clip?.seed === '7' && a.clip.built === false && has('a') && has('today') && readSet(T, r.set.id).today,
+      [a, r.set.today],
+    );
+    ok('a take that changed the view says that the editor is missing', !b.clip && !has('b') && Boolean(b.shotsWhy), b);
+    ok(
+      'nothing of the filming is left in the repository',
+      !fs.existsSync(path.join(r.set.home, 'today')) && !/today/.test(git('worktree', 'list')),
+    );
+    dropTakes(r.set.id, { by: 'Hatch', root: T, env: {} });
+  } finally {
+    if (was === undefined) delete process.env.STUDIO_UNITY;
+    else process.env.STUDIO_UNITY = was;
+  }
+}
+
 function dropping() {
   const r = start({ count: 2 });
   ok(
@@ -442,6 +477,7 @@ try {
   await orphans();
   await landed();
   await realSession();
+  await filmed();
   seeded();
 } catch (e) {
   ok('the suite ran to its end', false, e.stack);
