@@ -25,6 +25,9 @@ public static class StudioBuild
 
     public static void Windows() => Run(BuildTarget.StandaloneWindows64, Path.Combine(Arg("-out", "Build/Windows"), "Game.exe"));
 
+    /// <summary>The player CI builds and plays (.github/workflows/unity-versions.yml): its runners are Linux.</summary>
+    public static void Linux() => Run(BuildTarget.StandaloneLinux64, Path.Combine(Arg("-out", "Build/Linux"), "Game.x86_64"));
+
     static bool HasFlag(string name)
     {
         var args = Environment.GetCommandLineArgs();
