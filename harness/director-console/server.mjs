@@ -20,6 +20,8 @@ import { consoleState, FileList } from './data.mjs';
 
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PAGE = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/parts.js': ['parts.js', 'text/javascript'],
+  '/new.js': ['new.js', 'text/javascript'], '/clip.js': ['clip.js', 'text/javascript'],
+  '/takes.js': ['takes.js', 'text/javascript'], '/words.js': ['words.js', 'text/javascript'],
   '/style.css': ['style.css', 'text/css'] };
 const BODY_MAX = 65536;
 const HEADERS = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer',

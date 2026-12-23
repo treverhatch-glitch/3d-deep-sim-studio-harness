@@ -21,6 +21,7 @@ import { laneOf } from './task-hold.mjs';
 import { AGENTS_DIR, closeSession, readSession, runSession, sessions } from './session.mjs';
 import { LAUNCHABLE } from './tool-adapters.mjs';
 import { writeJson } from './fsafe.mjs';
+import { stageRefusal } from './direction.mjs';
 
 export { AGENTS_DIR, sessions } from './session.mjs';
 const PLANNERS = ['producer', 'director'];
@@ -86,6 +87,8 @@ export function startAgent(opts, { detach = false, dryRun = false } = {}) {
     return no(
       `no program is there to run a ${role} (${toolFor(role)} is not on the PATH; STUDIO_AGENT_TOOL or STUDIO_${roleKey(role)}_CMD)`,
     );
+  const stage = stageRefusal('crew');
+  if (stage) return no(stage);
   const money = spendStop([tool]);
   if (money) return no(`the budget says no: ${money}`);
   if (task) {

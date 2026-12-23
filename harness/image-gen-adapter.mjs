@@ -11,6 +11,7 @@ import { paidToday, targetConfig } from './asset-target.mjs';
 import { TARGET_PROVIDERS, spendLine } from './asset-target-providers.mjs';
 import { settlePicture } from './asset-target-image.mjs';
 import { encodePng } from './png.mjs';
+import { stageRefusal } from './direction.mjs';
 
 const ASSET = 'storyboard';
 /** The lowercase hex SHA-256 of a string or Buffer. */
@@ -36,7 +37,7 @@ function paidRefusal(root, cfg, now) {
   if (n + 1 > cfg.maxPerDay) {
     return `${n} paid pictures today: one more would pass maxPerDay ${cfg.maxPerDay} (studio/vault.json target.maxPerDay)`;
   }
-  return spendStop(['vertex', 'VERTEX_API_KEY'], { now });
+  return stageRefusal('image', root) || spendStop(['vertex', 'VERTEX_API_KEY'], { now });
 }
 
 /** A frame maker for one provider: { provider, generateFrame }; generateFrame gives { ok: true, ...facts } | { ok: false, why }. */

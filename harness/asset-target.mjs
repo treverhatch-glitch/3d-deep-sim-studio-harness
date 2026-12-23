@@ -24,6 +24,7 @@ import { readDesigns } from './art.mjs';
 import { TARGET_PROVIDERS, spendLine } from './asset-target-providers.mjs';
 import { needsPngSentence, settlePicture } from './asset-target-image.mjs';
 import { briefFor, briefLines, dnaHash, readStyleDna } from './style-dna.mjs';
+import { stageRefusal } from './direction.mjs';
 
 export const TARGET_DEFAULTS = { provider: null, model: null, location: 'us-central1', views: ['front', 'side', 'three-quarter'],
   size: null, maxPerDay: 24, paletteMax: 60, aspectTolerancePct: 25, judge: { models: [], tool: 'vertex' } };
@@ -168,7 +169,7 @@ async function prepare(root, o, cfg, now) {
       const ends = `The day ends at 00:00 UTC, in ${Math.floor(left / 60)} h ${left % 60} min.`;
       return { refuse: `${why} (studio/vault.json target.maxPerDay). ${ends}`, code: 1 };
     }
-    const stop = spendStop(['vertex', 'VERTEX_API_KEY'], { now });
+    const stop = stageRefusal('image', root) || spendStop(['vertex', 'VERTEX_API_KEY'], { now });
     if (stop) return { refuse: stop, code: 1 };
   }
   return { name, spec, views, provider: pick.id, note: pick.note };

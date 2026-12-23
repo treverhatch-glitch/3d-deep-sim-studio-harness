@@ -1,0 +1,180 @@
+{
+  "note": "What the chips of a direction mean (harness/direction.mjs). A setting gives each role of a picture a colour, an art style grades them, a feel and a setting move numbers that each genre kit names in its kit.json.",
+  "settings": {
+    "forest": {
+      "label": "Forest",
+      "words": ["deep forest", "moss and old trees"],
+      "keys": ["forest", "wood", "woods", "tree", "trees", "jungle", "moss", "garden", "meadow", "farm"],
+      "colours": { "skyTop": "#4aa3c8", "skyLow": "#9fd8e8", "far": "#7fc1c9", "near": "#5aa58f", "earth": "#a8683f", "earthDark": "#83492f", "growth": "#76c94f", "growthDark": "#4c9a3f", "rock": "#8d8478", "water": "#2f9fb8", "sand": "#ecd49a", "wood": "#7a5236", "leaf": "#3f8f4f", "leafAlt": "#d79a3a", "sun": "#fff2cf", "glow": "#3fd0c9", "hero": "#ff6b4a", "heroTrim": "#2b2d42", "foe": "#7a4fb5", "foeAlt": "#3b2566", "reward": "#ffd23f", "danger": "#e83f5b", "panel": "#1f2a3c" }
+    },
+    "desert": {
+      "label": "Desert",
+      "words": ["sun-baked desert", "sandstone and dust"],
+      "keys": ["desert", "sand", "dune", "dunes", "canyon", "pyramid", "western", "cactus", "dust", "mars"],
+      "colours": { "skyTop": "#e8a35a", "skyLow": "#f7dba0", "far": "#dba36e", "near": "#c47f4e", "earth": "#c98a4b", "earthDark": "#a0623a", "growth": "#e0bd6a", "growthDark": "#c49a48", "rock": "#a87350", "water": "#3fb0a0", "sand": "#f0d090", "wood": "#8a5a34", "leaf": "#8aa04a", "leafAlt": "#c86f3a", "sun": "#ffe2a0", "glow": "#40d8c0", "hero": "#2f7fc4", "heroTrim": "#1f2a4c", "foe": "#a83a3a", "foeAlt": "#5c1c24", "reward": "#ffe04a", "danger": "#d8323c", "panel": "#3a2420" }
+    },
+    "ice": {
+      "label": "Ice and snow",
+      "words": ["frozen north", "snow, ice and pale light"],
+      "keys": ["ice", "snow", "frozen", "icy", "winter", "arctic", "glacier", "frost", "cold", "north", "christmas"],
+      "colours": { "skyTop": "#5a8fd0", "skyLow": "#cfe6f8", "far": "#a8c8e8", "near": "#7fa8d0", "earth": "#7f98b8", "earthDark": "#5c7498", "growth": "#f2f8ff", "growthDark": "#c0d8ee", "rock": "#8a9cb4", "water": "#3f78b8", "sand": "#dce8f4", "wood": "#6a5a5a", "leaf": "#4a8088", "leafAlt": "#88b0c0", "sun": "#f4f8ff", "glow": "#70e8ff", "hero": "#e8503a", "heroTrim": "#2c3450", "foe": "#5a4a9c", "foeAlt": "#2c2458", "reward": "#ffc83a", "danger": "#e03a5a", "panel": "#1c2a44" }
+    },
+    "volcano": {
+      "label": "Volcano",
+      "words": ["volcanic land", "black rock and lava light"],
+      "keys": ["volcano", "lava", "fire", "hell", "magma", "ash", "demon", "inferno", "forge", "burning"],
+      "colours": { "skyTop": "#3a1a2c", "skyLow": "#b8482c", "far": "#6a2c34", "near": "#4a2028", "earth": "#54383c", "earthDark": "#38242c", "growth": "#8a4030", "growthDark": "#5c2a28", "rock": "#5a4a50", "water": "#e8581c", "sand": "#7a5a50", "wood": "#3c2a2c", "leaf": "#7a3a30", "leafAlt": "#c86028", "sun": "#ffc090", "glow": "#ff8a2c", "hero": "#38c8d8", "heroTrim": "#141a2c", "foe": "#e04838", "foeAlt": "#5c1420", "reward": "#ffd84a", "danger": "#ff3a4a", "panel": "#24141c" }
+    },
+    "city": {
+      "label": "City at night",
+      "words": ["city at night", "neon signs over wet streets"],
+      "keys": ["city", "neon", "cyberpunk", "street", "night", "urban", "robot", "robots", "tokyo", "future", "hacker", "arcade"],
+      "colours": { "skyTop": "#120d24", "skyLow": "#3a2468", "far": "#3c2c70", "near": "#2c2058", "earth": "#4a3f73", "earthDark": "#3c325f", "growth": "#6a58b0", "growthDark": "#4c3f88", "rock": "#6d6194", "water": "#1c50a0", "sand": "#5a5088", "wood": "#4a4468", "leaf": "#7a4ad0", "leafAlt": "#e0489c", "sun": "#cfc4ff", "glow": "#7f6bff", "hero": "#35c7b0", "heroTrim": "#1d1830", "foe": "#e2554f", "foeAlt": "#4a1638", "reward": "#6dff9e", "danger": "#ff3d6e", "panel": "#1b1433" }
+    },
+    "underwater": {
+      "label": "Under water",
+      "words": ["under the sea", "coral and drifting light"],
+      "keys": ["underwater", "sea", "ocean", "fish", "coral", "reef", "submarine", "mermaid", "deep", "diver", "water", "pirate"],
+      "colours": { "skyTop": "#0c3c68", "skyLow": "#2c90b0", "far": "#24749c", "near": "#1c5c84", "earth": "#4a7888", "earthDark": "#345c70", "growth": "#58c0a0", "growthDark": "#389078", "rock": "#5c8494", "water": "#1c6c9c", "sand": "#d8c890", "wood": "#7a5a6a", "leaf": "#e0707c", "leafAlt": "#38a8a0", "sun": "#c8f4ff", "glow": "#60ffe0", "hero": "#ffa040", "heroTrim": "#18304c", "foe": "#c84888", "foeAlt": "#54204c", "reward": "#ffe45a", "danger": "#ff5068", "panel": "#0c2840" }
+    },
+    "space": {
+      "label": "Space",
+      "words": ["far planet", "strange plants under two moons"],
+      "keys": ["space", "planet", "alien", "aliens", "moon", "star", "stars", "galaxy", "rocket", "astronaut", "ufo", "cosmic"],
+      "colours": { "skyTop": "#0c0a28", "skyLow": "#4a2c78", "far": "#4c3c88", "near": "#382c68", "earth": "#6a4c84", "earthDark": "#4c3464", "growth": "#9a68c0", "growthDark": "#6c4894", "rock": "#7c6c94", "water": "#2c58a8", "sand": "#b098c8", "wood": "#5c4870", "leaf": "#40a0a8", "leafAlt": "#d858a0", "sun": "#e8dcff", "glow": "#58f0d0", "hero": "#ffb038", "heroTrim": "#20203c", "foe": "#48b058", "foeAlt": "#184c30", "reward": "#ffe860", "danger": "#ff4878", "panel": "#18143c" }
+    },
+    "candy": {
+      "label": "Candy land",
+      "words": ["land of sweets", "icing, sprinkles and jelly"],
+      "keys": ["candy", "sweet", "sweets", "cake", "sugar", "chocolate", "cute", "dream", "toy", "toys", "kids", "rainbow", "unicorn"],
+      "colours": { "skyTop": "#78c8f8", "skyLow": "#ffd8ec", "far": "#ffb0d4", "near": "#f890bc", "earth": "#b87048", "earthDark": "#8c4c38", "growth": "#ff94c0", "growthDark": "#e0649c", "rock": "#d8a8c8", "water": "#60d0e0", "sand": "#ffe8c0", "wood": "#d86c50", "leaf": "#78d8a8", "leafAlt": "#ffb860", "sun": "#fff4e0", "glow": "#ffe070", "hero": "#5870e8", "heroTrim": "#34285c", "foe": "#9c50c8", "foeAlt": "#4c2070", "reward": "#ffd840", "danger": "#f04468", "panel": "#4c2850" }
+    }
+  },
+  "arts": {
+    "storybook": {
+      "label": "Storybook",
+      "words": ["soft low-poly", "rounded shapes", "warm and readable"],
+      "keys": ["storybook", "cozy", "cosy", "warm", "soft", "cartoon", "friendly"],
+      "grade": {}
+    },
+    "neon": {
+      "label": "Neon",
+      "words": ["glowing edges", "dark ground, bright light", "high contrast"],
+      "keys": ["neon", "glow", "glowing", "synthwave", "tron", "electric", "laser"],
+      "grade": {
+        "scenery": {
+          "light": 0.5,
+          "saturation": 1.15,
+          "tint": ["#140c30", 0.3]
+        },
+        "actors": {
+          "light": 1.08,
+          "saturation": 1.25
+        },
+        "bloom": 1.1,
+        "contrast": 10,
+        "saturation": 12,
+        "sun": 0.75
+      }
+    },
+    "pastel": {
+      "label": "Pastel",
+      "words": ["pastel colours", "gentle light", "almost no shadow"],
+      "keys": ["pastel", "gentle", "light", "airy", "delicate"],
+      "grade": {
+        "scenery": {
+          "light": 1.12,
+          "saturation": 0.75,
+          "tint": ["#fff2f6", 0.24]
+        },
+        "actors": {
+          "saturation": 0.95
+        },
+        "bloom": 0.25,
+        "contrast": -6,
+        "saturation": -4,
+        "sun": 1.05,
+        "shadow": 0.45
+      }
+    },
+    "ink": {
+      "label": "Ink",
+      "words": ["ink and paper", "near monochrome with one bright colour"],
+      "keys": ["ink", "noir", "black", "monochrome", "paper", "sketch", "silhouette", "shadow", "shadows"],
+      "grade": {
+        "scenery": {
+          "saturation": 0.12,
+          "tint": ["#c8bfae", 0.18]
+        },
+        "actors": {
+          "saturation": 1.15
+        },
+        "bloom": 0.2,
+        "contrast": 18,
+        "saturation": -10
+      }
+    },
+    "retro": {
+      "label": "Retro",
+      "words": ["sixteen-bit colours", "flat shapes", "strong outlines"],
+      "keys": ["retro", "pixel", "8-bit", "16-bit", "nes", "snes", "classic", "oldschool", "nineties", "90s"],
+      "grade": {
+        "scenery": {
+          "steps": 6,
+          "saturation": 1.2
+        },
+        "actors": {
+          "steps": 6,
+          "saturation": 1.25
+        },
+        "bloom": 0,
+        "contrast": 8,
+        "saturation": 6
+      }
+    }
+  },
+  "feels": {
+    "balanced": {
+      "label": "Balanced",
+      "keys": [],
+      "words": []
+    },
+    "snappy": {
+      "label": "Snappy",
+      "keys": ["snappy", "fast", "quick", "speed", "ninja", "racing", "tight", "agile"],
+      "words": ["quick and exact"]
+    },
+    "floaty": {
+      "label": "Floaty",
+      "keys": ["floaty", "float", "dreamy", "glide", "balloon", "bubble", "moon", "ghost", "quiet", "calm", "peaceful"],
+      "words": ["light and drifting"]
+    },
+    "heavy": {
+      "label": "Heavy",
+      "keys": ["heavy", "tank", "giant", "knight", "slow", "mech", "stone", "golem"],
+      "words": ["weighty and strong"]
+    },
+    "frantic": {
+      "label": "Frantic",
+      "keys": ["frantic", "chaos", "swarm", "horde", "crazy", "intense", "bullet", "zombie", "zombies"],
+      "words": ["crowded and loud"]
+    }
+  },
+  "cameras": {
+    "close": {
+      "label": "Close",
+      "keys": ["close", "intimate"],
+      "distance": 0.8
+    },
+    "middle": {
+      "label": "Middle",
+      "keys": [],
+      "distance": 1
+    },
+    "wide": {
+      "label": "Wide",
+      "keys": ["wide", "epic", "huge", "vast"],
+      "distance": 1.3
+    }
+  }
+}

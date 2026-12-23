@@ -13,6 +13,7 @@ import { readJson, withFileLock, writeJson } from './fsafe.mjs';
 import { scrub } from './secrets.mjs';
 import { mainEnv, VERTEX_KEY_ENV } from './vertex.mjs';
 import { imagePrice } from './models.mjs';
+import { stageRefusal } from './direction.mjs';
 import { readPaid, recordPaid, spendStop } from './money.mjs';
 import { writeWav } from './audio-wav.mjs';
 import { meshy, no, refused, retexturePlan, textTo3dPlan, timed } from './generators-meshy.mjs';
@@ -144,7 +145,9 @@ function paid(id, call, planOf = () => ({})) {
     const plan = picked.why ? picked : planOf(ctx, { ...set, ...picked });
     if (plan.why) return no(plan.why);
     const start = typeof ctx.now === 'function' ? ctx.now() : (ctx.now ?? Date.now());
-    const over = plan.record ? '' : takePlace(ctx.root, id, set.conf, start);
+    const over = plan.record
+      ? ''
+      : stageRefusal(ctx.kind === 'sound' ? 'sfx' : ctx.kind, ctx.root) || takePlace(ctx.root, id, set.conf, start);
     if (over) return no(over);
     const run = { ...set, charged: Boolean(plan.record?.charged), model: plan.model || null };
     run.charge = async () => {

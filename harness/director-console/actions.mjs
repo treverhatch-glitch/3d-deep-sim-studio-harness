@@ -31,7 +31,7 @@ const tail = (text) =>
   );
 
 /** A command of the studio, as a person types it. The server answers others while it runs. */
-function command(file, args, { root }) {
+function command(file, args, { root, whole = false }) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [path.join(HARNESS, file), ...args], { cwd: root, windowsHide: true, timeout: 120000 });
     let out = '';
@@ -43,7 +43,10 @@ function command(file, args, { root }) {
       err += d;
     });
     child.on('error', (e) => resolve(no(cut(e.message, 500))));
-    child.on('close', (status) => resolve({ ok: status === 0, message: tail(`${out}\n${err}`) || `it ended with exit ${status}` }));
+    child.on('close', (status) => {
+      const text = `${out}\n${err}`;
+      resolve({ ok: status === 0, message: (whole ? text : tail(text)) || `it ended with exit ${status}` });
+    });
   });
 }
 
@@ -93,14 +96,56 @@ const HANDLERS = {
   async takes(_id, { verb, note, value }, { by, root, takes }) {
     if (verb !== 'start') return null;
     const t = takes || (await import('../takes.mjs'));
-    const r = t.startTakes({ prompt: note, count: value, by }, { root });
+    const asked = isObj(value) ? value : { count: value };
+    const r = t.startTakes({ prompt: note, count: asked.count, maxUsd: asked.maxUsd, by }, { root });
     return r.ok ? { ok: true, message: `${r.set.id}: ${r.set.takes.length} sessions are at work.` } : no(r.why);
+  },
+  /** The direction of a new game: shaped as the person types, kept, made, and said yes to stage by stage. */
+  async new(id, { verb, value }, { by, root, jobs }) {
+    const d = await import('../direction.mjs');
+    const j = jobs || (await import('./jobs.mjs'));
+    if (id === 'game' && verb === 'shape') return { ok: true, message: '', draft: draftOf(d, value) };
+    if (id === 'game' && verb === 'keep') {
+      const { direction, problems } = d.shape(isObj(value) ? value : {});
+      return problems.length ? no(problems.join('; ')) : d.keepDirection(direction, { root, by });
+    }
+    if (id === 'game' && verb === 'make')
+      return j.startJob({ root, key: 'new:make', title: 'Making the first playable', steps: [['../scripts/new-game.mjs', '--directed']] });
+    if (id === 'game' && verb === 'open')
+      return j.startJob({
+        root,
+        key: 'new:open',
+        title: 'Building the game and opening it',
+        steps: [
+          ['engine.mjs', 'build'],
+          ['live-tuning.mjs', 'open'],
+        ],
+      });
+    if (id === 'game' && verb === 'picture') {
+      const price = (await import('../estimate.mjs')).estimatePaid('image', 1, root);
+      if (price.usd === null) return no(`${price.why}: a paid button here needs one.`);
+      return j.startJob({
+        root,
+        key: 'new:picture',
+        title: 'Making a concept picture',
+        steps: [['assets.mjs', 'target', 'concept', '--views', 'front', '--by', by]],
+      });
+    }
+    if (verb !== 'approve') return null;
+    const r = d.approveStage(id, by, { root });
+    if (r.ok && id === 'concept')
+      j.startJob({ root, key: 'new:make', title: 'Making the first playable', steps: [['../scripts/new-game.mjs', '--directed']] });
+    return r;
+  },
+  async job(id, { verb }, { by, root, jobs }) {
+    const j = jobs || (await import('./jobs.mjs'));
+    return verb === 'stop' ? j.stopJob(root, id, by) : null;
   },
   async tune(id, { verb, value }, { by, root, tuning, run }) {
     const t = tuning || (await import('../live-tuning.mjs'));
     if (id === 'game' && verb === 'open') return run('live-tuning.mjs', ['open'], { root, wait: false });
     if (id === 'game' && verb === 'close') return run('live-tuning.mjs', ['close'], { root });
-    if (id === 'game' && verb === 'keep') return kept(t, { root, by });
+    if (id === 'game' && verb === 'keep') return kept(t, { root, by, apart: !tuning });
     if (verb !== 'set' || !Number.isFinite(value)) return null;
     const r = await (t.tuneAsync || t.tune)(t.openBox(root), { [id]: value }, { waitSec: 5 });
     if (r.error || r.refused.length) return no(r.error || r.refused.join('; '));
@@ -108,15 +153,39 @@ const HANDLERS = {
   },
 };
 
-async function kept(t, { root, by }) {
+/** keep plays the recorded games again, which takes a while: in a process of its own, so that the page is answered meanwhile. */
+async function keptApart({ root, by }) {
+  const r = await command('live-tuning.mjs', ['keep', '--json', '--by', by], { root, whole: true });
+  if (!r.ok) return no(tail(r.message));
+  try {
+    return JSON.parse(r.message.split('\n').find((l) => l.startsWith('{')));
+  } catch {
+    return { error: tail(r.message) };
+  }
+}
+
+async function kept(t, { root, by, apart }) {
+  if (apart) return keptAs(await keptApart({ root, by }));
   const live = await (t.tuneAsync || t.tune)(t.openBox(root));
   if (live.error) return no(live.error);
   const pick = (f) => Object.fromEntries(live.knobs.map((k) => [k.id, k[f]]));
-  const r = t.keep({ root, values: pick('value'), defaults: pick('default'), ranges: t.rangesOf?.(live.knobs), by });
+  return keptAs(t.keep({ root, values: pick('value'), defaults: pick('default'), ranges: t.rangesOf?.(live.knobs), by }));
+}
+
+function keptAs(r) {
+  if (r.ok === false) return r;
   if (r.error) return no(r.error);
   return r.same
     ? { ok: true, message: 'The game plays with these values already.' }
     : { ok: true, message: `Kept on the branch ${r.branch}. ${r.notes.join(' ')}`.trim(), diff: r.diff };
+}
+
+/** What a direction would be, to look at while it is typed. */
+function draftOf(d, value) {
+  const { direction, problems } = d.shape(isObj(value) ? value : {});
+  if (problems.some((p) => p.includes('is not one of'))) return { direction, problems, colours: [] };
+  const kit = d.kitFor(direction);
+  return { direction, problems, colours: Object.values(d.rolesOf(direction)), win: kit.win, controls: kit.controls };
 }
 
 /** How long a start is watched for an early end. */

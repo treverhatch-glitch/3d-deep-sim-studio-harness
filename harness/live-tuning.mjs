@@ -211,6 +211,7 @@ function runKeep(o, given) {
   const kept = Object.keys(given).length ? given : Object.fromEntries(live.knobs.map((k) => [k.id, k.value]));
   const r = keep({ values: kept, defaults, ranges: rangesOf(live.knobs), by: typeof o.by === 'string' ? o.by : '' });
   if (r.error) return r;
+  if (o.json) return { say: JSON.stringify({ branch: r.branch, notes: r.notes, diff: r.diff, same: r.same }) };
   if (r.same) return { say: 'Nothing to keep: the game plays with these values already.' };
   return { say: [`Branch ${r.branch} in ${r.repo}:`, ...r.lines.map((l) => `  ${l}`), ...r.notes.map((n) => `  ${n}`), '',
     r.diff].join('\n') };

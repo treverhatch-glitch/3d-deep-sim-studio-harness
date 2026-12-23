@@ -26,6 +26,7 @@ import { personRefusal } from './person.mjs';
 import { liveAs, selfIdentity } from './proc-identity.mjs';
 import { reapSessions, runTakes, startRefusal } from './takes-run.mjs';
 import { mainRoot } from './main-root.mjs';
+import { stageRefusal } from './direction.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const MAX = 5;
@@ -86,7 +87,7 @@ export function startTakes(o, { root = mainRoot(), env = process.env, deps = {} 
   if (!(maxUsd > 0)) return no('--max-usd is more than 0');
   const tool = o.tool || env.STUDIO_BUILDER_TOOL || env.STUDIO_AGENT_TOOL || 'claude';
   const model = o.model || env.STUDIO_BUILDER_MODEL || env.STUDIO_AGENT_MODEL || 'unknown';
-  const refused = (deps.refusal || startRefusal)({ tool, model });
+  const refused = stageRefusal('take', root) || (deps.refusal || startRefusal)({ tool, model });
   if (refused) return no(`no take was started: ${refused}`);
   const cfg = readJson(path.join(root, 'studio', 'game.json'), {})?.engines?.unity || {};
   const n = 1 + Math.max(0, ...allSets(root).map((s) => Number(s.id.slice(3))));

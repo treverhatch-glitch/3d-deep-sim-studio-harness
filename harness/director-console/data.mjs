@@ -11,7 +11,8 @@ import { boardRoot } from '../event.mjs';
 import { readJson } from '../fsafe.mjs';
 import { cut, inside, mtimeMs, slash } from '../helpers.mjs';
 
-const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.wav': 'audio/wav' };
+const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.wav': 'audio/wav',
+  '.clip': 'application/octet-stream' };
 const DAY = 86400000;
 
 /** The files of the studio that the page may ask for. */
@@ -153,6 +154,7 @@ async function takesOf({ root, files }) {
       picked: s.picked || null,
       why: s.landWhy || '',
       left: s.left || [],
+      today: s.today ? files.add(path.join(s.home, 'clips', 'today.clip')) : null,
       takes: s.takes.map((v) => ({
         key: v.key,
         direction: v.direction,
@@ -164,6 +166,8 @@ async function takesOf({ root, files }) {
         rulesChanged: v.rulesChanged || [],
         tokens: v.tokens || 0,
         costUsd: v.costUsd ?? null,
+        clip: v.clip ? files.add(path.join(s.home, 'clips', `${v.key}.clip`)) : null,
+        took: v.clip?.took || null,
         shots: (v.shots || []).map((n) => ({ name: n.replace(/\.png$/, ''), id: files.add(path.join(s.home, 'shots', v.key, n)) })),
       })),
     }));
@@ -312,7 +316,39 @@ async function costOf() {
   };
 }
 
+/** The direction of the game, its four stages, what can be chosen, and what each paid button would cost. */
+async function directionOf({ root, files }) {
+  const { chips, stagesOf, kitFor, rolesOf, DIRECTION_REL } = await import('../direction.mjs');
+  const { estimatePaid } = await import('../estimate.mjs');
+  const all = chips();
+  const kept = readJson(path.join(root, DIRECTION_REL));
+  const kit = kept && kitFor(kept);
+  return {
+    game: readJson(path.join(root, 'studio', 'game.json'), {})?.game || '',
+    chips: { ...all, genre: all.genre.map((k) => ({ ...k, picture: files.add(k.picture) })) },
+    kept,
+    colours: kit ? Object.values(rolesOf(kept)) : [],
+    win: kit?.win || '',
+    controls: kit?.controls || [],
+    stages: stagesOf(root, kept),
+    prices: { picture: estimatePaid('image', 1, root), model: estimatePaid('mesh', 1, root), music: estimatePaid('music', 1, root) },
+  };
+}
+
+async function jobsAt({ root }) {
+  const { jobsOf } = await import('./jobs.mjs');
+  return jobsOf(root).slice(0, 6);
+}
+
+async function takeCosts({ root }) {
+  const { acceptedTakes, estimateTakes } = await import('../estimate.mjs');
+  return { estimate: estimateTakes({ count: 1 }), accepted: acceptedTakes(root) };
+}
+
 const PARTS = {
+  direction: [directionOf, null],
+  jobs: [jobsAt, []],
+  takeCosts: [takeCosts, null],
   waiting: [waitingCards, []],
   designs: [designCards, []],
   forced: [forcedCards, []],
@@ -346,7 +382,10 @@ export async function consoleState({ root = boardRoot(), files = new FileList(ro
     game: game.title || game.game || path.basename(root),
     decide,
     commands: got.commands,
+    direction: got.direction,
+    jobs: got.jobs,
     takes: got.takes,
+    takeCosts: got.takeCosts,
     floor: { agents: got.agents, builds: got.builds, records: got.records, landed: got.landed },
     look: got.look,
     tuning: got.tuning,
