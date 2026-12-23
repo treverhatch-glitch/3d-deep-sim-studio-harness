@@ -16,7 +16,7 @@ import { readJson } from './fsafe.mjs';
 import { flagValueOf, isObj, slash } from './helpers.mjs';
 import { readCatalog } from './pipelines/asset/catalog.mjs';
 import { readFileJson, voicePlaces, wavPathOf } from './pipelines/audio/voice/script.mjs';
-import { projectDirOf } from './pipelines/lane-hardware/lifecycle.mjs';
+import { projectDirOf } from './engine-tracks.mjs';
 import { projectOf } from './engines/project.mjs';
 
 const KINDS = ['art', 'sound', 'music', 'text', 'voice'];
@@ -97,7 +97,7 @@ function textOf(preGenerated, live, project) {
         : 'Live-generated: not checked, because no engine project was found.', '', NOTE].join('\n');
 }
 
-export function aiDisclosure({ root, project = projectDirOf(root) }) {
+export function aiDisclosure({ root, project = projectDirOf(root, 'unity') }) {
   const { items, problems } = made(root);
   const preGenerated = KINDS.map((kind) => {
     const of = items.filter((i) => i.kind === kind);

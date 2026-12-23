@@ -2,8 +2,8 @@
 /**
  * harness/visual-proof.mjs — a render task proves itself with before/after pictures from fixed, named cameras.
  * .studio/proof/<TASK>/visual/before/<camera>.png and .../after/<camera>.png. Fails when a capture is missing, a frame
- * is blank, or a pair is near-identical (mean luminance change below STUDIO_VISUAL_DIFF_MIN, 0.01; or
- * STUDIO_VISUAL_NOISE_K times the camera's noise).
+ * is blank, or a pair is near-identical (mean luminance change below 0.01; or
+ * twice the camera's noise).
  *   node harness/visual-proof.mjs capture <TASK> before|after [--cams a,b]
  *   node harness/visual-proof.mjs check <TASK> [--json]           exit 1 when the visual proof fails
  *   node harness/visual-proof.mjs stats <file.png> | diff <a.png> <b.png>   numbers | change
@@ -18,22 +18,24 @@ import { fileURLToPath } from 'node:url';
 import { isMain } from './is-main.mjs';
 const fileURLToPathOf = (rel) => fileURLToPath(new URL(rel, import.meta.url));
 import { decodePng } from './png.mjs';
-import { readJson } from './fsafe.mjs';
+import { readJson, writeJson } from './fsafe.mjs';
 import { num, onPath as has, isOff } from './helpers.mjs';
-import { REPO_ROOT, emitEvent } from './event.mjs';
-import { gameCapture, proofDir } from './visual-capture.mjs';
+import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from './event.mjs';
+import { gameFolder } from './game.mjs';
+import { matchAny } from './globs.mjs';
+import { taskChanges } from './task-changes.mjs';
 
 /**
  * The noise baseline. "before" is captured twice per camera (before/ and before-noise/), and a camera's change must
- * reach max(diffMin, noiseK x its measured noise) (STUDIO_VISUAL_NOISE_K, 2). The bar is capped
- * (STUDIO_VISUAL_NOISE_CAP, 0.05): a camera whose bar would pass the cap is too noisy to judge, an error, never a pass.
+ * reach max(diffMin, noiseK x its measured noise) (noiseK 2). The bar is capped
+ * (noiseCap 0.05): a camera whose bar would pass the cap is too noisy to judge, an error, never a pass.
  */
 export const visualLimits = (env = process.env) => ({
-  diffMin: num(env.STUDIO_VISUAL_DIFF_MIN, 0.01),
+  diffMin: 0.01,
   blankStd: 0.02,
   minOpaque: 0.5,
-  noiseK: Math.max(1, num(env.STUDIO_VISUAL_NOISE_K, 2)),
-  noiseCap: Math.min(0.5, Math.max(0.001, num(env.STUDIO_VISUAL_NOISE_CAP, 0.05))),
+  noiseK: 2,
+  noiseCap: 0.05,
 });
 /** The second "before" capture, for the noise baseline. */
 export const NOISE_SIDE = 'before-noise';
@@ -44,7 +46,24 @@ export function noiseBar(noise, limits = visualLimits()) {
   return { need: +need.toFixed(5), noise, tooNoisy: need > limits.noiseCap };
 }
 
-export { proofDir };
+export const proofDir = (task) => path.join(STUDIO_STATE_DIR, 'proof', task, 'visual');
+const verdictFile = (task) => path.join(STUDIO_STATE_DIR, 'proof', task, 'visual.json');
+
+/** How this game makes its pictures: { capture, paths, manifest }. Declared in game/<name>/studio.gates.json "visual": { "capture": "<command that writes <camera>.png into {out}>", "paths": ["<globs of what changes a picture>"] }. */
+export function gameCapture(root = REPO_ROOT) {
+  const dir = gameFolder(root);
+  const manifest = dir && `${dir}/studio.gates.json`;
+  const v = (manifest && readJson(path.join(root, manifest), {})?.visual) || {};
+  return { capture: String(v.capture || '').trim(), paths: Array.isArray(v.paths) ? v.paths : [], manifest };
+}
+/** Why a task whose files change the picture cannot finish yet, or ''. A game that declares no capture command asks nothing. */
+export function visualWhy(task) {
+  const g = gameCapture();
+  if (!g.capture || !g.paths.length || !taskChanges(task.id).files.some((f) => matchAny(f, g.paths))) return '';
+  const v = readJson(verdictFile(task.id), null);
+  if (v?.ok) return '';
+  return `${v ? `its pictures failed: ${v.why}` : 'it changes what the player sees and has no pictures yet'}. npm run task -- visual capture ${task.id} before (on the code before it), capture ${task.id} after, check ${task.id}`;
+}
 
 const lum = (r, g, b) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 
@@ -75,19 +94,38 @@ export function imageStats(img, limits = visualLimits()) {
   for (const v of cells) s += (v - m) ** 2;
   const std = Math.sqrt(s / cells.length);
   const blank = std < limits.blankStd || opaque < limits.minOpaque;
-  return { width: img.width, height: img.height, mean: +m.toFixed(4), std: +std.toFixed(4), opaque: +opaque.toFixed(3), blank, why: blank ? (opaque < limits.minOpaque ? `mostly transparent (${Math.round(opaque * 100)}% opaque)` : `blank: luminance barely varies (std ${std.toFixed(4)} < ${limits.blankStd})`) : '' };
+  return {
+    width: img.width,
+    height: img.height,
+    mean: +m.toFixed(4),
+    std: +std.toFixed(4),
+    opaque: +opaque.toFixed(3),
+    blank,
+    why: blank
+      ? opaque < limits.minOpaque
+        ? `mostly transparent (${Math.round(opaque * 100)}% opaque)`
+        : `blank: luminance barely varies (std ${std.toFixed(4)} < ${limits.blankStd})`
+      : '',
+  };
 }
 
 /** Mean absolute luminance change between two images on the same grid (0..1). */
 export function imageDiff(a, b) {
-  const ga = grid(a).cells; const gb = grid(b).cells;
+  const ga = grid(a).cells;
+  const gb = grid(b).cells;
   let d = 0;
   for (let i = 0; i < ga.length; i++) d += Math.abs(ga[i] - gb[i]);
   return +(d / ga.length).toFixed(5);
 }
 
 const load = (f) => decodePng(fs.readFileSync(f));
-const pngs = (d) => (fs.existsSync(d) ? fs.readdirSync(d).filter((f) => f.toLowerCase().endsWith('.png')).sort() : []);
+const pngs = (d) =>
+  fs.existsSync(d)
+    ? fs
+        .readdirSync(d)
+        .filter((f) => f.toLowerCase().endsWith('.png'))
+        .sort()
+    : [];
 
 /** Check a task's visual proof: { ok, cameras: [...], why } */
 export function checkVisualProof(task, { dir = proofDir(task), limits = visualLimits() } = {}) {
@@ -115,17 +153,27 @@ export function checkVisualProof(task, { dir = proofDir(task), limits = visualLi
         row.noise = bar.noise;
         row.need = bar.need;
         const pct = (x) => `${(x * 100).toFixed(2)}%`;
-        const barWords = bar.noise === null ? `${pct(bar.need)}; no noise measured: no ${NOISE_SIDE} capture` : `${pct(bar.need)}: ${bar.need > limits.diffMin ? `${limits.noiseK} x its noise ${pct(bar.noise)}` : `the minimum; its noise is ${pct(bar.noise)}`}`;
+        const barWords =
+          bar.noise === null
+            ? `${pct(bar.need)}; no noise measured: no ${NOISE_SIDE} capture`
+            : `${pct(bar.need)}: ${bar.need > limits.diffMin ? `${limits.noiseK} x its noise ${pct(bar.noise)}` : `the minimum; its noise is ${pct(bar.noise)}`}`;
         row.bar = barWords;
-        if (bar.tooNoisy) { row.tooNoisy = true; problems.push(`${cam}: the scene is too noisy to judge: two captures of the same code differ by ${pct(bar.noise)}, so a change would have to reach ${pct(bar.need)}, over the cap ${pct(limits.noiseCap)} (STUDIO_VISUAL_NOISE_CAP); make the capture steady (fixed seed, time and animation) and capture before again`); }
-        else if (row.diff < bar.need) problems.push(`${cam}: before and after are near-identical (change ${pct(row.diff)} < ${barWords})`);
+        if (bar.tooNoisy) {
+          row.tooNoisy = true;
+          problems.push(
+            `${cam}: the scene is too noisy to judge: two captures of the same code differ by ${pct(bar.noise)}, so a change would have to reach ${pct(bar.need)}, over the cap ${pct(limits.noiseCap)} (the noise limit); make the capture steady (fixed seed, time and animation) and capture before again`,
+          );
+        } else if (row.diff < bar.need)
+          problems.push(`${cam}: before and after are near-identical (change ${pct(row.diff)} < ${barWords})`);
       }
     } catch (e) {
       problems.push(`${cam}: unreadable capture (${e.message})`);
     }
     cameras.push(row);
   }
-  const noise = cameras.filter((c) => c.noise !== undefined).map((c) => `${c.camera}: change ${c.diff === undefined ? 'n/a' : `${(c.diff * 100).toFixed(2)}%`}, needs ${c.bar}`);
+  const noise = cameras
+    .filter((c) => c.noise !== undefined)
+    .map((c) => `${c.camera}: change ${c.diff === undefined ? 'n/a' : `${(c.diff * 100).toFixed(2)}%`}, needs ${c.bar}`);
   const notes = cameras.filter((c) => c.rebaselined).map((c) => `${c.camera}: ${c.rebaselined}`);
   return { ok: problems.length === 0, cameras, problems, why: problems.join('; '), noise, notes };
 }
@@ -138,10 +186,16 @@ export function checkVisualProof(task, { dir = proofDir(task), limits = visualLi
 export function captureBeforeTwice(capture, dir) {
   const first = capture(path.join(dir, 'before'));
   const nd = path.join(dir, NOISE_SIDE);
-  try { fs.rmSync(nd, { recursive: true, force: true }); } catch {}
-  if (!first.ok || isOff(process.env.STUDIO_VISUAL_NOISE)) return { ...first, noise: false };
+  try {
+    fs.rmSync(nd, { recursive: true, force: true });
+  } catch {}
+  if (!first.ok) return { ...first, noise: false };
   const second = capture(nd);
-  if (!second.ok) { try { fs.rmSync(nd, { recursive: true, force: true }); } catch {} }
+  if (!second.ok) {
+    try {
+      fs.rmSync(nd, { recursive: true, force: true });
+    } catch {}
+  }
   return { ...first, noise: second.ok, noiseWhy: second.ok ? '' : second.why };
 }
 
@@ -162,42 +216,72 @@ export function captureWithCommand(template, outDir, { cams = [], task = '', pha
   return { ok: true, files, why: '', log };
 }
 
-/** Record the visual result in the task's split verdict. */
-export async function recordVisual(task, res) {
-  const { setPart } = await import('./verdict-split.mjs');
-  // Each camera's noise and the bar it had to clear go into the verdict (the proof JSON) too.
-  return setPart(task, 'visual', { ok: res.ok, why: res.why || [res.noise?.length ? `noise baseline: ${res.noise.join('; ')}` : '', ...(res.notes || [])].filter(Boolean).join('; '), evidence: res.cameras?.map((c) => `${c.camera}: change ${c.diff ?? 'n/a'}${c.noise !== undefined ? `, noise ${c.noise ?? 'not measured'}, needs ${c.need}${c.tooNoisy ? ' (too noisy to judge)' : ''}` : ''}`) || [] });
-}
+/** Keep the result, with each camera's noise and the bar it had to clear. */
+export const recordVisual = (task, res) =>
+  writeJson(verdictFile(task), {
+    ok: res.ok,
+    why: res.why || '',
+    notes: [...(res.noise || []), ...(res.notes || [])],
+    cameras: res.cameras || [],
+    at: new Date().toISOString(),
+    by: process.env.STUDIO_LOCK_OWNER || 'harness',
+  });
 
 if (isMain(import.meta.url)) {
   const a = process.argv.slice(2);
   const opt = (k, d = null) => (a.includes(k) ? a[a.indexOf(k) + 1] : d);
   const [cmd, x, y] = a;
   // The visual check's records (harness/visual-check.mjs): shots, asset, looked, review, send, status.
-  if (['shots', 'asset', 'looked', 'review', 'send', 'status'].includes(cmd)) process.exit(spawnSync(process.execPath, [fileURLToPathOf('./visual-check.mjs'), ...a], { stdio: 'inherit', windowsHide: true }).status ?? 1); // a child: visual-check imports this module
-  if (cmd === 'stats' && x) { console.log(JSON.stringify(imageStats(load(x)))); process.exit(0); }
-  if (cmd === 'diff' && x && y) { console.log(JSON.stringify({ diff: imageDiff(load(x), load(y)) })); process.exit(0); }
+  if (['shots', 'asset', 'looked', 'review', 'send', 'status'].includes(cmd))
+    process.exit(
+      spawnSync(process.execPath, [fileURLToPathOf('./visual-check.mjs'), ...a], { stdio: 'inherit', windowsHide: true }).status ?? 1,
+    ); // a child: visual-check imports this module
+  if (cmd === 'stats' && x) {
+    console.log(JSON.stringify(imageStats(load(x))));
+    process.exit(0);
+  }
+  if (cmd === 'diff' && x && y) {
+    console.log(JSON.stringify({ diff: imageDiff(load(x), load(y)) }));
+    process.exit(0);
+  }
   if (cmd === 'capture' && x && /^(before|after)$/.test(y || '')) {
     const g = gameCapture();
     if (!g.capture) {
-      console.log(`[visual] FAIL ${y} for ${x}: no capture command. ${g.manifest ? `The owner adds "visual": { "capture": "..." } to ${g.manifest}.` : 'Set the game (studio/game.json) and its capture command.'}`);
+      console.log(
+        `[visual] FAIL ${y} for ${x}: no capture command. ${g.manifest ? `The owner adds "visual": { "capture": "..." } to ${g.manifest}.` : 'Set the game (studio/game.json) and its capture command.'}`,
+      );
       process.exit(1);
     }
     const cap = (d) => captureWithCommand(g.capture, d, { cams: String(opt('--cams', '')).split(',').filter(Boolean), task: x, phase: y });
     const res = y === 'before' ? captureBeforeTwice(cap, proofDir(x)) : cap(path.join(proofDir(x), y));
-    if (y === 'before' && res.ok) console.log(`[visual] noise baseline: ${res.noise ? `captured before twice (${NOISE_SIDE}/)` : `no second capture${res.noiseWhy ? ` (${res.noiseWhy})` : ''}; the check uses the plain ${(visualLimits().diffMin * 100).toFixed(2)}%`}`);
-    console.log(`[visual] ${res.ok ? 'captured' : 'FAIL'} ${y} for ${x}: ${res.files.join(', ') || 'nothing'}${res.why ? ` (${res.why})` : ''}`);
+    if (y === 'before' && res.ok)
+      console.log(
+        `[visual] noise baseline: ${res.noise ? `captured before twice (${NOISE_SIDE}/)` : `no second capture${res.noiseWhy ? ` (${res.noiseWhy})` : ''}; the check uses the plain ${(visualLimits().diffMin * 100).toFixed(2)}%`}`,
+      );
+    console.log(
+      `[visual] ${res.ok ? 'captured' : 'FAIL'} ${y} for ${x}: ${res.files.join(', ') || 'nothing'}${res.why ? ` (${res.why})` : ''}`,
+    );
     if (!res.ok && res.log) console.log(res.log.split('\n').slice(-15).join('\n'));
     process.exit(res.ok ? 0 : 1);
   }
   if (cmd === 'check' && x) {
     const res = checkVisualProof(x);
-    await recordVisual(x, res);
-    emitEvent({ type: res.ok ? 'visual.pass' : 'visual.fail', agent: process.env.STUDIO_LOCK_OWNER || 'harness', task: x, msg: `${x} visual proof ${res.ok ? 'passed' : `failed: ${res.why}`}`.slice(0, 400) });
+    recordVisual(x, res);
+    emitEvent({
+      type: res.ok ? 'visual.pass' : 'visual.fail',
+      agent: process.env.STUDIO_LOCK_OWNER || 'harness',
+      task: x,
+      msg: `${x} visual proof ${res.ok ? 'passed' : `failed: ${res.why}`}`.slice(0, 400),
+    });
     if (a.includes('--json')) console.log(JSON.stringify(res));
-    else console.log(`[visual] ${res.ok ? 'PASS' : 'FAIL'} ${x}${res.why ? `: ${res.why}` : ''}${res.ok && res.noise?.length ? ` (noise baseline: ${res.noise.join('; ')})` : ''}${res.notes?.length ? ` (re-baselined: ${res.notes.join('; ')})` : ''}`);
+    else
+      console.log(
+        `[visual] ${res.ok ? 'PASS' : 'FAIL'} ${x}${res.why ? `: ${res.why}` : ''}${res.ok && res.noise?.length ? ` (noise baseline: ${res.noise.join('; ')})` : ''}${res.notes?.length ? ` (re-baselined: ${res.notes.join('; ')})` : ''}`,
+      );
     process.exit(res.ok ? 0 : 1);
   }
-  console.log('Usage: node harness/visual-proof.mjs capture <TASK> before|after [--cams a,b] | check <TASK> | stats <png> | diff <a> <b> | shots|asset|looked|review|send|status <TASK> … (the visual check, harness/visual-check.mjs)');
+  console.log(
+    'Usage: node harness/visual-proof.mjs capture <TASK> before|after [--cams a,b] | check <TASK> | stats <png> | diff <a> <b> | shots|asset|looked|review|send|status <TASK> … (the visual check, harness/visual-check.mjs)',
+  );
   process.exit(2);
 }

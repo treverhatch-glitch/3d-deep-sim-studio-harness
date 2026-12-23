@@ -29,14 +29,26 @@ export const readSteps = (id) => readJsonl(stepsFile(id)).filter(Boolean);
 export const readDump = (id, n) => readJson(dumpFile(id, n), null);
 export const newId = () => `pt-${stampId()}-${crypto.randomBytes(3).toString('hex')}`;
 export const digest = (v) => (v === null || v === undefined ? null : crypto.createHash('sha256').update(canonicalJson(v)).digest('hex'));
-const chainHash = (prev, step) => crypto.createHash('sha256').update(`${prev || ''}${canonicalJson(step)}`).digest('hex');
+const chainHash = (prev, step) =>
+  crypto
+    .createHash('sha256')
+    .update(`${prev || ''}${canonicalJson(step)}`)
+    .digest('hex');
 
-const VIEW_TOP = ['fps', 'clock']; const VIEW_ENTITY = ['screenRect', 'moved'];
+const VIEW_TOP = ['fps', 'clock'];
+const VIEW_ENTITY = ['screenRect', 'moved'];
 const without = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
 
 /** A dump without what differs between two faithful runs (fps, clock, and each entity's screenRect and moved): what is compared. */
-export const stateView = (dump) => (dump && typeof dump === 'object' ? { ...without(dump, VIEW_TOP), ...(Array.isArray(dump.entities)
-  ? { entities: dump.entities.map((e) => (e && typeof e === 'object' ? without(e, VIEW_ENTITY) : e)) } : {}) } : dump);
+export const stateView = (dump) =>
+  dump && typeof dump === 'object'
+    ? {
+        ...without(dump, VIEW_TOP),
+        ...(Array.isArray(dump.entities)
+          ? { entities: dump.entities.map((e) => (e && typeof e === 'object' ? without(e, VIEW_ENTITY) : e)) }
+          : {}),
+      }
+    : dump;
 
 /** A dump's digest: the same for two faithful runs (stateView). */
 export const stateDigest = (dump) => (dump ? digest(stateView(dump)) : null);
@@ -63,18 +75,28 @@ export function appendStep(id, step) {
 /** Walk the chain: { ok, steps, hash, broken: n | null, why }. A step that does not parse breaks it too. */
 export function verifyChain(id) {
   let lines = [];
-  try { lines = fs.readFileSync(stepsFile(id), 'utf8').split(/\r?\n/).filter(Boolean); } catch { /* no steps */ }
+  try {
+    lines = fs.readFileSync(stepsFile(id), 'utf8').split(/\r?\n/).filter(Boolean);
+  } catch {
+    /* no steps */
+  }
   let prev = null;
   for (let i = 0; i < lines.length; i++) {
     let s;
-    try { s = JSON.parse(lines[i]); } catch { return { ok: false, steps: lines.length, hash: prev, broken: i + 1,
-      why: `step ${i + 1} is not JSON` }; }
+    try {
+      s = JSON.parse(lines[i]);
+    } catch {
+      return { ok: false, steps: lines.length, hash: prev, broken: i + 1, why: `step ${i + 1} is not JSON` };
+    }
     const { hash, ...body } = s;
-    if (body.n !== i + 1
-      || hash !== chainHash(prev, body)) return { ok: false, steps: lines.length, hash: prev, broken: i + 1,
-        why: `the chain is broken at step ${i + 1}` };
-    if (body.shot && body.shotSha && fs.existsSync(path.join(runDir(id), body.shot))
-      && sha256File(path.join(runDir(id), body.shot)) !== body.shotSha) {
+    if (body.n !== i + 1 || hash !== chainHash(prev, body))
+      return { ok: false, steps: lines.length, hash: prev, broken: i + 1, why: `the chain is broken at step ${i + 1}` };
+    if (
+      body.shot &&
+      body.shotSha &&
+      fs.existsSync(path.join(runDir(id), body.shot)) &&
+      sha256File(path.join(runDir(id), body.shot)) !== body.shotSha
+    ) {
       return { ok: false, steps: lines.length, hash: prev, broken: i + 1, why: `the shot of step ${i + 1} changed after it was recorded` };
     }
     prev = hash;
@@ -86,7 +108,11 @@ export function verifyChain(id) {
 export function readFindings(id) {
   const dir = path.join(runDir(id), 'findings');
   let names = [];
-  try { names = fs.readdirSync(dir).sort(); } catch { return []; }
+  try {
+    names = fs.readdirSync(dir).sort();
+  } catch {
+    return [];
+  }
   return names.map((f) => readJson(path.join(dir, f, 'finding.json'), null)).filter(Boolean);
 }
 
@@ -101,15 +127,20 @@ export function nextFid(id) {
   return `f${String(n).padStart(3, '0')}`;
 }
 
-export const addNote = (id, step, text) => appendLine(path.join(runDir(id), 'notes.jsonl'), JSON.stringify({ at: new Date().toISOString(),
-  step, text }));
-export const readNotes = (id) => readJsonl(path.join(runDir(id), 'notes.jsonl')).filter(Boolean);
-
+export const addNote = (id, step, text) =>
+  appendLine(path.join(runDir(id), 'notes.jsonl'), JSON.stringify({ at: new Date().toISOString(), step, text }));
 /** Every run, newest first: [manifest]. */
 export function listRuns() {
   let names = [];
-  try { names = fs.readdirSync(runsDir()).filter((n) => ID_RE.test(n)); } catch { return []; }
-  return names.map(readManifest).filter(Boolean).sort((a, b) => String(b.started).localeCompare(String(a.started)));
+  try {
+    names = fs.readdirSync(runsDir()).filter((n) => ID_RE.test(n));
+  } catch {
+    return [];
+  }
+  return names
+    .map(readManifest)
+    .filter(Boolean)
+    .sort((a, b) => String(b.started).localeCompare(String(a.started)));
 }
 
 /** `show`: the manifest, the chain's verdict and one line per step and finding. */
@@ -117,14 +148,22 @@ export function showText(id) {
   const m = readManifest(id);
   if (!m) return { code: 1, text: `No playthrough ${id}.` };
   const v = verifyChain(id);
-  const lines = [`${m.id}: ${m.persona} run by ${m.by}, build ${m.build || '?'}, seed ${m.seed}, start ${m.start},` +
-    ` ${m.ended ? `ended ${m.ended}` : 'open'}`];
-  lines.push(v.ok ? `Chain OK over ${v.steps} steps; hash` +
-    ` ${v.hash || 'none'}${m.hash && m.hash !== v.hash ? ' (DIFFERS from the manifest)' : ''}` : `CHAIN BROKEN: ${v.why}.`);
-  for (const s of readSteps(id)) lines.push(`  ${s.n}. tick ${s.tick ?? '?'}` +
-    ` ${s.cmd}${s.args && Object.keys(s.args).length ? ` ${JSON.stringify(s.args)}` : ''}${s.expect ? ` (expected: ${s.expect})` : ''}${s.ok === false ? ` FAILED: ${s.error}` : ''}`);
-  for (const f of readFindings(id)) lines.push(`  ${f.fid} [${f.sev}] ${f.kind} at step ${f.step}:` +
-    ` ${f.title}${f.by === 'harness' ? ' (harness)' : ''}`);
+  const lines = [
+    `${m.id}: ${m.persona} run by ${m.by}, build ${m.build || '?'}, seed ${m.seed}, start ${m.start},` +
+      ` ${m.ended ? `ended ${m.ended}` : 'open'}`,
+  ];
+  lines.push(
+    v.ok
+      ? `Chain OK over ${v.steps} steps; hash` + ` ${v.hash || 'none'}${m.hash && m.hash !== v.hash ? ' (DIFFERS from the manifest)' : ''}`
+      : `CHAIN BROKEN: ${v.why}.`,
+  );
+  for (const s of readSteps(id))
+    lines.push(
+      `  ${s.n}. tick ${s.tick ?? '?'}` +
+        ` ${s.cmd}${s.args && Object.keys(s.args).length ? ` ${JSON.stringify(s.args)}` : ''}${s.expect ? ` (expected: ${s.expect})` : ''}${s.ok === false ? ` FAILED: ${s.error}` : ''}`,
+    );
+  for (const f of readFindings(id))
+    lines.push(`  ${f.fid} [${f.sev}] ${f.kind} at step ${f.step}:` + ` ${f.title}${f.by === 'harness' ? ' (harness)' : ''}`);
   const bad = !v.ok || (m.hash && m.hash !== v.hash);
   return { code: bad ? 1 : 0, text: lines.join('\n') };
 }

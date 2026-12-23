@@ -1,10 +1,7 @@
 /**
- * harness/blender-job.mjs — the harness's own Blender jobs (the asset round trip, preview renders) kept out of
- * machine:heavy.
- *   - the claim kind follows the program (blenderKind): Blender -> asset-roundtrip (or blender-preview), which
- *     heavy-budget.mjs puts in the GPU area when the machine scan shows a GPU; a Unity batchmode command -> unity.
- *   - at most one harness Blender job at a time (heavy-budget.mjs cap group "blender", 1; STUDIO_HEAVY_MAX_BLENDER
- *     raises it). A Blender opened by hand is never counted, closed or taken over.
+ * harness/blender-job.mjs — the harness's own Blender jobs (the asset round trip, preview renders) queued by harness/heavy.mjs.
+ *   - the claim kind follows the program (blenderKind): Blender -> asset-roundtrip (or blender-preview), ; a Unity batchmode command -> unity.
+ *   - at most one harness Blender job at a time (heavy.mjs). A Blender opened by hand is never counted, closed or taken over.
  *   - a Blender command gets `-t <n>` unless it names its own: STUDIO_BLENDER_THREADS, else logical cores / 3 (1..8),
  *     never 0 (Blender's 0 means every core). Placed before the first -P/--python/-f/-a/-- argument. UNVERIFIED against
  *     a real Blender.
@@ -14,7 +11,9 @@ import os from 'node:os';
 import path from 'node:path';
 
 const progOf = (cmd) => {
-  const m = String(cmd || '').trim().match(/^"([^"]+)"|^'([^']+)'|^(\S+)/);
+  const m = String(cmd || '')
+    .trim()
+    .match(/^"([^"]+)"|^'([^']+)'|^(\S+)/);
   return m ? m[1] || m[2] || m[3] : '';
 };
 const base = (p) => path.basename(String(p).replace(/\\/g, '/')).toLowerCase();
@@ -36,7 +35,10 @@ export function blenderThreads({ env = process.env, profile = null } = {}) {
   const raw = env.STUDIO_BLENDER_THREADS;
   const v = Math.floor(Number(raw));
   if (raw !== undefined && raw !== '' && Number.isFinite(v) && v > 0) return { n: v, why: 'STUDIO_BLENDER_THREADS' };
-  const cores = Number(profile?.cores?.logical) > 0 ? Number(profile.cores.logical) : (os.availableParallelism ? os.availableParallelism() : os.cpus().length) || 1;
+  const cores =
+    Number(profile?.cores?.logical) > 0
+      ? Number(profile.cores.logical)
+      : (os.availableParallelism ? os.availableParallelism() : os.cpus().length) || 1;
   const n = Math.max(1, Math.min(8, Math.floor(cores / 3)));
   const bad = raw !== undefined && raw !== '' ? `STUDIO_BLENDER_THREADS=${raw} ignored (never 0: Blender's 0 is every core); ` : '';
   return { n, why: `${bad}${cores} logical cores / 3, 1..8${profile ? '' : ' (no machine scan: this machine)'}` };

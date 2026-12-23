@@ -2,8 +2,8 @@
 /**
  * scripts/studio-reset.mjs — start a fresh studio in your own (private) copy for a new game.
  *
- *   npm run studio:reset -- --name "Mini Farm"          show what would change
- *   npm run studio:reset -- --name "Mini Farm" --yes    do it
+ *   npm run studio -- reset --name "Mini Farm"          show what would change
+ *   npm run studio -- reset --name "Mini Farm" --yes    do it
  *
  * Rewrites studio/PLAN.md, the Producer log, the queue and the checkpoint for the new game, and
  * clears the previous project's meetings, handoffs, game sheet, studies, reviews, retros and
@@ -21,18 +21,35 @@ const args = process.argv.slice(2);
 const opt = flagValueOf(args);
 const name = opt('name');
 if (!name) {
-  console.error('Usage: npm run studio:reset -- --name "<game name>" [--yes]');
+  console.error('Usage: npm run studio -- reset --name "<game name>" [--yes]');
   process.exit(1);
 }
-const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'game';
+const slug =
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 40) || 'game';
 const yes = args.includes('--yes');
 const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 const archive = path.join(root, '.studio', 'archive', stamp);
 const rel = (p) => slash(path.relative(root, p));
 
 // Folders whose files belong to the previous project (README.md files stay).
-const CLEAR = ['studio/meetings', 'studio/handoffs', 'studio/game', 'studio/research', 'studio/reviews', 'studio/memory/retros', 'studio/bible'];
-const SIGNOFFS = [['studio/balance', /^decision-.*\.md$/], ['studio/fun', /^review-.*\.md$/], ['studio', /^PITFALLS(-ARCHIVE)?\.md$/]];
+const CLEAR = [
+  'studio/meetings',
+  'studio/handoffs',
+  'studio/game',
+  'studio/research',
+  'studio/reviews',
+  'studio/memory/retros',
+  'studio/bible',
+];
+const SIGNOFFS = [
+  ['studio/balance', /^decision-.*\.md$/],
+  ['studio/fun', /^review-.*\.md$/],
+  ['studio', /^PITFALLS(-ARCHIVE)?\.md$/],
+];
 const REWRITE = ['studio/PLAN.md', 'studio/producer/LOG.md', 'studio/NEXT.md', 'studio/DONE.md', 'studio/CURRENT_TASK.md'];
 
 const toRemove = [];
@@ -42,11 +59,14 @@ for (const [d, re] of SIGNOFFS) {
   if (fs.existsSync(full)) for (const f of fs.readdirSync(full)) if (re.test(f)) toRemove.push(path.join(full, f));
 }
 const events = path.join(root, '.studio', 'events.jsonl');
-// 2.58.0 (PU-41): the files the log rolled over into go to the archive too. Readers go on into them when the log is
+// The files the log rolled over into go to the archive too. Readers go on into them when the log is
 // short, so left behind they would show the last project's tasks in the new one.
 const rolledEvents = (() => {
   try {
-    return fs.readdirSync(path.join(root, '.studio')).filter((f) => /^events-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.jsonl$/.test(f)).map((f) => path.join(root, '.studio', f));
+    return fs
+      .readdirSync(path.join(root, '.studio'))
+      .filter((f) => /^events-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.jsonl$/.test(f))
+      .map((f) => path.join(root, '.studio', f));
   } catch {
     return [];
   }
@@ -54,7 +74,9 @@ const rolledEvents = (() => {
 
 console.log(`[reset] fresh studio for "${name}"`);
 console.log(`[reset] rewrite: ${REWRITE.join(', ')}`);
-console.log(`[reset] clear ${toRemove.length} file(s) from the last project: ${toRemove.slice(0, 8).map(rel).join(', ')}${toRemove.length > 8 ? ', …' : ''}`);
+console.log(
+  `[reset] clear ${toRemove.length} file(s) from the last project: ${toRemove.slice(0, 8).map(rel).join(', ')}${toRemove.length > 8 ? ', …' : ''}`,
+);
 console.log(`[reset] keep: rules, skills, roles, gates, decisions, studio/memory/failures.md`);
 if (!yes) {
   console.log('[reset] nothing changed. Add --yes to do it (everything removed is archived to .studio/archive/ first).');
@@ -85,8 +107,9 @@ for (const f of rolledEvents) {
   }
 }
 fs.rmSync(path.join(root, '.studio', 'locks'), { recursive: true, force: true });
-fs.rmSync(path.join(root, '.studio', 'write-stamps'), { recursive: true, force: true }); // 2.71.0 (z): the new board isn't a hand edit
-for (const f of ['meeting.json', 'watch-last.json', 'gates-last.json', 'gates-last-full.json']) fs.rmSync(path.join(root, '.studio', f), { force: true });
+fs.rmSync(path.join(root, '.studio', 'write-stamps'), { recursive: true, force: true }); // The new board isn't a hand edit
+for (const f of ['meeting.json', 'watch-last.json', 'gates-last.json', 'gates-last-full.json'])
+  fs.rmSync(path.join(root, '.studio', f), { force: true });
 
 const date = new Date();
 const when = `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())} ${p(date.getHours())}:${p(date.getMinutes())}`;
@@ -95,7 +118,9 @@ const write = (r, text) => {
   fs.writeFileSync(path.join(root, r), text);
 };
 
-write('studio/PLAN.md', `# Master plan (\`studio/PLAN.md\`)
+write(
+  'studio/PLAN.md',
+  `# Master plan (\`studio/PLAN.md\`)
 
 > Owned by the Producer. Keep it to a page: the long reasoning goes in \`studio/decisions/\` and
 > \`studio/producer/LOG.md\`.
@@ -126,43 +151,53 @@ _${name}: what the finished game is, in one or two sentences._
 ## Not doing yet
 
 - _…_
-`);
-write('studio/producer/LOG.md', `# Producer log (\`studio/producer/LOG.md\`)
+`,
+);
+write(
+  'studio/producer/LOG.md',
+  `# Producer log (\`studio/producer/LOG.md\`)
 
-> The Producer's notebook, newest first. One entry per session or decision: what changed, why,
-> and what the next Producer should do. Add one with \`node harness/handoff.mjs note "…"\`.
-> This is how a new Producer (another model, another tool) learns the reasons behind the plan.
+> The Producer's notebook, newest first: what was decided, why, and what the next Producer should do. A few lines each.
 
 ## ${when} · studio-reset
 Fresh studio for ${name}. The previous project's notes are archived in ${rel(archive)}. Next: the
-game intake with a person (npm run intake), which writes the Game Bible and queues pre-production;
+game intake with a person (npm run bible -- intake), which writes the Game Bible and queues pre-production;
 build tasks wait until a person signs it. Meanwhile make the game (npm run new-game ${slug}).
-`);
-write('studio/NEXT.md', `# Studio Task Queue (\`studio/NEXT.md\`)
+`,
+);
+write(
+  'studio/NEXT.md',
+  `# Studio Task Queue (\`studio/NEXT.md\`)
 
-> Managed by \`node harness/task.mjs\`. One line per task so agents and the Zero-Token HUB can parse it without context bloat.
+> Managed by \`node harness/task.mjs\`. One line per task.
 
 ## IN_PROGRESS
 _No task currently in progress. Run \`node harness/task.mjs next\`._
 
 ## BACKLOG
-- [ ] **T-001** [P0] (\`human\`) — Answer the game intake for ${name}: \`npm run intake\` (play length first; a 15 to 30 minute demo is the easiest start)
+- [ ] **T-001** [P0] (\`human\`) — Answer the game intake for ${name}: \`npm run bible -- intake\` (play length first; a 15 to 30 minute demo is the easiest start)
 - [ ] **T-002** [P0] (\`producer\`) — Docs: write the goal and milestones for ${name} in \`studio/PLAN.md\` with a person
 - [ ] **T-003** [P1] (\`builder\`) — Prototype: make ${name} (\`npm run new-game ${slug}\`) and get \`npm run verify\` green
-- [ ] **T-004** [P1] (\`qa-playtester\`) — Playtest: first seeded run of ${name} and read the report
+- [ ] **T-004** [P1] (\`playtester\`) — Playtest: first seeded run of ${name} and read the report
 - [ ] **T-005** [P2] (\`reviewer\`) — Review: read the first merge and write a note in \`studio/reviews/\`
 
 ## DONE
 _Finished tasks are in \`studio/DONE.md\` (newest first). This file keeps only open work._
-`);
-write('studio/DONE.md', `# Finished tasks (\`studio/DONE.md\`)
+`,
+);
+write(
+  'studio/DONE.md',
+  `# Finished tasks (\`studio/DONE.md\`)
 
 > Managed by \`node harness/task.mjs\`. Newest first. Open work is in \`studio/NEXT.md\`; agents don't need to read this file.
 
 ## DONE
 - [x] **T-000** [P0] (\`producer\`) — Fresh studio for ${name}
-`);
-write('studio/CURRENT_TASK.md', `# Active Session State (\`studio/CURRENT_TASK.md\`)
+`,
+);
+write(
+  'studio/CURRENT_TASK.md',
+  `# Active Session State (\`studio/CURRENT_TASK.md\`)
 
 ## CHECKPOINT
 - **Timestamp**: ${date.toISOString()}
@@ -173,11 +208,14 @@ write('studio/CURRENT_TASK.md', `# Active Session State (\`studio/CURRENT_TASK.m
 
 ## STATUS
 - **Phase**: READY
-- **Last Note**: Fresh studio for ${name}. Producers: run \`npm run handoff\`.
-`);
+- **Last Note**: Fresh studio for ${name}. Producers: run \`npm run status\`.
+`,
+);
 // A fresh, unsigned Game Bible: build tasks wait for the intake and a person's signature.
 const { emptyBible, writeBible } = await import('../harness/bible.mjs');
 const bible = emptyBible();
 bible.answers.title = name;
 writeBible(bible);
-console.log(`[reset] done. Archived to ${rel(archive)}. Next: npm run intake with the person who owns the game, then npm run handoff`);
+console.log(
+  `[reset] done. Archived to ${rel(archive)}. Next: npm run bible -- intake with the person who owns the game, then npm run status`,
+);

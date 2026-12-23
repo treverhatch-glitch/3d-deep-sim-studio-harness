@@ -7,7 +7,9 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { killHolderTree } from './heavy.mjs';
+import { liveAs, spawnedIdentity } from './proc-identity.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { REPO_ROOT } from './event.mjs';
@@ -21,9 +23,26 @@ export const WIRE = loadWire();
 export const INPUTS = ['press', 'click', 'key', 'drag', 'scroll'];
 export const BLUE_SPEED_MAX = 3;
 const DEFAULTS = {
-  box: '.studio/playthrough-box', launch: '', project: '.', startModes: ['new'], seed: 1, kind: 'gpu-playtest',
-  milestones: [], world: {}, speedCap: 0, stuckTicks: 50, fpsFloor: 0, overlapShare: 0.2, minPixelChange: 0.0002,
-  pausedMaxSteps: 3, saveEvery: 5, effects: [], autoDismiss: [], sev: {}, answerWaitSec: 30, pingWaitSec: 60,
+  box: '.studio/playthrough-box',
+  launch: '',
+  project: '.',
+  startModes: ['new'],
+  seed: 1,
+  kind: 'player',
+  milestones: [],
+  world: {},
+  speedCap: 0,
+  stuckTicks: 50,
+  fpsFloor: 0,
+  overlapShare: 0.2,
+  minPixelChange: 0.0002,
+  pausedMaxSteps: 3,
+  saveEvery: 5,
+  effects: [],
+  autoDismiss: [],
+  sev: {},
+  answerWaitSec: 30,
+  pingWaitSec: 60,
   judge: { models: [], tool: 'vertex', frames: 8, inlineMaxMb: 15 },
 };
 
@@ -34,8 +53,8 @@ export function playthroughConfig(root = REPO_ROOT) {
   const out = { ...DEFAULTS, exists: isObj(own) };
   for (const [k, d] of Object.entries(DEFAULTS)) {
     if (o[k] === undefined || o[k] === null) continue;
-    if (Array.isArray(d) ? Array.isArray(o[k]) : isObj(d) ? isObj(o[k]) : typeof o[k] === typeof d) out[k] = isObj(d) ? { ...d,
-      ...o[k] } : o[k];
+    if (Array.isArray(d) ? Array.isArray(o[k]) : isObj(d) ? isObj(o[k]) : typeof o[k] === typeof d)
+      out[k] = isObj(d) ? { ...d, ...o[k] } : o[k];
   }
   return out;
 }
@@ -45,8 +64,11 @@ export function gateFolderRefusal(cfg, root = REPO_ROOT) {
   const project = realOrResolved(path.resolve(root, cfg.project || '.'));
   for (const [engine, e] of Object.entries(enginesConfig(root))) {
     const g = typeof e?.gateWorktree === 'string' && e.gateWorktree.trim() ? realOrResolved(path.resolve(root, e.gateWorktree)) : null;
-    if (g && g === project) return `The project folder ${cfg.project} is the ${engine} train's gate folder (studio/game.json` +
-      ` engines.${engine}.gateWorktree): a playtest never runs on the merge gate. Point "project" in ${CONFIG_REL} at a play copy.`;
+    if (g && g === project)
+      return (
+        `The project folder ${cfg.project} is the ${engine} train's gate folder (studio/game.json` +
+        ` engines.${engine}.gateWorktree): a playtest never runs on the merge gate. Point "project" in ${CONFIG_REL} at a play copy.`
+      );
   }
   return '';
 }
@@ -54,16 +76,14 @@ export function gateFolderRefusal(cfg, root = REPO_ROOT) {
 /** Why the harness will not send this command for this run, or '' (the caps rule, then the persona rules). */
 export function refusal(cmd, args, { caps = [], persona = 'blue', wire = WIRE } = {}) {
   if (!wire.commands.includes(cmd)) return `"${cmd}" is not a command of the wire (${wire.commands.join(', ')}).`;
-  if ((wire.harnessOnly || []).includes(cmd)) return `"${cmd}" is the harness's own: it sends it itself (the walk map at a run's start,` +
-    ' docs/WORLD.md); a player does not.';
-  if (persona === 'blue'
-    && wire.redOnly.includes(cmd)) return `A blue run plays from the screen only: ${cmd} is for red runs. Use press, click, key, wait` +
-      ` and what you see.`;
-  if (persona === 'blue' && cmd === 'speed'
-    && Number(args?.x) > BLUE_SPEED_MAX) return `A blue run keeps the speed at ${BLUE_SPEED_MAX} or under (motion and confusion` +
-      ` vanish at high speed).`;
-  if (!caps.includes(cmd)) return `The bridge does not list "${cmd}" in its caps (${caps.join(', ') || 'none'}): the harness did` +
-    ` not send it.`;
+  if ((wire.harnessOnly || []).includes(cmd))
+    return `"${cmd}" is the harness's own: it sends it itself (the walk map at a run's start,` + ' docs/WORLD.md); a player does not.';
+  if (persona === 'blue' && wire.redOnly.includes(cmd))
+    return `A blue run plays from the screen only: ${cmd} is for red runs. Use press, click, key, wait` + ` and what you see.`;
+  if (persona === 'blue' && cmd === 'speed' && Number(args?.x) > BLUE_SPEED_MAX)
+    return `A blue run keeps the speed at ${BLUE_SPEED_MAX} or under (motion and confusion` + ` vanish at high speed).`;
+  if (!caps.includes(cmd))
+    return `The bridge does not list "${cmd}" in its caps (${caps.join(', ') || 'none'}): the harness did` + ` not send it.`;
   return '';
 }
 
@@ -71,7 +91,8 @@ let seq = 0;
 /** Puts one request in the mailbox. look(): its answer, or null for not yet. giveUp(waitSec): takes it back. */
 function post(box, cmd, args) {
   const id = `${Date.now().toString(36)}-${process.pid.toString(36)}-${(seq++).toString(36)}`;
-  const inDir = path.join(box, 'in'); const outFile = path.join(box, 'out', `${id}.json`);
+  const inDir = path.join(box, 'in');
+  const outFile = path.join(box, 'out', `${id}.json`);
   fs.mkdirSync(inDir, { recursive: true });
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
   fs.writeFileSync(path.join(inDir, `${id}.tmp`), JSON.stringify({ cmd, ...args }));
@@ -80,14 +101,29 @@ function post(box, cmd, args) {
     look() {
       if (!fs.existsSync(outFile)) return null;
       let a = null;
-      try { a = JSON.parse(fs.readFileSync(outFile, 'utf8')); } catch { return null; }
-      try { fs.rmSync(outFile, { force: true }); } catch { /* the next sweep */ }
+      try {
+        a = JSON.parse(fs.readFileSync(outFile, 'utf8'));
+      } catch {
+        return null;
+      }
+      try {
+        fs.rmSync(outFile, { force: true });
+      } catch {
+        /* the next sweep */
+      }
       return a && typeof a === 'object' ? a : { ok: false, error: 'the bridge answered with something that is not an object' };
     },
     giveUp(waitSec) {
-      try { fs.rmSync(path.join(inDir, `${id}.json`), { force: true }); } catch { /* the bridge took it late */ }
-      return { ok: false, timeout: true,
-        error: `no answer to ${cmd} in ${waitSec} s (is the game running and reading ${path.relative(REPO_ROOT, inDir) || inDir}?)` };
+      try {
+        fs.rmSync(path.join(inDir, `${id}.json`), { force: true });
+      } catch {
+        /* the bridge took it late */
+      }
+      return {
+        ok: false,
+        timeout: true,
+        error: `no answer to ${cmd} in ${waitSec} s (is the game running and reading ${path.relative(REPO_ROOT, inDir) || inDir}?)`,
+      };
     },
   };
 }
@@ -132,21 +168,27 @@ const quoteFor = (s) => (/^[\w./:\\-]*$/.test(s) ? s : `"${String(s).replace(/"/
 export function launch(cfg, { box, seed, start, save = '', label, root = REPO_ROOT }) {
   if (!cfg.launch) return { error: `No launch command: set "launch" in ${CONFIG_REL}.` };
   if (save && !cfg.launch.includes('{save}')) return { error: `Starting from a save needs {save} in the launch command (${CONFIG_REL}).` };
-  const cmd = cfg.launch.replaceAll('{box}', quoteFor(box)).replaceAll('{seed}', String(seed)).replaceAll('{start}', quoteFor(start))
+  const cmd = cfg.launch
+    .replaceAll('{box}', quoteFor(box))
+    .replaceAll('{seed}', String(seed))
+    .replaceAll('{start}', quoteFor(start))
     .replaceAll('{save}', save ? quoteFor(save) : '');
   const gone = missingProgram(cfg.launch, path.resolve(root, cfg.project || '.'));
-  if (gone) return { error: `The launch command in ${CONFIG_REL} starts ${gone}, which is not there: build the game first`
-    + ' (npm run engine:build).' };
+  if (gone)
+    return {
+      error: `The launch command in ${CONFIG_REL} starts ${gone}, which is not there: build the game first` + ' (npm run engine -- build).',
+    };
   fs.rmSync(box, { recursive: true, force: true });
   fs.mkdirSync(box, { recursive: true });
   const heavy = path.join(path.dirname(fileURLToPath(import.meta.url)), 'heavy.mjs');
-  const r = spawnSync(process.execPath, [heavy, 'start', '--kind', cfg.kind, '--label', label, '--json', '--', cmd],
-    { cwd: path.resolve(root, cfg.project || '.'), encoding: 'utf8', windowsHide: true });
-  let j = null;
-  try { j = JSON.parse(String(r.stdout).trim().split('\n').pop()); } catch { /* below */ }
-  if (r.status !== 0
-    || !j?.id) return { error: `The launch through the heavy lock failed: ${String(r.stderr || r.stdout).trim().slice(-300)}` };
-  return { job: j.id, pid: j.pid, box };
+  const child = spawn(process.execPath, [heavy, 'run', '--kind', cfg.kind, '--label', label, '--', cmd], {
+    cwd: path.resolve(root, cfg.project || '.'),
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  child.unref();
+  return { job: { pid: child.pid, identity: spawnedIdentity(child.pid) }, pid: child.pid, box };
 }
 
 /** Ping until the bridge answers (cfg.pingWaitSec). The ping answer, or { ok: false, error }. */
@@ -160,10 +202,8 @@ export function pingUntil(box, cfg) {
   return { ok: false, error: `The game did not answer a ping in ${cfg.pingWaitSec} s: ${last?.error || ''}` };
 }
 
-/** Stop a launched session's heavy job (after quit, or when the game did not answer). */
-export function stopJob(job, by, root = REPO_ROOT) {
-  if (!job) return;
-  const heavy = path.join(path.dirname(fileURLToPath(import.meta.url)), 'heavy.mjs');
-  spawnSync(process.execPath, [heavy, 'wait', job, '--timeout-min', '0.1'], { cwd: root, encoding: 'utf8', windowsHide: true });
-  spawnSync(process.execPath, [heavy, 'stop', job, '--by', by || 'playthrough'], { cwd: root, encoding: 'utf8', windowsHide: true });
+/** End a launched session: a moment for a game that is quitting by itself, then its processes. */
+export function stopJob(job) {
+  for (let i = 0; job && i < 30 && liveAs(job.pid, job.identity); i += 1) sleepMs(200);
+  if (job) killHolderTree(job);
 }

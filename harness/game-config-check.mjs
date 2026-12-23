@@ -15,23 +15,30 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isMain } from './is-main.mjs';
 import { registryReportSync } from './config-registry.mjs';
-import { ENGINE_UNITY_KEYS, ENGINE_UNITY_UNREAD } from './config-schemas/engine-unity.mjs';
+import { ENGINE_UNITY_KEYS, ENGINE_UNITY_PAST } from './config-schemas/engine-unity.mjs';
 
-/** The top-level keys the harness reads from studio/game.json (the Wave 2 sections included). */
+/** The top-level keys the harness reads from studio/game.json beside those a file of config-schemas/ names. */
 export const KNOWN_TOP = Object.freeze([
-  'game', 'cartridge', 'name', 'since', 'by', 'engines', 'native', 'assets', 'machine', 'disk', 'janitor', 'daemon', 'dispatcher', 'watch',
-  'stats', 'worktreeCache', 'outside', 'report', 'task', 'perfTests', 'practices', 'tester', 'visualPaths', 'visualStrict',
-  'pipeline', 'budget', 'routing', 'roles', 'config', 'play', 'visual', 'world', 'dispatch', 'jobs', 'statsTick',
-  'gates', 'kickoff', // Wave 4 (PR-01 gates.strictStopGate, PR-05 kickoff.requireSignedV2)
+  'game',
+  'name',
+  'native',
+  'engines',
+  'config',
+  'gates',
+  'heavy',
+  'kickoff',
+  'task',
+  'regressionTest',
+  'since',
+  'by',
 ]);
-
+/** Read by older versions and by nothing now. */
+const PAST_TOP = Object.freeze(
+  `budget cartridge daemon disk dispatch dispatcher hardware janitor jobs machine outside perf perfTests pipeline play practices report roles routing
+   stats statsTick tester visualPaths visualStrict watch worktreeCache`.split(/\s+/),
+);
 /** Sections with a known-keys list: an unknown key inside one warns like an unknown top-level key. */
-export const SECTIONS = Object.freeze({
-  roles: ['compact', 'shadow'],
-  gates: ['strictStopGate'],
-  config: ['strict'],
-  dispatcher: ['name', 'cronPeriodMin', 'watchdog', 'authority', 'requeueAfterMin'],
-});
+export const SECTIONS = Object.freeze({ gates: ['strictStopGate'], config: ['strict'] });
 
 const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 export const isCommentKey = (k) => String(k).startsWith('_');
@@ -60,21 +67,16 @@ function nearest(word, known) {
 /** Every name known under engines.unity: the harness's own list and what other fragments own there. */
 export function engineUnityKeys(registry = null) {
   const owned = (registry?.fragments || []).flatMap((f) => f.keys || []).map((k) => /^engines\.(?:unity|\*)\.([^.]+)/.exec(k)?.[1]);
-  const always = ['accelerator', 'cache', 'landRecords', 'mcp', 'playtest', 'rules', 'trim', 'twoPhase'];
-  return [...new Set([...ENGINE_UNITY_KEYS, ...always, ...owned.filter(Boolean)])].sort();
+  return [...new Set([...ENGINE_UNITY_KEYS, ...owned.filter(Boolean)])].sort();
 }
 
 const ENGINE_NAMES = ['unity'];
 
-/** Every name rulesConfig (harness/engine-rules.mjs) and the rules tools read under engines.unity.rules. */
-const RULES_KEYS = Object.freeze(['ahead', 'build', 'byName', 'env', 'first', 'focus', 'guard', 'ignore', 'infra', 'inputs', 'inputsIgnore',
-  'inputsWritten', 'keyEnv', 'landGate', 'lfs', 'limits', 'long', 'maxLanes', 'memory', 'paths', 'peak', 'pins', 'quarantineFilter',
-  'ratchets', 'shards', 'share', 'slow', 'test', 'testAfterBuild', 'timedOutTtlMin', 'timeoutMin', 'times']);
-
 /** One error per unknown key of engines.unity, and per engine whose name is nearly one; a warning for a name only test fixtures write. */
 function engineKeyProblems(json, registry) {
   const u = json.engines?.unity;
-  const errors = Object.keys(isObj(json.engines) ? json.engines : {}).filter((k) => !ENGINE_NAMES.includes(k) && nearest(k, ENGINE_NAMES))
+  const errors = Object.keys(isObj(json.engines) ? json.engines : {})
+    .filter((k) => !ENGINE_NAMES.includes(k) && nearest(k, ENGINE_NAMES))
     .map((k) => `studio/game.json: engines.${k} is no engine; did you mean ${nearest(k, ENGINE_NAMES)}?`);
   const warnings = [];
   if (!isObj(u)) return { errors, warnings };
@@ -82,18 +84,12 @@ function engineKeyProblems(json, registry) {
   for (const k of Object.keys(u)) {
     if (isCommentKey(k) || known.includes(k)) continue;
     const at = `studio/game.json: engines.unity.${k}`;
-    if (Object.hasOwn(ENGINE_UNITY_UNREAD, k)) {
-      const where = ENGINE_UNITY_UNREAD[k];
-      warnings.push(`${at} is not read by the harness${where ? ` (the setting is engines.unity.${where})` : ''}`);
+    if (ENGINE_UNITY_PAST.includes(k)) {
+      warnings.push(`${at} is not read any more: take it out`);
       continue;
     }
     const near = nearest(k, known);
     errors.push(`${at} is not a setting${near ? `; did you mean ${near}?` : ''}`);
-  }
-  for (const k of Object.keys(isObj(u.rules) ? u.rules : {})) {
-    if (isCommentKey(k) || RULES_KEYS.includes(k)) continue;
-    const near = nearest(k, RULES_KEYS);
-    errors.push(`studio/game.json: engines.unity.rules.${k} is not a setting${near ? `; did you mean ${near}?` : ''}`);
   }
   return { errors, warnings };
 }
@@ -105,20 +101,23 @@ function engineKeyProblems(json, registry) {
 export function checkGameConfig(json, registry = null) {
   const errors = [...(registry?.error ? [registry.error] : []), ...(registry?.problems || [])].map((p) => `studio/game.json: ${p}`);
   const unknown = [];
+  const past = [];
   const fromFragments = registry?.topKeys || [];
   if (!isObj(json)) return { errors: ['studio/game.json is not a JSON object'], warnings: [] };
   for (const [k, v] of Object.entries(json)) {
     if (isCommentKey(k)) continue;
-    if (!KNOWN_TOP.includes(k) && !fromFragments.includes(k)) { unknown.push(k); continue; }
+    if (!KNOWN_TOP.includes(k) && !fromFragments.includes(k)) {
+      (PAST_TOP.includes(k) ? past : unknown).push(k);
+      continue;
+    }
     const known = SECTIONS[k];
     if (!known || !isObj(v)) continue;
     for (const sub of Object.keys(v)) if (!isCommentKey(sub) && !known.includes(sub)) unknown.push(`${k}.${sub}`);
   }
   const strict = isObj(json.config) && json.config.strict === true;
-  const lines = unknown.map(
-    (k) => `studio/game.json: unknown key "${k}"${strict ? ' (config.strict is on)' : `: ${later}`}`,
-  );
+  const lines = unknown.map((k) => `studio/game.json: unknown key "${k}"${strict ? ' (config.strict is on)' : `: ${later}`}`);
   const engine = engineKeyProblems(json, registry);
+  engine.warnings.push(...past.map((k) => `studio/game.json: "${k}" is not read any more: take it out`));
   errors.push(...engine.errors);
   return strict ? { errors: [...errors, ...lines], warnings: engine.warnings } : { errors, warnings: [...lines, ...engine.warnings] };
 }
@@ -128,25 +127,25 @@ export function checkGameConfigFile(root, file = null) {
   const f = file || path.join(root, 'studio', 'game.json');
   if (!fs.existsSync(f)) return { exists: false, errors: [], warnings: [] };
   let json;
-  try { json = JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch (e) {
+  try {
+    json = JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''));
+  } catch (e) {
     return { exists: true, errors: [`studio/game.json is not valid JSON: ${e.message}`], warnings: [] };
   }
   return { exists: true, ...checkGameConfig(json, registryReportSync({ file: f })) };
-}
-
-/** Preflight rows ({ level, label, detail }) for the file at root: a fail per error, a warn per warning. */
-export function gameConfigRows(root) {
-  const r = checkGameConfigFile(root);
-  const one = (level) => (label) => ({ level, label, detail: '' });
-  return [...r.errors.map(one('fail')), ...r.warnings.map(one('warn'))];
 }
 
 /** Does the studio at root hold a game: engine/<game>/? */
 function hasGame(root) {
   const dirs = (d) => {
     try {
-      return fs.readdirSync(path.join(root, d), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
-    } catch { return []; }
+      return fs
+        .readdirSync(path.join(root, d), { withFileTypes: true })
+        .filter((e) => e.isDirectory())
+        .map((e) => e.name);
+    } catch {
+      return [];
+    }
   };
   return dirs('engine').some((n) => !n.startsWith('_'));
 }

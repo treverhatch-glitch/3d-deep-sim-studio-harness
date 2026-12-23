@@ -5,18 +5,19 @@
  * Models (MODELS is the default): meshy "model", "textureModel" ("texture": false for a bare mesh), elevenlabs
  * "musicModel", "soundModel", vertex "model". vertex reads its own .env lines, so it takes no "key". Before a new
  * request: maxPerDay (today, UTC) and the spend budgets. The moment the service accepts a request it is one line in
- * .studio/vertex-usage.jsonl, whatever becomes of it.
+ * .studio/paid.jsonl, whatever becomes of it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { readJson, withFileLock, writeJson } from './fsafe.mjs';
 import { scrub } from './secrets.mjs';
-import { mainEnv, readUsage, usageFile, VERTEX_KEY_ENV } from './vertex.mjs';
+import { mainEnv, VERTEX_KEY_ENV } from './vertex.mjs';
+import { imagePrice } from './models.mjs';
+import { readPaid, recordPaid, spendStop } from './money.mjs';
 import { writeWav } from './audio-wav.mjs';
 import { meshy, no, refused, retexturePlan, textTo3dPlan, timed } from './generators-meshy.mjs';
 import { TARGET_PROVIDERS } from './asset-target-providers.mjs';
 import { targetConfig } from './asset-target.mjs';
-import { cutFor, spendPass } from './spend-budget.mjs';
 
 const MAX_PER_DAY = 24;
 const ELEVEN = 'https://api.elevenlabs.io/v1';
@@ -25,11 +26,12 @@ export const MODELS = Object.freeze({
   meshy: Object.freeze({ ai: 'latest', texture: 'meshy-7' }),
   elevenlabs: Object.freeze({ music: 'music_v2_5', sound: 'eleven_text_to_sound_v3' }),
 });
-const SETTING = Object.freeze({ meshy: { ai: 'model', texture: 'textureModel' },
-  elevenlabs: { music: 'musicModel', sound: 'soundModel' } });
+const SETTING = Object.freeze({
+  meshy: { ai: 'model', texture: 'textureModel' },
+  elevenlabs: { music: 'musicModel', sound: 'soundModel' },
+});
 /** Ids their service has given an end date. */
-const RETIRED = Object.freeze({ 'meshy-6': '28 January 2027', music_v1: '31 January 2027',
-  eleven_text_to_sound_v2: '1 March 2027' });
+const RETIRED = Object.freeze({ 'meshy-6': '28 January 2027', music_v1: '31 January 2027', eleven_text_to_sound_v2: '1 March 2027' });
 
 /** The models to send: studio/vault.json over MODELS, or why one of them is refused. */
 function modelsOf(id, conf) {
@@ -37,8 +39,11 @@ function modelsOf(id, conf) {
   for (const [use, field] of Object.entries(SETTING[id])) {
     const model = String(conf[field] || MODELS[id][use]);
     if (Object.hasOwn(RETIRED, model)) {
-      return { why: `${model} is retired on ${RETIRED[model]}: set "${field}" in studio/vault.json generators.${id} `
-        + `to ${MODELS[id][use]}, or remove it` };
+      return {
+        why:
+          `${model} is retired on ${RETIRED[model]}: set "${field}" in studio/vault.json generators.${id} ` +
+          `to ${MODELS[id][use]}, or remove it`,
+      };
     }
     models[use] = model;
   }
@@ -49,7 +54,10 @@ function modelsOf(id, conf) {
 function clean(text, key = '') {
   let t = String(text ?? '');
   if (key) t = t.split(key).join('<hidden>');
-  return scrub(t.replace(/https?:\/\/[^\s"'<>]+/g, '<url>')).text.replace(/\s+/g, ' ').trim().slice(0, 300);
+  return scrub(t.replace(/https?:\/\/[^\s"'<>]+/g, '<url>'))
+    .text.replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 300);
 }
 
 /** What to set, or { conf, key }. */
@@ -86,11 +94,10 @@ function takePlace(root, id, conf, at) {
   const cap = Number.isInteger(conf.maxPerDay) && conf.maxPerDay >= 0 ? conf.maxPerDay : MAX_PER_DAY;
   const day = new Date(at).toISOString().slice(0, 10);
   const names = id === 'vertex' ? ['vertex', VERTEX_KEY_ENV] : [id, conf.key];
-  try { spendPass({ names }); } catch { /* it measures the budgets; what is cut is asked next */ }
-  const cut = cutFor(names);
-  if (cut) return cut;
+  const stop = spendStop(names, { now: at, addUsd: conf.usdPerCall || 0 });
+  if (stop) return stop;
   return counted(root, () => {
-    const spent = readUsage({ root }).filter((u) => u.provider === id && String(u.ts || '').slice(0, 10) === day).length;
+    const spent = readPaid({ root, since: Date.parse(day) }).filter((p) => p.service === id).length;
     const kept = readJson(countFile(root), {}) || {};
     const today = Math.max(spent, kept.day === day ? kept.counts?.[id] || 0 : 0);
     if (today < cap) {
@@ -106,28 +113,24 @@ function givePlace(root, id, at) {
   const day = new Date(at).toISOString().slice(0, 10);
   counted(root, () => {
     const kept = readJson(countFile(root), {}) || {};
-    if (kept.day === day && kept.counts?.[id] > 0) writeJson(countFile(root),
-      { day, counts: { ...kept.counts, [id]: kept.counts[id] - 1 } });
+    if (kept.day === day && kept.counts?.[id] > 0)
+      writeJson(countFile(root), { day, counts: { ...kept.counts, [id]: kept.counts[id] - 1 } });
   });
 }
 
-async function spend(ctx, id, { model, conf }, at) {
-  let usd = id === 'vertex' ? null : conf.usdPerCall;
-  if (id === 'vertex') {
-    try {
-      const { readPrices, priceFor } = await import('./autonomy.mjs');
-      const row = priceFor(readPrices(ctx.root), model, 'vertex-image');
-      if (Number.isFinite(Number(row?.perImage))) usd = Number(row.perImage);
-    } catch { /* no price: the line says null */ }
-  }
-  const images = ['sprite', 'texture'].includes(ctx.kind) ? 1 : 0;
-  const line = { ts: new Date(at).toISOString(), session: 'generators', task: null, tool: id, provider: id,
-    ...(conf.key ? { key: conf.key } : {}), model, kind: ctx.kind,
-    images, asset: ctx.name, by: ctx.by, in: 0, out: 0, total: 0, usd };
-  const file = usageFile(ctx.root);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, `${JSON.stringify(line)}\n`);
-}
+const spend = (ctx, id, { model, conf }, at) =>
+  recordPaid({
+    root: ctx.root,
+    service: id,
+    what: `${ctx.kind} "${ctx.name}"`,
+    model,
+    kind: ctx.kind,
+    asset: ctx.name,
+    costUsd: id === 'vertex' ? imagePrice(model, ctx.root) : conf.usdPerCall,
+    by: ctx.by,
+    at,
+    ...(conf.key ? { keys: [conf.key] } : {}),
+  });
 
 /**
  * The make() of a paid provider: set up, planned, inside the limits, then the call, which awaits run.charge() once it was
@@ -140,11 +143,16 @@ function paid(id, call, planOf = () => ({})) {
     const picked = SETTING[id] ? modelsOf(id, set.conf) : {};
     const plan = picked.why ? picked : planOf(ctx, { ...set, ...picked });
     if (plan.why) return no(plan.why);
-    const start = typeof ctx.now === 'function' ? ctx.now() : ctx.now ?? Date.now();
+    const start = typeof ctx.now === 'function' ? ctx.now() : (ctx.now ?? Date.now());
     const over = plan.record ? '' : takePlace(ctx.root, id, set.conf, start);
     if (over) return no(over);
     const run = { ...set, charged: Boolean(plan.record?.charged), model: plan.model || null };
-    run.charge = async () => { if (!run.charged) { run.charged = true; await spend(ctx, id, run, start); } };
+    run.charge = async () => {
+      if (!run.charged) {
+        run.charged = true;
+        await spend(ctx, id, run, start);
+      }
+    };
     try {
       const made = await call(ctx, run, plan);
       return made.ok ? { model: run.model, terms: String(set.conf.terms).trim(), ...made } : no(clean(made.why, set.key));
@@ -161,8 +169,7 @@ function elevenPlan(ctx, { models }) {
   const within = (v, lo, hi, or) => Math.max(lo, Math.min(hi, Number(v) > 0 ? Number(v) : or));
   const model = music ? models.music : models.sound;
   const body = music
-    ? { prompt: ctx.sent, music_length_ms: Math.round(within(ctx.seconds, 3, 600, 30) * 1000), model_id: model,
-      force_instrumental: true }
+    ? { prompt: ctx.sent, music_length_ms: Math.round(within(ctx.seconds, 3, 600, 30) * 1000), model_id: model, force_instrumental: true }
     : { text: ctx.sent, duration_seconds: within(ctx.seconds, 0.5, 30, 1), loop: /_loop$/i.test(ctx.name), model_id: model };
   return { endpoint: music ? 'music' : 'sound-generation', body, model };
 }
@@ -194,10 +201,18 @@ async function vertex(ctx, run) {
 
 export const PAID = {
   meshy: { kinds: ['mesh'], paid: true, about: 'Meshy text-to-3D (a textured GLB)', make: paid('meshy', meshy, textTo3dPlan) },
-  elevenlabs: { kinds: ['sound', 'music'], paid: true, about: 'ElevenLabs sound effects and instrumental music',
-    make: paid('elevenlabs', elevenlabs, elevenPlan) },
-  vertex: { kinds: ['sprite', 'texture'], paid: true, about: 'an image model on the studio\'s Vertex account',
-    make: paid('vertex', vertex) },
+  elevenlabs: {
+    kinds: ['sound', 'music'],
+    paid: true,
+    about: 'ElevenLabs sound effects and instrumental music',
+    make: paid('elevenlabs', elevenlabs, elevenPlan),
+  },
+  vertex: {
+    kinds: ['sprite', 'texture'],
+    paid: true,
+    about: "an image model on the studio's Vertex account",
+    make: paid('vertex', vertex),
+  },
 };
 
 const retexture = paid('meshy', meshy, retexturePlan);

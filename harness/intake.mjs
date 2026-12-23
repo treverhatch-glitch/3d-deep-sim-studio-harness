@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
  * harness/intake.mjs — pre-production starts here: questions about the game that write the Game Bible.
- *   npm run intake                          ask in the terminal (only what is still unanswered; --all for everything)
- *   npm run intake -- --answers game.json   apply answers from a file (an agent, a script or a future UI)
- *   npm run intake -- --questions           print the questions and the layer catalog as JSON
- *   npm run intake -- --ask < answers.txt   ask without a terminal (one answer per line; for scripts and tests)
- *   npm run intake -- --followups [--model | --json | --answers f.json]   follow-up questions on phases and layers
+ *   npm run bible -- intake                          ask in the terminal (only what is still unanswered; --all for everything)
+ *   npm run bible -- intake --answers game.json   apply answers from a file (an agent, a script or a future UI)
+ *   npm run bible -- intake --questions           print the questions and the layer catalog as JSON
+ *   npm run bible -- intake --ask < answers.txt   ask without a terminal (one answer per line; for scripts and tests)
+ *   npm run bible -- intake --followups [--model | --json | --answers f.json]   follow-up questions on phases and layers
  * Answers file: { "answers": { "title": "…", "playLength": "demo", "pillars": ["name: rules out"], "phase1": "…" },
  * "layers": { "tech-tree": "no", "levels-xp": { "answer": "yes", "phase": 1 } } }. --model: a cheap model adds
  * questions. A demo (15 to 30 minutes) is the recommended start. A complete Bible queues the pre-production work once:
@@ -17,38 +17,117 @@ import readline from 'node:readline/promises';
 import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
 import { addTask } from './task.mjs';
-import { QUESTION, DETAIL, readConsent, setConsent, markShown, describeConsent } from './data-consent.mjs';
-import { MODES, readMode, setMode, describeMode } from './mode.mjs';
-import { QUESTIONS, LAYERS, PLAY_LENGTHS, emptyBible, readBible, writeBible, applyAnswers, checkBible, suggestedLayers, setLayer, catalog, pendingFollowups, answerFollowup, crossedLayersIn, FOLLOWUPS } from './bible.mjs';
-import { routeChatCompletion } from './route.mjs';
-import { cheapChain } from './prepare-brief.mjs';
+import { PACES, describeMode, setPace } from './mode.mjs';
+import {
+  QUESTIONS,
+  LAYERS,
+  PLAY_LENGTHS,
+  FOLLOWUPS,
+  emptyBible,
+  readBible,
+  writeBible,
+  applyAnswers,
+  checkBible,
+  suggestedLayers,
+  setLayer,
+  catalog,
+  pendingFollowups,
+  answerFollowup,
+  crossedLayersIn,
+} from './bible.mjs';
+import { askModel } from './ask-model.mjs';
 
 /** Queue pre-production work once, when the Bible has a title and its layers are answered. */
 export function queuePreproduction(b) {
   if (b.preproQueued || !b.answers.title) return [];
   const added = [];
   const t = b.answers.title;
-  // 2.43.0: a game that already exists (origin "existing", or brought in with npm run onboard) starts from
+  // A game that already exists (origin "existing", or brought in with npm run onboard) starts from
   // what it has: its art and its build, not placeholders and blank beat sheets.
   const existing = b.answers.origin === 'existing';
-  added.push(addTask({ title: `Study: the reference games for ${t} (what to take, what to avoid)`, role: 'reference-scout', priority: 'P1', meta: { size: 2, preproduction: true } }));
-  added.push(addTask(existing
-    ? { title: `Art: style sheet from ${t}'s existing art (what is there, what is consistent, what to replace first; npm run art -- propose; the game dev approves it)`, role: 'art', priority: 'P1', meta: { size: 2, preproduction: true } }
-    : { title: `Art: style sheet and five placeholder assets for ${t} (npm run art -- propose; the game dev approves them)`, role: 'art', priority: 'P1', meta: { size: 2, preproduction: true } }));
-  added.push(addTask(existing
-    ? { title: `Docs: storyboard ${t} Phase 1, 2 and 3 from the current build and its design docs, marking what exists and what is missing (studio/bible/STORYBOARD.md)`, role: 'director', priority: 'P1', meta: { size: 2, preproduction: true } }
-    : { title: `Docs: storyboard ${t} Phase 1, 2 and 3 as beat sheets in studio/bible/STORYBOARD.md`, role: 'director', priority: 'P1', meta: { size: 2, preproduction: true } }));
+  added.push(
+    addTask({
+      title: `Study: the reference games for ${t} (what to take, what to avoid)`,
+      role: 'reference-scout',
+      priority: 'P1',
+      meta: { size: 2, preproduction: true },
+    }),
+  );
+  added.push(
+    addTask(
+      existing
+        ? {
+            title: `Art: style sheet from ${t}'s existing art (what is there, what is consistent, what to replace first; npm run asset -- art propose; the game dev approves it)`,
+            role: 'art',
+            priority: 'P1',
+            meta: { size: 2, preproduction: true },
+          }
+        : {
+            title: `Art: style sheet and five placeholder assets for ${t} (npm run asset -- art propose; the game dev approves them)`,
+            role: 'art',
+            priority: 'P1',
+            meta: { size: 2, preproduction: true },
+          },
+    ),
+  );
+  added.push(
+    addTask(
+      existing
+        ? {
+            title: `Docs: storyboard ${t} Phase 1, 2 and 3 from the current build and its design docs, marking what exists and what is missing (studio/bible/STORYBOARD.md)`,
+            role: 'director',
+            priority: 'P1',
+            meta: { size: 2, preproduction: true },
+          }
+        : {
+            title: `Docs: storyboard ${t} Phase 1, 2 and 3 as beat sheets in studio/bible/STORYBOARD.md`,
+            role: 'director',
+            priority: 'P1',
+            meta: { size: 2, preproduction: true },
+          },
+    ),
+  );
   // One study per explore layer, up to what the play length can carry; the rest share one task.
   const explore = LAYERS.filter((x) => b.layers[x.id]?.answer === 'explore');
   const each = PLAY_LENGTHS[b.answers.playLength]?.layers || 3;
   for (const l of explore.slice(0, each)) {
-    added.push(addTask({ title: `Study: explore the ${l.label.toLowerCase()} layer for ${t} (two light versions, then yes or no)`, role: 'rnd', priority: 'P2', meta: { size: 2, preproduction: true, layer: l.id } }));
+    added.push(
+      addTask({
+        title: `Study: explore the ${l.label.toLowerCase()} layer for ${t} (two light versions, then yes or no)`,
+        role: 'rnd',
+        priority: 'P2',
+        meta: { size: 2, preproduction: true, layer: l.id },
+      }),
+    );
   }
-  if (explore.length > each) added.push(addTask({ title: `Study: decide yes or no for the other explore layers of ${t} (${explore.slice(each).map((l) => l.id).join(', ')})`, role: 'rnd', priority: 'P2', meta: { size: 2, preproduction: true } }));
-  added.push(addTask({ title: `Sign the Game Bible for ${t} when it reads right (npm run bible -- check, then sign)`, role: 'human', priority: 'P1', meta: { preproduction: true } }));
+  if (explore.length > each)
+    added.push(
+      addTask({
+        title: `Study: decide yes or no for the other explore layers of ${t} (${explore
+          .slice(each)
+          .map((l) => l.id)
+          .join(', ')})`,
+        role: 'rnd',
+        priority: 'P2',
+        meta: { size: 2, preproduction: true },
+      }),
+    );
+  added.push(
+    addTask({
+      title: `Sign the Game Bible for ${t} when it reads right (npm run bible -- check, then sign)`,
+      role: 'human',
+      priority: 'P1',
+      meta: { preproduction: true },
+    }),
+  );
   b.preproQueued = new Date().toISOString();
   writeBible(b);
-  emitEvent({ type: 'bible.preproduction', agent: 'producer', to: 'producer', msg: `Pre-production queued for ${t}: ${added.map((x) => x.id).join(', ')}` });
+  emitEvent({
+    type: 'bible.preproduction',
+    agent: 'producer',
+    to: 'producer',
+    msg: `Pre-production queued for ${t}: ${added.map((x) => x.id).join(', ')}`,
+  });
   return added;
 }
 
@@ -57,7 +136,12 @@ export function runIntake(input) {
   const skipped = b.skipped || [];
   delete b.skipped;
   writeBible(b);
-  emitEvent({ type: 'bible.intake', agent: 'producer', to: 'producer', msg: `Intake updated the Game Bible for ${b.answers.title || '(untitled)'}` });
+  emitEvent({
+    type: 'bible.intake',
+    agent: 'producer',
+    to: 'producer',
+    msg: `Intake updated the Game Bible for ${b.answers.title || '(untitled)'}`,
+  });
   const c = checkBible(b);
   const queued = LAYERS.every((l) => b.layers[l.id]) ? queuePreproduction(b) : [];
   return { bible: b, check: { ...c, warnings: [...skipped.map((s) => `not changed: ${s}`), ...c.warnings] }, queued };
@@ -66,7 +150,16 @@ export function runIntake(input) {
 async function ask(rl, q, current) {
   const hint = q.options ? ` [${q.options.join(' / ')}]` : '';
   if (q.kind === 'list') {
-    console.log(`\n${q.ask}${current ? `\n(now: ${[].concat(current).map((x) => (typeof x === 'object' ? `${x.name}: ${x.rulesOut}` : x)).join(' | ')})` : ''}\nOne per line; an empty line ends.`);
+    console.log(
+      `\n${q.ask}${
+        current
+          ? `\n(now: ${[]
+              .concat(current)
+              .map((x) => (typeof x === 'object' ? `${x.name}: ${x.rulesOut}` : x))
+              .join(' | ')})`
+          : ''
+      }\nOne per line; an empty line ends.`,
+    );
     const lines = [];
     for (;;) {
       const l = (await rl.question('  > ')).trim();
@@ -113,26 +206,55 @@ async function interactive(all) {
   const b = readBible() || emptyBible();
   console.log('Game intake. Press Enter to skip a question; run it again any time to fill in the rest.');
   for (const q of QUESTIONS) {
-    const current = q.id === 'pillars' ? (b.pillars.length ? b.pillars : null) : /^phase[123]$/.test(q.id) ? b.phases[q.id.slice(5)]?.player : b.answers[q.id];
+    const current =
+      q.id === 'pillars'
+        ? b.pillars.length
+          ? b.pillars
+          : null
+        : /^phase[123]$/.test(q.id)
+          ? b.phases[q.id.slice(5)]?.player
+          : b.answers[q.id];
     if (current && !all) continue;
     const v = await ask(rl, q, current);
     if (v !== undefined) applyAnswers(b, { [q.id]: v });
     writeBible(b);
     if (q.id === 'playLength' && b.answers.playLength) console.log(`  ${PLAY_LENGTHS[b.answers.playLength].involvement}`);
-    if (q.id === 'origin' && b.answers.origin === 'existing' && !fs.existsSync(path.join(REPO_ROOT, 'studio', 'game', 'GAME.md'))) console.log('  Bring it in with a read-only scan first: npm run onboard -- --path <its folder> --name "<name>". Carry on here meanwhile; answer what you know.');
+    if (q.id === 'origin' && b.answers.origin === 'existing' && !fs.existsSync(path.join(REPO_ROOT, 'studio', 'game', 'GAME.md')))
+      console.log(
+        '  Bring it in with a read-only scan first: npm run onboard -- --path <its folder> --name "<name>". Carry on here meanwhile; answer what you know.',
+      );
   }
   const suggested = new Set(suggestedLayers(b.answers));
-  console.log('\nLayers: kinds of progression and systems. Answer y (yes), e (explore: R&D tries it first) or n (no: crossed out, never built).');
+  console.log(
+    '\nLayers: kinds of progression and systems. Answer y (yes), e (explore: R&D tries it first) or n (no: crossed out, never built).',
+  );
   console.log('Players never see a checklist; this is so the studio builds what the game needs and nothing else.');
   const left = LAYERS.filter((l) => !b.layers[l.id] || all);
   let only = null;
   if (left.length > 8 && suggested.size) {
-    const m = (await rl.question(`\n${left.length} layers to answer. Answer all of them (a), or only the ${left.filter((l) => suggested.has(l.id)).length} that games like yours usually have, crossing out the rest (s)? a/s > `)).trim().toLowerCase();
+    const m = (
+      await rl.question(
+        `\n${left.length} layers to answer. Answer all of them (a), or only the ${left.filter((l) => suggested.has(l.id)).length} that games like yours usually have, crossing out the rest (s)? a/s > `,
+      )
+    )
+      .trim()
+      .toLowerCase();
     if (m.startsWith('s')) {
       only = suggested;
-      for (const l of left.filter((x) => !suggested.has(x.id))) setLayer(b, l.id, { answer: 'no', why: 'not usual for this kind of game (crossed out at intake; a person can bring it back)', by: 'intake' }, { emit: false });
+      for (const l of left.filter((x) => !suggested.has(x.id)))
+        setLayer(
+          b,
+          l.id,
+          { answer: 'no', why: 'not usual for this kind of game (crossed out at intake; a person can bring it back)', by: 'intake' },
+          { emit: false },
+        );
       writeBible(b);
-      console.log(`Crossed out: ${left.filter((x) => !suggested.has(x.id)).map((x) => x.label).join(', ')}.`);
+      console.log(
+        `Crossed out: ${left
+          .filter((x) => !suggested.has(x.id))
+          .map((x) => x.label)
+          .join(', ')}.`,
+      );
     }
   }
   for (const l of LAYERS) {
@@ -151,49 +273,32 @@ async function interactive(all) {
   }
   const more = pendingFollowups(b);
   if (more.length) {
-    const yes = (await rl.question(`\n${more.length} follow-up questions about the phases and the layers you kept help the studio build the right thing. Answer some now? y/n > `)).trim().toLowerCase().startsWith('y');
+    const yes = (
+      await rl.question(
+        `\n${more.length} follow-up questions about the phases and the layers you kept help the studio build the right thing. Answer some now? y/n > `,
+      )
+    )
+      .trim()
+      .toLowerCase()
+      .startsWith('y');
     if (yes) await askFollowups(rl, b);
   }
   await askPace(rl);
-  await askDataSharing(rl);
   rl.close();
   return runIntake({});
 }
 
-/** How fast the studio works: asked once; change it any time in the Game plan view or npm run mode. */
+/** How fast the studio works. It can be changed any time: npm run settings -- pace <word> --by <name>. */
 async function askPace(rl) {
-  if (readMode().mode) return;
-  console.log('\nHow fast should the studio work?');
-  const ids = Object.keys(MODES);
-  ids.forEach((id, i) => console.log(`  ${i + 1}. ${MODES[id].label}: ${MODES[id].pitch}`));
-  let a = '';
-  try {
-    a = (await rl.question(`Pick 1-${ids.length} (Enter for 1, precise) > `)).trim();
-  } catch {
-    a = '';
-  }
-  const id = ids[Number(a) - 1] || ids.find((x) => x === a.toLowerCase()) || 'precise';
-  setMode(id, 'game dev (intake)', a ? '' : 'default at intake');
+  const ids = Object.keys(PACES);
+  console.log(`\nHow fast should the studio work?\n${ids.map((id, i) => `  ${i + 1}. ${id}: ${PACES[id].pitch}`).join('\n')}`);
+  const a = (await rl.question(`Pick 1-${ids.length} (Enter: 1) > `)).trim().toLowerCase();
+  setPace(ids[Number(a) - 1] || ids.find((x) => x === a) || ids[0], 'game dev (intake)');
   console.log(`  ${describeMode()}`);
 }
 
-/** Asked once, pre-ticked: Enter keeps sharing allowed; "n" declines. Changeable later with npm run data. */
-async function askDataSharing(rl) {
-  if (readConsent().shown) return;
-  let a = '';
-  try {
-    a = (await rl.question(`\n${QUESTION}\n${DETAIL}\n[x] Yes  (Enter keeps it; type n to decline) > `)).trim().toLowerCase();
-  } catch {
-    a = '';
-  }
-  if (a.startsWith('n')) setConsent(false, 'game dev (intake)');
-  else if (a.startsWith('y')) setConsent(true, 'game dev (intake)');
-  else markShown('game dev (intake)');
-  console.log(`  Sharing: ${describeConsent()}. Change it any time: npm run data -- decline --by <name>`);
-}
-
 async function askFollowups(rl, b) {
-  console.log('Press Enter to skip one; `npm run intake -- --followups` asks the rest later.');
+  console.log('Press Enter to skip one; `npm run bible -- intake --followups` asks the rest later.');
   for (const f of pendingFollowups(b)) {
     const a = (await rl.question(`\n[${f.about}] ${f.q}\n> `)).trim();
     if (a) {
@@ -205,21 +310,32 @@ async function askFollowups(rl, b) {
 
 /** A cheap model writes extra follow-ups from the dev's own answers; a script keeps only good ones. */
 export async function modelFollowups(b, { max = 6 } = {}) {
-  const abouts = ['phase:1', 'phase:2', 'phase:3', ...LAYERS.filter((l) => ['yes', 'explore'].includes(b.layers?.[l.id]?.answer)).map((l) => l.id)];
-  const res = await routeChatCompletion({
-    role: 'preparer',
-    customChain: cheapChain(),
-    maxTokens: 600,
-    temperature: 0.3,
-    messages: [
-      { role: 'system', content: `You help a game studio understand a game its developer described. Write up to ${max} short follow-up questions a designer would ask next, about details the answers leave open. One per line as "<about> | <question>", where <about> is one of: ${abouts.join(', ')}. No other text.` },
-      { role: 'user', content: JSON.stringify({ answers: b.answers, pillars: b.pillars, phases: b.phases, kept: abouts, followups: Object.values(b.followups || {}).filter((f) => f.a).map((f) => `${f.q} ${f.a}`) }) },
-    ],
+  const abouts = [
+    'phase:1',
+    'phase:2',
+    'phase:3',
+    ...LAYERS.filter((l) => ['yes', 'explore'].includes(b.layers?.[l.id]?.answer)).map((l) => l.id),
+  ];
+  const res = askModel({
+    what: 'follow-up questions for the intake',
+    prompt: `${`You help a game studio understand a game its developer described. Write up to ${max} short follow-up questions a designer would ask next, about details the answers leave open. One per line as "<about> | <question>", where <about> is one of: ${abouts.join(', ')}. No other text.`}\n\n${JSON.stringify(
+      {
+        answers: b.answers,
+        pillars: b.pillars,
+        phases: b.phases,
+        kept: abouts,
+        followups: Object.values(b.followups || {})
+          .filter((f) => f.a)
+          .map((f) => `${f.q} ${f.a}`),
+      },
+    )}`,
   });
-  if (!res.ok) return { ok: false, message: res.capped ? 'The daily spend cap is reached.' : 'No cheap provider answered; the fixed questions still work.' };
-  const known = new Set([...Object.values(FOLLOWUPS).flat(), ...Object.values(b.followups || {}).map((f) => f.q)].map((q) => q.toLowerCase()));
+  if (!res.ok) return { ok: false, message: `No model answered (${res.why}); the fixed questions still work.` };
+  const known = new Set(
+    [...Object.values(FOLLOWUPS).flat(), ...Object.values(b.followups || {}).map((f) => f.q)].map((q) => q.toLowerCase()),
+  );
   const kept = [];
-  for (const line of String(res.content || '').split('\n')) {
+  for (const line of String(res.text).split('\n')) {
     const m = line.match(/^\s*[-*\d.)]*\s*([a-z0-9:-]+)\s*\|\s*(.+\?)\s*$/i);
     if (!m || !abouts.includes(m[1]) || m[2].length > 200 || known.has(m[2].toLowerCase()) || crossedLayersIn(m[2], b).length) continue;
     known.add(m[2].toLowerCase());
@@ -229,7 +345,7 @@ export async function modelFollowups(b, { max = 6 } = {}) {
   const start = Object.keys(b.followups || {}).filter((k) => k.startsWith('ai#')).length;
   kept.forEach((f, i) => (b.followups = { ...(b.followups || {}), [`ai#${start + i + 1}`]: { ...f, a: '', source: 'model' } }));
   writeBible(b);
-  return { ok: true, added: kept.length, by: `${res.provider} (${res.model})` };
+  return { ok: true, added: kept.length, by: 'model' };
 }
 
 if (isMain(import.meta.url)) {
@@ -241,7 +357,7 @@ if (isMain(import.meta.url)) {
   if (argv.includes('--followups')) {
     const b = readBible();
     if (!b) {
-      console.error('No Game Bible yet: run `npm run intake` first.');
+      console.error('No Game Bible yet: run `npm run bible -- intake` first.');
       process.exit(1);
     }
     if (argv.includes('--model')) {
@@ -265,7 +381,9 @@ if (isMain(import.meta.url)) {
         if (err?.code !== 'ABORT_ERR') throw err;
       }
       rl.close();
-      console.log(`Saved. ${pendingFollowups(readBible()).length} follow-up(s) left; answers are in studio/bible/BIBLE.md under "Details".`);
+      console.log(
+        `Saved. ${pendingFollowups(readBible()).length} follow-up(s) left; answers are in studio/bible/BIBLE.md under "Details".`,
+      );
     } else {
       console.log(`${pendingFollowups(b).length} follow-up(s) waiting. Answer in a terminal, or pass --json / --answers <file>.`);
     }
@@ -286,18 +404,23 @@ if (isMain(import.meta.url)) {
     } catch (err) {
       if (err?.code !== 'ABORT_ERR' && err?.code !== 'ERR_USE_AFTER_CLOSE') throw err;
       // Ctrl+D or the end of piped answers: everything answered so far is already saved.
-      console.log('\nStopped. Everything you answered is saved; run `npm run intake` again to carry on.');
+      console.log('\nStopped. Everything you answered is saved; run `npm run bible -- intake` again to carry on.');
       res = runIntake({});
     }
   } else {
-    console.error('No terminal to ask in. Pass --answers <file.json> (see `npm run intake -- --questions` for the shape).');
+    console.error('No terminal to ask in. Pass --answers <file.json> (see `npm run bible -- intake --questions` for the shape).');
     process.exit(1);
   }
   const { bible, check, queued } = res;
   console.log(`\nGame Bible: studio/bible/BIBLE.md (data: studio/bible/bible.json)`);
-  if (bible.answers.playLength) console.log(`Play length: ${PLAY_LENGTHS[bible.answers.playLength].label}. ${PLAY_LENGTHS[bible.answers.playLength].involvement}`);
+  if (bible.answers.playLength)
+    console.log(`Play length: ${PLAY_LENGTHS[bible.answers.playLength].label}. ${PLAY_LENGTHS[bible.answers.playLength].involvement}`);
   for (const m of check.missing) console.log(`  [ ] ${m}`);
   for (const w of check.warnings) console.log(`  note: ${w}`);
   if (queued.length) console.log(`Queued pre-production: ${queued.map((t) => `${t.id} ${t.title}`).join('\n  ')}`);
-  console.log(check.ok ? 'Complete. A person signs it with: npm run bible -- sign --by <name>' : 'Run `npm run intake` again to fill in the rest.');
+  console.log(
+    check.ok
+      ? 'Complete. A person signs it with: npm run bible -- sign --by <name>'
+      : 'Run `npm run bible -- intake` again to fill in the rest.',
+  );
 }

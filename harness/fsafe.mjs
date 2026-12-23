@@ -15,7 +15,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { fileURLToPath } from 'node:url';
-import { num, relPosix } from './helpers.mjs';
 import { pidAlive as numberRuns } from './proc-identity.mjs';
 
 const DEFAULT_LOCK_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.studio', 'locks');
@@ -29,8 +28,16 @@ let seq = 0;
  */
 export function raceSafeMkdir(real, stat = fs.statSync) {
   const safe = function mkdirSync(p, o) {
-    try { return real.call(fs, p, o); } catch (e) {
-      if (e?.code === 'EEXIST' && o && (o === true || o.recursive)) { try { if (stat(p).isDirectory()) return undefined; } catch { /* the first error stands */ } }
+    try {
+      return real.call(fs, p, o);
+    } catch (e) {
+      if (e?.code === 'EEXIST' && o && (o === true || o.recursive)) {
+        try {
+          if (stat(p).isDirectory()) return undefined;
+        } catch {
+          /* the first error stands */
+        }
+      }
       throw e;
     }
   };
@@ -39,12 +46,13 @@ export function raceSafeMkdir(real, stat = fs.statSync) {
 }
 if (!fs.mkdirSync.raceSafe) fs.mkdirSync = raceSafeMkdir(fs.mkdirSync);
 
-export const sleepMs = (ms) => { if (ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
+export const sleepMs = (ms) => {
+  if (ms > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+};
 
 /** A temp name beside the target (same folder, so the rename never crosses a disk). Starts with a dot, ends .tmp. */
-export const tempPath = (file) => path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}-${Date.now().toString(36)}-${(seq++).toString(36)}.tmp`);
-export const isTempName = (name) => /^\..+\.\d+-[0-9a-z]+-[0-9a-z]+\.tmp$/.test(name);
-
+export const tempPath = (file) =>
+  path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}-${Date.now().toString(36)}-${(seq++).toString(36)}.tmp`);
 // fsync is cheap on Linux and macOS; on Windows FlushFileBuffers costs tens of ms, and the danger here is a killed
 // process (which fsync doesn't help with), not a power cut, so Windows skips it.
 const fsyncOn = () => process.platform !== 'win32';
@@ -59,7 +67,12 @@ function writeTemp(tmp, text, { fsync = fsyncOn() } = {}) {
   const fd = fs.openSync(tmp, 'wx');
   try {
     writeAll(fd, text);
-    if (fsync) try { fs.fsyncSync(fd); } catch { /* not every filesystem supports it */ }
+    if (fsync)
+      try {
+        fs.fsyncSync(fd);
+      } catch {
+        /* not every filesystem supports it */
+      }
   } finally {
     fs.closeSync(fd);
   }
@@ -74,7 +87,15 @@ export const retryDelays = (n = 8) => Array.from({ length: Math.max(0, n) }, (_,
  * renamed, false when it still failed after the retries (the caller falls back). Other errors throw.
  * `rename` and `retryable` are for tests.
  */
-export function renameWithRetry(from, to, { rename = fs.renameSync, retryable = (code) => (process.platform === 'win32' ? RETRY_CODES.has(code) : code === 'EBUSY'), delays = retryDelays() } = {}) {
+export function renameWithRetry(
+  from,
+  to,
+  {
+    rename = fs.renameSync,
+    retryable = (code) => (process.platform === 'win32' ? RETRY_CODES.has(code) : code === 'EBUSY'),
+    delays = retryDelays(),
+  } = {},
+) {
   for (let i = 0; ; i++) {
     try {
       rename(from, to);
@@ -91,12 +112,24 @@ export function renameWithRetry(from, to, { rename = fs.renameSync, retryable = 
 // registers a sink (harness/lock.mjs: a `fsafe.warning` event); fsafe itself stays free of it.
 let warnSink = null;
 let warning = false;
-export function onFsafeWarning(fn) { warnSink = typeof fn === 'function' ? fn : null; }
+export function onFsafeWarning(fn) {
+  warnSink = typeof fn === 'function' ? fn : null;
+}
 export function fsafeWarn(msg, info = {}) {
-  try { console.warn(msg); } catch { /* no console */ }
+  try {
+    console.warn(msg);
+  } catch {
+    /* no console */
+  }
   if (!warnSink || warning) return;
   warning = true; // a sink that itself warns doesn't loop
-  try { warnSink(msg, info); } catch { /* the console line is there */ } finally { warning = false; }
+  try {
+    warnSink(msg, info);
+  } catch {
+    /* the console line is there */
+  } finally {
+    warning = false;
+  }
 }
 
 /**
@@ -107,15 +140,29 @@ export function fsafeWarn(msg, info = {}) {
 export function assertLocksHeld() {
   for (const [file, token] of held) {
     let now;
-    try { now = fs.readFileSync(file, 'utf8'); } catch (err) { if (err.code !== 'ENOENT') continue; now = null; }
+    try {
+      now = fs.readFileSync(file, 'utf8');
+    } catch (err) {
+      if (err.code !== 'ENOENT') continue;
+      now = null;
+    }
     if (now !== token) throw lostError(file, token);
   }
 }
 function lostError(file, token) {
   let at = null;
-  try { at = JSON.parse(token).at; } catch { /* ours is always JSON */ }
+  try {
+    at = JSON.parse(token).at;
+  } catch {
+    /* ours is always JSON */
+  }
   const s = Number.isFinite(at) ? ` after ${Math.round((Date.now() - at) / 1000)} s` : '';
-  return Object.assign(new Error(`This process lost the lock ${path.basename(file)}${s} (another agent took it over, judging this one gone or stuck), so it stopped before writing over that agent's change. Check the result, then run the command again.`), { code: 'ELOCKLOST', file });
+  return Object.assign(
+    new Error(
+      `This process lost the lock ${path.basename(file)}${s} (another agent took it over, judging this one gone or stuck), so it stopped before writing over that agent's change. Check the result, then run the command again.`,
+    ),
+    { code: 'ELOCKLOST', file },
+  );
 }
 
 /**
@@ -128,14 +175,23 @@ export function writeAtomic(file, text, { fsync, rename, retryable, delays, warn
   try {
     writeTemp(tmp, text, fsync === undefined ? {} : { fsync });
     assertLocksHeld();
-    if (renameWithRetry(tmp, file, { ...(rename ? { rename } : {}), ...(retryable ? { retryable } : {}), ...(delays ? { delays } : {}) })) return 'renamed';
+    if (renameWithRetry(tmp, file, { ...(rename ? { rename } : {}), ...(retryable ? { retryable } : {}), ...(delays ? { delays } : {}) }))
+      return 'renamed';
     const msg = `[fsafe] couldn't replace ${path.basename(file)} atomically (another program has it open)`;
-    if (strict) { warn(msg, { file, kind: 'eatomic' }); throw Object.assign(new Error(msg), { code: 'EATOMIC', file }); }
+    if (strict) {
+      warn(msg, { file, kind: 'eatomic' });
+      throw Object.assign(new Error(msg), { code: 'EATOMIC', file });
+    }
     // Still locked by another program after about a second: write in place rather than lose the update.
     warn(`${msg}; wrote it in place`, { file, kind: 'in-place' });
-    fs.writeFileSync(file, text); return 'direct';
+    fs.writeFileSync(file, text);
+    return 'direct';
   } finally {
-    try { fs.rmSync(tmp, { force: true }); } catch { /* removed on the next sweep */ }
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch {
+      /* removed on the next sweep */
+    }
   }
 }
 
@@ -157,7 +213,11 @@ export const busyCode = (code) => (process.platform === 'win32' ? RETRY_CODES.ha
  * a temp file first and is hard-linked into place (EEXIST like exclusive create); without hard links, one exclusive
  * write. `link`, `open`, `busy`, `delays` and `platform` are for tests.
  */
-export function createExclusive(file, text, { link = fs.linkSync, open = fs.openSync, busy = busyCode, delays = retryDelays(), platform = process.platform } = {}) {
+export function createExclusive(
+  file,
+  text,
+  { link = fs.linkSync, open = fs.openSync, busy = busyCode, delays = retryDelays(), platform = process.platform } = {},
+) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const dir = path.resolve(path.dirname(file));
   let permDenied = false;
@@ -172,16 +232,29 @@ export function createExclusive(file, text, { link = fs.linkSync, open = fs.open
           return true;
         } catch (err) {
           if (err.code === 'EEXIST') return false;
-          if (busy(err.code) && i < delays.length) { sleepMs(delays[i]); continue; }
-          if (NO_LINK.has(err.code)) { noLinkDirs.add(dir); break; }
+          if (busy(err.code) && i < delays.length) {
+            sleepMs(delays[i]);
+            continue;
+          }
+          if (NO_LINK.has(err.code)) {
+            noLinkDirs.add(dir);
+            break;
+          }
           // EPERM/EACCES: this one call falls back to an exclusive create; links stay on.
-          if (err.code === 'EPERM' || err.code === 'EACCES') { permDenied = true; break; }
+          if (err.code === 'EPERM' || err.code === 'EACCES') {
+            permDenied = true;
+            break;
+          }
           if (busy(err.code)) return false;
           throw err;
         }
       }
     } finally {
-      try { fs.rmSync(tmp, { force: true }); } catch { /* removed on the next sweep */ }
+      try {
+        fs.rmSync(tmp, { force: true });
+      } catch {
+        /* removed on the next sweep */
+      }
     }
   }
   let fd;
@@ -192,7 +265,10 @@ export function createExclusive(file, text, { link = fs.linkSync, open = fs.open
     } catch (err) {
       if (err.code === 'EEXIST') return false;
       if (busy(err.code)) {
-        if (i < delays.length) { sleepMs(delays[i]); continue; }
+        if (i < delays.length) {
+          sleepMs(delays[i]);
+          continue;
+        }
         return false; // still held (delete pending, a scanner): taken for now
       }
       throw err;
@@ -225,14 +301,32 @@ export function moveAside(file, dest, raw) {
     return false; // gone already, or (Windows) held open: the caller tries again later
   }
   let now = null;
-  try { now = fs.readFileSync(to, 'utf8'); } catch { /* unreadable: treat as changed */ }
+  try {
+    now = fs.readFileSync(to, 'utf8');
+  } catch {
+    /* unreadable: treat as changed */
+  }
   if (raw !== undefined && now !== raw) {
-    try { fs.linkSync(to, file); fs.rmSync(to, { force: true }); } catch (err) {
-      if (err.code !== 'EEXIST') { try { if (!fs.existsSync(file)) fs.renameSync(to, file); } catch { /* left where it is */ } }
+    try {
+      fs.linkSync(to, file);
+      fs.rmSync(to, { force: true });
+    } catch (err) {
+      if (err.code !== 'EEXIST') {
+        try {
+          if (!fs.existsSync(file)) fs.renameSync(to, file);
+        } catch {
+          /* left where it is */
+        }
+      }
     }
     return false;
   }
-  if (!dest) try { fs.rmSync(to, { force: true }); } catch { /* removed on the next sweep */ }
+  if (!dest)
+    try {
+      fs.rmSync(to, { force: true });
+    } catch {
+      /* removed on the next sweep */
+    }
   return true;
 }
 
@@ -241,7 +335,11 @@ export function moveAside(file, dest, raw) {
  * mark (a Windows editor's save) is skipped, so a file saved that way reads as what it says instead of as missing.
  */
 export function readJson(f, d = null) {
-  try { return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch { return d; }
+  try {
+    return JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''));
+  } catch {
+    return d;
+  }
 }
 
 /**
@@ -253,31 +351,62 @@ export function pidAlive(pid) {
   return Number.isInteger(n) && n > 0 && numberRuns(n);
 }
 
-const held = new Map(), inside = new AsyncLocalStorage();
+const held = new Map(),
+  inside = new AsyncLocalStorage();
 /**
  * Run `fn` holding the lock `<dir>/<name>.mutex`. Others wait up to timeoutMs (15 s), then get ELOCKBUSY. A lock is
  * broken: at once if its holder is on this machine and gone; never on age if alive, only past liveMaxMs (10 min); on
- * another machine, past staleMs (STUDIO_STATE_LOCK_STALE_MS, 10 s); if unreadable, after 2 s. A holder whose lock was
+ * another machine, past staleMs (10 s); if unreadable, after 2 s. A holder whose lock was
  * broken throws ELOCKLOST. A call inside `fn` (after an await too) re-enters; a concurrent one in this process is refused.
  */
-export function withFileLock(name, fn, { dir = DEFAULT_LOCK_DIR, timeoutMs = 15000, staleMs = num(process.env.STUDIO_STATE_LOCK_STALE_MS, 10000), liveMaxMs = 600000, what = name } = {}) {
+export function withFileLock(
+  name,
+  fn,
+  { dir = DEFAULT_LOCK_DIR, timeoutMs = 15000, staleMs = 10000, liveMaxMs = 600000, what = name } = {},
+) {
   const key = path.resolve(path.join(dir, `${name}.mutex`));
   if (held.has(key) && inside.getStore()?.has(key)) return fn();
-  if (held.has(key)) throw Object.assign(new Error(`${what} is being changed by another task in this process: nothing was changed, run it again.`), { code: 'ELOCKBUSY', holder: null });
+  if (held.has(key))
+    throw Object.assign(new Error(`${what} is being changed by another task in this process: nothing was changed, run it again.`), {
+      code: 'ELOCKBUSY',
+      holder: null,
+    });
   const token = acquire(key, { timeoutMs, staleMs, liveMaxMs, what });
   held.set(key, token);
   const release = () => {
     held.delete(key);
     for (let i = 0; i < 3; i++) {
       if (moveAside(key, null, token)) return false;
-      let now; try { now = fs.readFileSync(key, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return true; continue; }
-      if (now !== token) return true; sleepMs(20);
+      let now;
+      try {
+        now = fs.readFileSync(key, 'utf8');
+      } catch (e) {
+        if (e.code === 'ENOENT') return true;
+        continue;
+      }
+      if (now !== token) return true;
+      sleepMs(20);
     }
     return false;
   };
-  let out; try { out = inside.run(new Set([...(inside.getStore() || []), key]), fn); } catch (e) { release(); throw e; }
+  let out;
+  try {
+    out = inside.run(new Set([...(inside.getStore() || []), key]), fn);
+  } catch (e) {
+    release();
+    throw e;
+  }
   if (out && typeof out.then === 'function') {
-    return out.then((v) => { if (release()) throw lostError(key, token); return v; }, (e) => { release(); throw e; });
+    return out.then(
+      (v) => {
+        if (release()) throw lostError(key, token);
+        return v;
+      },
+      (e) => {
+        release();
+        throw e;
+      },
+    );
   }
   if (release()) throw lostError(key, token);
   return out;
@@ -302,7 +431,11 @@ function acquire(file, { timeoutMs, staleMs, liveMaxMs, what }) {
     }
     if (!gone) {
       let h = null;
-      try { h = JSON.parse(raw); } catch { /* being written, or torn */ }
+      try {
+        h = JSON.parse(raw);
+      } catch {
+        /* being written, or torn */
+      }
       if (!h || typeof h !== 'object') h = null;
       last = h;
       age = Math.max(0, Date.now() - (Number.isFinite(h?.at) ? h.at : mtime));
@@ -315,8 +448,15 @@ function acquire(file, { timeoutMs, staleMs, liveMaxMs, what }) {
       if (breakIt && raw !== null && moveAside(file, null, raw)) continue;
     }
     if (Date.now() > deadline) {
-      const by = last?.pid ? ` (held by process ${last.pid}${last.host && last.host !== HOST ? ` on ${last.host}` : ''} for ${Math.round(age / 1000)} s)` : '';
-      throw Object.assign(new Error(`${what} is being changed by another agent${by}; waited ${Math.round(timeoutMs / 1000)} s. Nothing was changed: run the command again.`), { code: 'ELOCKBUSY', holder: last });
+      const by = last?.pid
+        ? ` (held by process ${last.pid}${last.host && last.host !== HOST ? ` on ${last.host}` : ''} for ${Math.round(age / 1000)} s)`
+        : '';
+      throw Object.assign(
+        new Error(
+          `${what} is being changed by another agent${by}; waited ${Math.round(timeoutMs / 1000)} s. Nothing was changed: run the command again.`,
+        ),
+        { code: 'ELOCKBUSY', holder: last },
+      );
     }
     if (gone) continue;
     sleepMs(wait);
@@ -344,59 +484,14 @@ export function appendLine(file, line) {
   }
 }
 
-/** Remove our own temp files older than maxAgeMs left in `dir` by a process killed mid-write. Returns the names. */
-export function sweepTemps(dir, maxAgeMs = 60000) {
-  const out = [];
-  let names = [];
-  try { names = fs.readdirSync(dir); } catch { return out; }
-  for (const n of names) {
-    if (!isTempName(n) && !/\.\d+-[0-9a-z]+\.gone$/.test(n)) continue;
-    const f = path.join(dir, n);
-    try {
-      if (Date.now() - fs.statSync(f).mtimeMs < maxAgeMs) continue;
-      fs.rmSync(f, { force: true });
-      out.push(n);
-    } catch { /* gone already */ }
-  }
-  return out;
-}
-
-const SKIP_DIRS = new Set(['node_modules', '.git', '.lanes']);
-/**
- * The same sweep through whole folders (studio/ and .studio/ for the watcher): writeAtomic leaves a full-size
- * `.<name>.<pid>-<time>-<n>.tmp` beside its target when killed between writing and renaming. Only files with fsafe's own
- * temp names, older than maxAgeMs (a live write takes milliseconds), at most `depth` folders down. Returns what it
- * removed (or would, with dryRun) as posix paths from each root's parent folder (studio/.NEXT.md.<…>.tmp).
- */
-export function sweepTempsDeep(roots, { maxAgeMs = 5 * 60000, depth = 4, dryRun = false } = {}) {
-  const out = [];
-  const now = Date.now();
-  const walk = (root, dir, left) => {
-    let entries = [];
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    for (const e of entries) {
-      const f = path.join(dir, e.name);
-      if (e.isDirectory()) {
-        if (left > 0 && !SKIP_DIRS.has(e.name)) walk(root, f, left - 1);
-        continue;
-      }
-      if (!e.isFile() || (!isTempName(e.name) && !/\.\d+-[0-9a-z]+\.gone$/.test(e.name))) continue;
-      try {
-        if (now - fs.statSync(f).mtimeMs < maxAgeMs) continue;
-        if (!dryRun) fs.rmSync(f, { force: true });
-        out.push(relPosix(path.dirname(root), f));
-      } catch { /* gone already */ }
-    }
-  };
-  for (const root of roots) walk(root, root, depth);
-  return out;
-}
-
 /** Writes v as pretty JSON through writeAtomic, making the folder first. Throws as writeAtomic does. */
-export function writeJson(file, v) { fs.mkdirSync(path.dirname(file), { recursive: true }); writeAtomic(file, `${JSON.stringify(v, null, 2)}\n`); }
-
-/** As writeJson, and a write that fails is dropped (a status file that must not stop its caller). */
-export function writeJsonQuiet(file, v) { try { writeJson(file, v); } catch { /* a status file is not worth a stop */ } }
+export function writeJson(file, v) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  writeAtomic(file, `${JSON.stringify(v, null, 2)}\n`);
+}
 
 /** A JSON file's top-level value when it is an object (a list counts), else {}. As readJson, for state files that are maps. */
-export const readJsonObj = (f) => { const j = readJson(f, {}); return j && typeof j === 'object' ? j : {}; };
+export const readJsonObj = (f) => {
+  const j = readJson(f, {});
+  return j && typeof j === 'object' ? j : {};
+};

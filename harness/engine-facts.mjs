@@ -1,6 +1,6 @@
 /**
  * harness/engine-facts.mjs: engine-specific facts the game-agnostic core asks for by engine name (never by naming one):
- *   corePaths    folders of an engine project whose change needs a reviewer from another model family (core-review.mjs)
+ *   corePaths    folders of an engine project whose change needs a reviewer from another model family
  *   techProblems what a version 2 Bible's techProfile lacks for that engine (bible-v2.mjs)
  */
 const none = () => [];

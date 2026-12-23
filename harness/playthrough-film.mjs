@@ -3,7 +3,7 @@
  * with their difference, the shots of the steps around it, filmstrip-2x2.png, som-debug.png, the newest save before it),
  * `watch` (a 2x2 sheet from a burst, or from the step shots), `mark` (numbered boxes from the entities' screenRect on a
  * copy of the shot, drawn here with harness/png.mjs: no second render in the game) and `judge` (a clip from the step
- * shots with ffmpeg when present; the frames go to the harness's own model route, review-ask.mjs askTool).
+ * shots with ffmpeg when present; the frames go to the harness's own model route, ask-model.mjs).
  */
 import fs from 'node:fs';
 import path from 'node:path';

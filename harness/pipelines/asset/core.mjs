@@ -13,14 +13,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isMain } from '../../is-main.mjs';
-import { REPO_ROOT, readRecentEvents } from '../../event.mjs';
-import { assetConfig, assetGateText, changedAssetFiles, isPreview, manifestRows, runAssetGate } from '../../asset-gate.mjs';
+import { REPO_ROOT } from '../../event.mjs';
+import { assetConfig, assetGateText, changedAssetFiles, isAssetTask, isPreview, manifestRows, runAssetGate } from '../../asset-gate.mjs';
 import { intakeVerdict, loadAssetWaivers, validateAssetIntake } from '../../asset-intake.mjs';
 import { readStyleLock } from '../../storyboard.mjs';
 import { readJson, writeJson } from '../../fsafe.mjs';
 import { flagOf } from '../../helpers.mjs';
 import { definePipeline, runPipeline, waivePipelineSync } from '../run.mjs';
-import { withOutputs } from '../outputs.mjs';
 import { classBudgets } from './budgets.mjs';
 import { catalogOfChange } from './catalog.mjs';
 import { evidenceOf } from './evidence.mjs';
@@ -42,14 +41,13 @@ function found(c, problems, more = {}) {
 }
 
 /**
- * The changed asset files. assets/staging/ is work in progress that has no ledger row yet: it is judged for a task on the
- * asset track and in a game that declares its asset paths, and left alone for any other task (as check-assets.mjs does).
+ * The changed asset files. assets/staging/ is work in progress that has no ledger row yet: it is judged for an asset
+ * task and in a game that declares its asset paths, and left alone for any other task (as check-assets.mjs does).
  */
 function selectFiles(c) {
   const all = changedAssetFiles(c.root, c.cfg, { files: c.files, base: c.base });
   if (!c.task || c.cfg.declared) return all;
-  const track = readRecentEvents(20000).filter((e) => e.type === 'task.added' && e.task === c.task).pop()?.meta?.track;
-  return track === 'asset' ? all : all.filter((f) => !f.startsWith(STAGING));
+  return isAssetTask(c.task) ? all : all.filter((f) => !f.startsWith(STAGING));
 }
 
 function checkLock(c) {
@@ -120,7 +118,7 @@ function checkCatalog(c) {
   return found(c, problems, { warn, data });
 }
 
-const pipeline = definePipeline({ domain: 'asset', collect: true, stages: withOutputs('asset', [
+const pipeline = definePipeline({ domain: 'asset', collect: true, stages: [
   { id: 'select', applies: (c) => { c.list = selectFiles(c); return some(c); }, run: (c) => ({ ok: true, data: { files: c.list } }) },
   { id: 'style-lock', run: checkLock,
     applies: (c) => {
@@ -137,7 +135,7 @@ const pipeline = definePipeline({ domain: 'asset', collect: true, stages: withOu
       c.catalog = catalogOfChange(c);
       return c.catalog.skip || true;
     } },
-], (c) => (some(c) === true ? shipped(c) : [])) });
+] });
 
 /** The run in the shape asset-gate.mjs prints, with the problems of every stage. */
 function resultOf(c, r) {

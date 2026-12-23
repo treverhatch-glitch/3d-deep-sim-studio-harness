@@ -2,7 +2,7 @@
 /**
  * scripts/balance-sweep.mjs — reads the balance report the game's C# simulator wrote, shows it and holds it to its rules.
  *   dotnet run --project tools/SimCli -- sweep --out report.json      in the game: plays many seeds, one tuning knob if asked
- *   npm run balance -- --from <report.json> [--write]                 the table; --write also keeps it in studio/balance/latest.md
+ *   npm run tune -- sweep --from <report.json> [--write]                 the table; --write also keeps it in studio/balance/latest.md
  * Exit 1 when a rule of the report fails (harness/balance-invariants.mjs says which seeds) or it can't be read. A proxy: a
  * person picks the number (studio/balance/decision-*.md).
  */
@@ -15,23 +15,38 @@ import { flagOf } from '../harness/helpers.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
 const opt = flagOf(argv);
-const fail = (text) => { console.error(`[balance] FAIL ${text}`); process.exitCode = 1; };
+const fail = (text) => {
+  console.error(`[balance] FAIL ${text}`);
+  process.exitCode = 1;
+};
 
 const COLUMNS = ['win rate', 'median win tick', 'fastest–slowest', 'lost', 'broken', 'in band'];
-const cells = (r) => [`${Math.round(r.winRate * 100)}%`, r.medianTick ?? '–', r.minTick === null ? '–' : `${r.minTick}–${r.maxTick}`,
-  r.lost, r.broken, r.inBand === null ? '–' : r.inBand ? 'yes' : 'no'];
+const cells = (r) => [
+  `${Math.round(r.winRate * 100)}%`,
+  r.medianTick ?? '–',
+  r.minTick === null ? '–' : `${r.minTick}–${r.maxTick}`,
+  r.lost,
+  r.broken,
+  r.inBand === null ? '–' : r.inBand ? 'yes' : 'no',
+];
 
 /** The report as the Markdown a person reads. */
 function tableOf(report) {
   const { sim, knob, current, rows, scenario, seeds } = report;
   const label = (r) => (r.value === null ? 'as shipped (current)' : `${r.value}${r.value === current ? ' (current)' : ''}`);
   return [
-    `# Balance sweep: ${sim} · ${knob ?? 'as shipped'}`, '',
-    `Scenario \`${scenario}\`, ${seeds.length} seeds.`, '',
-    `| ${[knob ?? 'tuning', ...COLUMNS].join(' | ')} |`, '|---:|---:|---:|---:|---:|---:|:---:|',
-    ...rows.map((r) => `| ${[label(r), ...cells(r)].join(' | ')} |`), '',
-    invariantTable(report), '',
-    'Proxy only. A person picks the final number in studio/balance/decision-YYYY-MM-DD.md.', '',
+    `# Balance sweep: ${sim} · ${knob ?? 'as shipped'}`,
+    '',
+    `Scenario \`${scenario}\`, ${seeds.length} seeds.`,
+    '',
+    `| ${[knob ?? 'tuning', ...COLUMNS].join(' | ')} |`,
+    '|---:|---:|---:|---:|---:|---:|:---:|',
+    ...rows.map((r) => `| ${[label(r), ...cells(r)].join(' | ')} |`),
+    '',
+    invariantTable(report),
+    '',
+    'Proxy only. A person picks the final number in studio/balance/decision-YYYY-MM-DD.md.',
+    '',
   ].join('\n');
 }
 
@@ -72,11 +87,14 @@ function readReport(file) {
 }
 
 try {
-  if (!opt('from')) throw new Error('--from <report.json> is needed: in the game, dotnet run --project tools/SimCli -- sweep --out report.json');
+  if (!opt('from'))
+    throw new Error('--from <report.json> is needed: in the game, dotnet run --project tools/SimCli -- sweep --out report.json');
   const report = readReport(opt('from'));
   const md = tableOf(report);
   console.log(argv.includes('--json') ? JSON.stringify(report, null, 2) : md);
   if (argv.includes('--write')) writeLatest(md);
   sayFailures(report);
   if (report.ok) console.log(`[balance] PASS every invariant holds for ${report.sim}`);
-} catch (err) { fail(err.message); }
+} catch (err) {
+  fail(err.message);
+}

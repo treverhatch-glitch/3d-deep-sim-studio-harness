@@ -4,16 +4,15 @@
  *   what the script says) -> gate (audio-gate.mjs checkFiles: each file measured,
  *   judged, and its warnings made failures where studio/audio.json is strict) -> capture (the mix WAVs a build left)
  * audioAtDone is task done's call (harness/done-gates.mjs), synchronous. Nothing at task done makes a capture: with no WAV
- * that stage is a skip that says so. captureAtLanding is the same check for the landing that made them.
+ * that stage is a skip that says so.
  * The record is .studio/records/audio/<task>.json.
  */
 import { REPO_ROOT, emitEvent } from '../../event.mjs';
-import { taskBase } from '../../done-check.mjs';
-import { inLaneCopy, laneDiff } from '../../worktree.mjs';
-import { recordGateRefusal } from '../../handback-facts.mjs';
-import { auditCaptures, audioGateText, changedSoundFiles, checkFiles, isSoundFile } from '../../audio-gate.mjs';
+import { taskBase } from '../../task-changes.mjs';
+import { inLaneCopy } from '../../main-root.mjs';
+import { laneDiff } from '../../worktree.mjs';
+import { audioGateText, changedSoundFiles, checkFiles } from '../../audio-gate.mjs';
 import { definePipeline, runPipelineSync, waivePipelineSync } from '../run.mjs';
-import { withOutputs } from '../outputs.mjs';
 import { checkVoice, voiceText } from './voice/stage.mjs';
 
 const said = (f, list) => list.map((x) => `${x.check} ${f.file}: ${x.why}`);
@@ -47,7 +46,7 @@ function voiced(c) {
   return ['none', 'skip'].includes(c.voice.status) ? c.voice.why : true;
 }
 
-const pipeline = definePipeline({ domain: 'audio', collect: true, stages: withOutputs('audio', [
+const pipeline = definePipeline({ domain: 'audio', collect: true, stages: [
   { id: 'select', run: (c) => ({ ok: true, data: { files: c.list } }),
     applies: (c) => { c.list = changedSoundFiles(c.root, c.change); return heard(c); } },
   { id: 'voice', applies: voiced,
@@ -55,7 +54,7 @@ const pipeline = definePipeline({ domain: 'audio', collect: true, stages: withOu
   { id: 'gate', applies: heard, run: gate },
   { id: 'capture', applies: captured,
     run: ({ res: { captures: k } }) => ({ ok: k.status === 'pass', why: k.problems.join('; ') || k.why, data: k }) },
-], (c) => (heard(c) === true ? c.list : [])) });
+] });
 
 /**
  * task done's audio gate: null = nothing blocks (printed when there was something to check), else the refusal.
@@ -78,19 +77,7 @@ export function audioAtDone(target, { agent = null, checkOnly = false, waive = n
   const names = r.failures.map((f) => f.why).join('; ');
   emitEvent({ type: 'task.not_done', agent: who, task: target.id, status: 'blocked',
     msg: `${target.id} not done yet: the audio gate failed (${names})`.slice(0, 400) });
-  if (!checkOnly) recordGateRefusal(target.id, { gates: [{ id: 'audio', ok: false }], text: `${text}\n[gates] FAIL audio` });
   const fix = 'npm run audio -- fix <file> trims, fades and sets the level; a clipped take needs a new take';
   return { error: 'audio-gate', audio: c.res || null, message: `${target.id} is not done: the audio gate fails.\n${text}\n`
     + `Fix the file (${fix}), commit, and run task done again (npm run audio -- check <file> checks it alone).` };
-}
-
-/**
- * After a landing: the captured mix against its targets (audio-gate.mjs auditCaptures), with { ok, alert, changed }.
- * files: what the landing changed. Sound landed and no build left a WAV: an alert and not ok, since nobody heard the mix.
- */
-export function captureAtLanding({ root = REPO_ROOT, files = [] } = {}) {
-  const res = auditCaptures(root);
-  const changed = files.filter(isSoundFile);
-  const unheard = res.status === 'skipped' && changed.length > 0;
-  return { ...res, changed, alert: unheard || res.status === 'fail', ok: res.status !== 'fail' && !unheard };
 }

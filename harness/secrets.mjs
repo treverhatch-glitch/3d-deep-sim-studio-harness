@@ -35,7 +35,7 @@ const PROVIDERS = [
 ];
 const SHARED = PROVIDERS.map(([re, kind]) => ({ re: new RegExp(re.source, 'g'), kind }));
 
-// 2.43.0: a key-shaped match glued inside a longer run of base64 characters is a piece of encoded data (an
+// A key-shaped match glued inside a longer run of base64 characters is a piece of encoded data (an
 // image pack, a font), not a key: "AKIA" plus 16 capitals turns up by chance in a few hundred KB of base64.
 // A real key stands on its own (quotes, =, space or a line edge around it).
 const B64 = /[A-Za-z0-9+/]/;
@@ -52,7 +52,7 @@ const mixed = (s) => /[a-z]/.test(s) && /[A-Z]/.test(s) && /\d/.test(s);
 // A Discord bot token's first part is the bot's numeric id in base64.
 const discordId = (s) => /^\d{17,21}$/.test(Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('latin1'));
 
-// PU-18 (P-040): shapes the provider list doesn't know. Each stands on its own (lookarounds), so a lookalike
+// Shapes the provider list doesn't know. Each stands on its own (lookarounds), so a lookalike
 // piece of a long base64 run never counts; `ok` throws out docs samples and filler. `value` (when set) is the
 // capture group that holds the secret, so scrub() keeps the name in front of it.
 const SHAPES = [
@@ -94,14 +94,17 @@ const SHAPES = [
 ];
 
 // --- Named secrets: KEY=value, "key": "value", key: value, key = "value" -----------------------------------
-const NAMED = /(token|secret|secret[_.-]?key|api[_.-]?key|private[_.-]?key|password|passwd|webhook(?:[_.-]?url)?)(["'`]?)[ \t]*(:=|=>|=(?!=)|:(?!:))[ \t]*/gi;
+const NAMED =
+  /(token|secret|secret[_.-]?key|api[_.-]?key|private[_.-]?key|password|passwd|webhook(?:[_.-]?url)?)(["'`]?)[ \t]*(:=|=>|=(?!=)|:(?!:))[ \t]*/gi;
 const NAME_CHAR = /[A-Za-z0-9_.$-]/;
 // Where an unquoted value may stand: an env/YAML/TOML/INI line that starts with the name (commented out too, a
 // YAML list item, a Dockerfile ENV/ARG), or a --flag=value.
 const LINE_LEAD = /^[ \t]*(?:(?:#+|\/\/|;)[ \t]*)?(?:export[ \t]+|set[ \t]+|env[ \t]+|arg[ \t]+|-[ \t]+|\$env:)?$/i;
 // In source code a literal secret is quoted; a bare value there is an identifier (x = module.SomeClass768Key).
-const CODE = /\.(?:py|pyi|js|mjs|cjs|jsx|ts|tsx|mts|cts|rb|go|java|kt|kts|cs|php|rs|swift|c|cc|h|hh|cpp|hpp|m|scala|lua|gd|dart|vue|svelte)$/i;
-const PLACEHOLDER = /^$|<[^>]*>|^\[.*\]$|^\{.*\}$|\$\{|\$\(|^\$|^%[^%]+%$|\{\{|process\.env|import\.meta|os\.environ|getenv|^env[.:(]|secrets\.|^vars\.|your|example|sample|dummy|fake|test|placeholder|changeme|change[-_]me|replace|insert|here|redacted|x{4,}|\*{3,}|todo|^(?:tbd|none|null|undefined)\b/i;
+const CODE =
+  /\.(?:py|pyi|js|mjs|cjs|jsx|ts|tsx|mts|cts|rb|go|java|kt|kts|cs|php|rs|swift|c|cc|h|hh|cpp|hpp|m|scala|lua|gd|dart|vue|svelte)$/i;
+const PLACEHOLDER =
+  /^$|<[^>]*>|^\[.*\]$|^\{.*\}$|\$\{|\$\(|^\$|^%[^%]+%$|\{\{|process\.env|import\.meta|os\.environ|getenv|^env[.:(]|secrets\.|^vars\.|your|example|sample|dummy|fake|test|placeholder|changeme|change[-_]me|replace|insert|here|redacted|x{4,}|\*{3,}|todo|^(?:tbd|none|null|undefined)\b/i;
 
 function entropy(s) {
   const n = {};
@@ -142,7 +145,7 @@ function looksRandom(v) {
 
 function namedSecrets(text, add, code) {
   NAMED.lastIndex = 0;
-  for (let m; (m = NAMED.exec(text)); ) {
+  for (let m; (m = NAMED.exec(text));) {
     let start = m.index;
     while (start > 0 && m.index - start < 120 && NAME_CHAR.test(text[start - 1])) start -= 1;
     const name = text.slice(start, m.index + m[1].length);
@@ -171,23 +174,32 @@ function namedSecrets(text, add, code) {
     if (/:\/\//.test(value)) {
       // A webhook address carries its secret in the path or query; any other address is just an address.
       if (!/webhook/i.test(m[1])) continue;
-      secret = value.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '').split(/[/?&=#]/).some(looksRandom);
+      secret = value
+        .replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '')
+        .split(/[/?&=#]/)
+        .some(looksRandom);
     } else secret = looksRandom(value);
-    if (secret) add(from, value.length, `named-secret (${name.replace(/^[-$]+/, '').split('.').pop().slice(0, 40)})`);
+    if (secret)
+      add(
+        from,
+        value.length,
+        `named-secret (${name
+          .replace(/^[-$]+/, '')
+          .split('.')
+          .pop()
+          .slice(0, 40)})`,
+      );
   }
 }
 
 // --- Tokens wrapped in base64 -------------------------------------------------------------------------------
 // A whole quoted value, or a whole assigned value, of 40-400 base64 characters. A run inside a longer run never
 // matches (the lookarounds), so image packs and fonts are not decoded.
-const WRAPPED = [
-  /(["'`])([A-Za-z0-9+/_-]{40,400}={0,2})\1/g,
-  /[:=][ \t]*()([A-Za-z0-9+/_-]{40,400}={0,2})(?![A-Za-z0-9+/_=-])/g,
-];
+const WRAPPED = [/(["'`])([A-Za-z0-9+/_-]{40,400}={0,2})\1/g, /[:=][ \t]*()([A-Za-z0-9+/_-]{40,400}={0,2})(?![A-Za-z0-9+/_=-])/g];
 function wrappedSecrets(text, add) {
   for (const re of WRAPPED) {
     re.lastIndex = 0;
-    for (let m; (m = re.exec(text)); ) {
+    for (let m; (m = re.exec(text));) {
       const at = m.index + m[0].indexOf(m[2]);
       if (/base64,$/i.test(text.slice(Math.max(0, at - 7), at))) continue; // a data: URI
       const bytes = Buffer.from(m[2].replace(/-/g, '+').replace(/_/g, '/'), 'base64');
@@ -206,14 +218,17 @@ function wrappedSecrets(text, add) {
 function tokens(text, add, glued) {
   for (const { re, kind } of SHARED) {
     re.lastIndex = 0;
-    for (let m; (m = re.exec(text)); ) {
-      if (!m[0]) { re.lastIndex += 1; continue; }
+    for (let m; (m = re.exec(text));) {
+      if (!m[0]) {
+        re.lastIndex += 1;
+        continue;
+      }
       if (glued || !gluedInBase64(text, m.index, m[0].length)) add(m.index, m[0].length, kind);
     }
   }
   for (const { re, kind, ok, value } of SHAPES) {
     re.lastIndex = 0;
-    for (let m; (m = re.exec(text)); ) {
+    for (let m; (m = re.exec(text));) {
       if (!ok(m)) continue;
       // The value group ends the match (the AWS shapes), so it sits at the end of m[0].
       if (value) add(m.index + m[0].length - m[value].length, m[value].length, kind);
@@ -247,7 +262,9 @@ export function scrub(text) {
     hits += 1;
     return '[removed]';
   });
-  const spans = findSecrets(s, { glued: true }).map((f) => [f.index, f.index + f.length]).sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  const spans = findSecrets(s, { glued: true })
+    .map((f) => [f.index, f.index + f.length])
+    .sort((a, b) => a[0] - b[0] || b[1] - a[1]);
   const merged = [];
   for (const [a, b] of spans) {
     const last = merged[merged.length - 1];

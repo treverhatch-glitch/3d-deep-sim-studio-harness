@@ -33,7 +33,7 @@ export const landSettings = (name) => ({
   target: TARGET, folder: `engine/${name}`, cwd: `engine/${name}`, timeoutMin: 120,
 });
 
-/** The rules checks of the game (harness/game-gates.mjs runs them). */
+/** The rules checks of the game. */
 export const ruleGates = (name) => ({
   gates: ['golden', 'playtest', 'soak'].map((id) => ({ id, command: `node harness/sim-gates.mjs ${id} engine/${name}`, required: true,
     paths: [`engine/${name}/`] })),
@@ -49,10 +49,10 @@ function readme(name) {
   return [`# ${name}`, '',
     'A Unity game. Its rules are the plain C# in `Assets/Sim`: the editor, .NET and the build run that one copy.', '',
     '| To | Run, from the studio |', '| --- | --- |',
-    '| test the rules, no editor | `npm run engine:sim` |',
+    '| test the rules, no editor | `npm run engine -- sim` |',
     `| play the rules on fixed seeds | \`node harness/sim-gates.mjs golden engine/${name}\` (also \`playtest\`, \`soak\`) |`,
     `| record a rule change that was meant | \`node harness/sim-gates.mjs golden engine/${name} --update\` |`,
-    '| run everything in the editor | `npm run engine:gate` |',
+    '| run everything in the editor | `npm run engine -- gate` |',
     `| land a branch on \`${TARGET}\` | the train does it with \`harness/land.mjs\` |`, ''].join('\n');
 }
 
@@ -152,6 +152,6 @@ export async function newUnityGame({ root, name, keepActive = false, env = proce
   return { ok: true, lines: [...lines,
     say(`engine/${name}/ is its own git repository, branch ${TARGET}; lanes land there with harness/land.mjs`),
     say(`game/${name}/studio.gates.json: golden, playtest and soak on the C# sim`), '', 'Next:',
-    '  npm run verify           every check that needs no editor', '  npm run engine:gate      the same project in the Unity editor',
+    '  npm run verify           every check that needs no editor', '  npm run engine -- gate      the same project in the Unity editor',
     ...(keepActive ? [`  studio/game.json still names the game it named: set "game": "${name}" when ready`] : [])] };
 }

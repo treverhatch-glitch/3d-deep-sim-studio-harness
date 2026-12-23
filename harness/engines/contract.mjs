@@ -4,7 +4,7 @@
  *   project.mjs     projectOf(name)     reads a project's files as text; starts nothing
  *   editor.mjs      editorOf(name)      starts the engine: tests, builds, the project checks, the warm editor
  *   player.mjs      playerOf(name)      starts a built game: the smoke run, the pictures
- *   pipelines.mjs   pipelineAdapters(kind)   the engine's side of the validation and visual pipelines
+ *   pipelines.mjs   pipelineAdapters(kind)   the engine's side of the project checks
  * To add an engine: a folder harness/engines/<name>/ with project.mjs, editor.mjs, player.mjs and pipelines.mjs that export the parts
  * below, and a line for it in each door. adapterProblems() says what is missing; qa/verify-engine-contract.mjs runs it on every engine.
  */
@@ -17,9 +17,11 @@ export const CONTRACT = Object.freeze({
     modules: '{ scan, at, ownerOf, resolve, graph, graphOf } over the compiled units (an assembly definition, a module)',
     writeIds: 'writeIds(dir, options) → gives files the engine needs an id for their missing id file',
     syntax: 'syntax(dir, files) → source that cannot be parsed, by file and line',
+    notTheWork: 'notTheWork(text) → what in an editor\'s output says the machine failed and not the work, or \'\'',
+    'laneReady?': 'laneReady({ repo, dir }) → makes a new work copy ready to open (a warm import cache); its answer is said',
     'lint?': 'lint(options) → a fast look at changed scenes and assets, for the stop hook',
     shipped: '{ files, packages, stripping } of a build: what a licence or disclosure list must name',
-    quarantine: '{ filter, unsafe, positive, editMode, env }: how the test runner is told to leave a test out',
+    quarantine: '{ filter, env }: how the test runner is told to leave a test out',
   },
   editor: {
     version: 'version(dir) → the editor version the project is pinned to',
@@ -30,7 +32,7 @@ export const CONTRACT = Object.freeze({
     statics: '{ stage, config, purity, drift }: every check of the project\'s text',
     validators: 'validators(options) → the project validators in one editor run',
     limitMin: 'the minutes after which any editor run is ended',
-    service: 'service() → a promise of { editorServicePass, editorServiceBusy, warmLandEnv }: the editor that stays open',
+    service: 'service() → a promise of { startEditor, checkBranch }: the editor that stays open',
   },
   player: {
     smoke: '{ run, infoFile }: starts a built player and presses through it',
@@ -38,8 +40,6 @@ export const CONTRACT = Object.freeze({
   },
   pipelines: {
     validation: 'the stages of harness/pipelines/unity-validation/core.mjs for one lane',
-    visual: 'the stages of harness/pipelines/visual-qa/core.mjs for one landing',
-    visualPaths: '{ graphicsOf, projectOf }: which changed paths can change a picture',
   },
 });
 

@@ -1,6 +1,6 @@
 /**
  * harness/engines/unity/checks/fonts.mjs — which characters a font file has and how wide each is,
- * read from its tables (cmap, head, hhea, hmtx) for the language rules (unity-l10n.mjs).
+ * read from its tables (cmap, head, hhea, hmtx) for the language rules (l10n.mjs).
  *   readFont(buffer) -> { faces, has(code), width(text) }   a TrueType, OpenType or collection file; throws on any other
  * width is in ems, the sum of the glyphs' advances, or null when a glyph is missing. Kerning and shaping are not in it.
  */

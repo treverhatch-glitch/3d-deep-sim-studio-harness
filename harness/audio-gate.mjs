@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { REPO_ROOT } from './event.mjs';
 import { readJson } from './fsafe.mjs';
 import { slashRel as slash, walkFiles, relPosix } from './helpers.mjs';
-import { globRe } from './merge-lane.mjs';
+import { globRe } from './globs.mjs';
 import { AUDIO_EXT, readSound } from './audio-wav.mjs';
 import { measureSound } from './audio-measure.mjs';
 import { verifySnapshotDucking } from './audio-capture.mjs';

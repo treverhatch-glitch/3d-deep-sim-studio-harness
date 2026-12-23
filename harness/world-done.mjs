@@ -10,8 +10,9 @@
 import path from 'node:path';
 import { emitEvent, REPO_ROOT } from './event.mjs';
 import { worldConfig, walkOnce, walkLines } from './world-walk.mjs';
-import { inLaneCopy, laneDiff } from './worktree.mjs';
-import { taskChanges, startedAt } from './done-check.mjs';
+import { inLaneCopy } from './main-root.mjs';
+import { laneDiff } from './worktree.mjs';
+import { taskChanges, startedAt } from './task-changes.mjs';
 import { reachGate } from './walkable-gate.mjs';
 
 const under = (f, paths) => paths.some((p) => f === p || f.startsWith(`${p}/`));
@@ -46,7 +47,7 @@ export function walkableAtDone(target, { agent = null } = {}) {
     msg: `${target.id} not done yet: the walk check fails (${r.runs.filter((x) => x.code).map((x) => x.level).join(', ')})`
       .slice(0, 400) });
   return { error: 'walkable', message: `${target.id} is not done: the walk check fails.\n${r.message}\nFix the level (or its nav file),`
-    + ' commit, and run task done again (npm run world -- walk runs the check).' };
+    + ' commit, and run task done again (npm run engine -- world walk runs the check).' };
 }
 
 /** What failed, by object: off points (spawns, must goals) and must goals no spawn reaches; 'walk' for the rest. */

@@ -6,12 +6,11 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { cutFor } from './spend-budget.mjs';
+import { readPaid, spendStop } from './money.mjs';
 import { paidToday, targetConfig } from './asset-target.mjs';
 import { TARGET_PROVIDERS, spendLine } from './asset-target-providers.mjs';
 import { settlePicture } from './asset-target-image.mjs';
 import { encodePng } from './png.mjs';
-import { readUsage } from './vertex.mjs';
 
 const ASSET = 'storyboard';
 /** The lowercase hex SHA-256 of a string or Buffer. */
@@ -28,7 +27,7 @@ function mockPng({ prompt, seed }) {
 /** Paid storyboard frames made today (UTC), from their spend lines (a round made again overwrites its manifest). */
 function paidFramesToday(root, now) {
   const since = Date.parse(`${new Date(now).toISOString().slice(0, 10)}T00:00:00Z`);
-  return readUsage({ root, since }).filter((l) => l.kind === 'image' && l.asset === ASSET).length;
+  return readPaid({ root, since }).filter((l) => l.kind === 'image' && l.asset === ASSET).length;
 }
 
 /** Why a paid picture may not be made now (the day's cap, the spend budget), or ''. */
@@ -37,7 +36,7 @@ function paidRefusal(root, cfg, now) {
   if (n + 1 > cfg.maxPerDay) {
     return `${n} paid pictures today: one more would pass maxPerDay ${cfg.maxPerDay} (studio/vault.json target.maxPerDay)`;
   }
-  return cutFor(['vertex', 'VERTEX_API_KEY']) || '';
+  return spendStop(['vertex', 'VERTEX_API_KEY'], { now });
 }
 
 /** A frame maker for one provider: { provider, generateFrame }; generateFrame gives { ok: true, ...facts } | { ok: false, why }. */

@@ -13,7 +13,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { craftConfig, unityStaticStage } from '../craft.mjs';
-import { laneOwnership } from '../../../pipelines/lane-hardware/lifecycle.mjs';
 import { laneCatalog } from '../../../pipelines/asset/catalog.mjs';
 import { laneSounds } from '../../../pipelines/audio/lane.mjs';
 import { csharpSyntax } from './csharp-syntax.mjs';
@@ -126,9 +125,6 @@ const l10n = (c, project) => againstBase(c, project, (dir) => l10nRules(dir, cra
 const releaseText = (c, project) => againstBase(c, project, (dir) => releaseRules(dir));
 const packages = (c, project) => againstBase(c, project, (dir) => manifestRules(dir));
 
-/** Test classes no system lane would run (harness/pipelines/lane-hardware). */
-const systemLanes = (c, project) => againstBase(c, project, (dir) => laneOwnership({ root: c.root, dir }));
-
 /** Is the C# the lane changed well-formed? Decided from its text, so a slip is found before Unity starts. */
 function csharpText(c, project) {
   const files = c.paths.filter((x) => x.startsWith(project) && /\.cs$/i.test(x)).map((x) => x.slice(project.length));
@@ -200,6 +196,6 @@ function cleanup({ scratch }) {
   }
 }
 
-export const unity = Object.freeze({ projectsOf, staticStage, csharpText, systemLanes, artCatalog, sounds,
+export const unity = Object.freeze({ projectsOf, staticStage, csharpText, artCatalog, sounds,
   playStatics, textAssets,
   saves, l10n, releaseText, packages, editorApplies, editorValidators, cleanup });

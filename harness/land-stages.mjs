@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { protectedAtLand } from './base-judge.mjs';
 import { git, onPath } from './helpers.mjs';
-import { goldenEdits, GOLDEN, rulesNotGreen, skipsMore, takenAway } from './land-kept.mjs';
+import { goldenEdits, GOLDEN, skipsMore, takenAway } from './land-kept.mjs';
 import { holdoutStage } from './holdout-land.mjs';
 import { JUDGES, simGate } from './sim-gates.mjs';
 import { editorOf } from './engines/editor.mjs';
@@ -42,11 +42,6 @@ function targetSim({ dir, base, head }) {
 
 function simStage(at) {
   const { dir, env } = at;
-  if (env.STUDIO_RULES_GREEN) {
-    const why = rulesNotGreen(at, env.STUDIO_RULES_GREEN);
-    if (!why) return { skipped: true, why: 'the rules check of this tree is green' };
-    at.log(`[land] STUDIO_RULES_GREEN is not honoured: ${why}; the rules run`);
-  }
   if (!onPath(editorOf().dotnet())) return { skipped: true, why: 'no .NET SDK here: Edit Mode runs the sim\'s tests in the editor' };
   const r = editorOf().sim(dir, { log: () => {} });
   if (!r.ok) return { ok: false, total: r.total, why: some(r.problems || []) };
@@ -80,11 +75,9 @@ function validatorStage({ root, engine, dir, env }) {
   return { ok: !failures.length, total: r.results.length, failures, why: some(failures) };
 }
 
-function tests(at, platform, extraArgs) {
-  const named = extraArgs.includes('-testFilter');
-  if (at.quarantine && named) at.log('[quarantine] not honoured: this run already has a -testFilter');
-  else if (at.quarantine) at.log('[quarantine] honoured');
-  const args = at.quarantine && !named ? [...extraArgs, '-testFilter', at.quarantine] : extraArgs;
+function tests(at, platform) {
+  if (at.quarantine) at.log(`[land] left out of ${platform}: ${at.quarantine}`);
+  const args = at.quarantine ? ['-testFilter', at.quarantine] : [];
   const allowEmpty = editorOf().tests.allowEmpty(platform, { root: at.root });
   const r = editorOf().tests.run(at.dir, platform, { extraArgs: args, allowEmpty, heavyRoot: at.root, log: at.log });
   const failures = (r.results?.failures || []).map((f) => f.name);
@@ -95,25 +88,11 @@ function tests(at, platform, extraArgs) {
   return { ok: !more, total, failures, why: more };
 }
 
-const words = (s) => (String(s || '').match(/"[^"]*"|\S+/g) || []).map((w) => w.replace(/^"|"$/g, ''));
-
-function editStage(at) {
-  const asked = at.env.STUDIO_UNITY_EDITMODE_ARGS || '';
-  return asked === 'SKIP' ? { skipped: true, why: 'its tests ran already for this tree' } : tests(at, 'EditMode', words(asked));
-}
-
-function playStage(at) {
-  const mode = at.env.STUDIO_PLAY_MODE || 'full';
-  if (mode === 'skip') return { skipped: true, why: 'the train says this change reaches no Play Mode test' };
-  const filter = mode === 'focus' ? at.env.STUDIO_UNITY_PLAYMODE_ARGS || at.env.STUDIO_PLAY_FILTER || '' : '';
-  if (mode === 'focus' && !filter) return { ok: false, why: 'Play Mode focus with no list of tests' };
-  if (!filter) return tests(at, 'PlayMode', []);
-  return tests(at, 'PlayMode', filter.includes('-testFilter') ? words(filter) : ['-testFilter', filter]);
-}
+const editStage = (at) => tests(at, 'EditMode');
+const playStage = (at) => tests(at, 'PlayMode');
 
 function buildStage(at) {
   const r = editorOf().build(at.dir, at.cfg.landBuild, { env: at.env, heavyRoot: at.root, log: at.log });
-  at.log(`[post-land] editorOf().build ${r.ok ? 'green' : 'red'}`);
   const output = r.out && path.resolve(at.dir, at.cfg.landBuild === 'windows' ? 'Build/Windows/Game.exe' : 'Build/WebGL/index.html');
   return { ok: r.ok, why: some(r.problems || []), ...(r.ok ? { output } : {}) };
 }

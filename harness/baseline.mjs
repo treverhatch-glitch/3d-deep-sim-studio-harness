@@ -7,43 +7,29 @@
  *   3. a red trunk: `npm run task -- trunk red --by <name> --why "<why>"`. While red, only fix tasks start (a title
  *      starting Fix/Bug/Hotfix/Repair/Revert, or a [fix] or [bug] tag). `npm run task -- trunk green --by <name>` ends it.
  */
-import fs from 'node:fs';
 import path from 'node:path';
-import { REPO_ROOT, STUDIO_STATE_DIR, emitEvent } from './event.mjs';
-import { writeAtomic, readJson } from './fsafe.mjs';
+import { STUDIO_STATE_DIR } from './event.mjs';
+import { readJson } from './fsafe.mjs';
 
 const BASE_DIR = () => path.join(STUDIO_STATE_DIR, 'baseline');
-const TRUNK_FILE = () => path.join(STUDIO_STATE_DIR, 'trunk.json');
 const ANSI = /\u001b\[[0-9;]*m/g;
 
 /** Failing test names from a check's output (Vitest, Jest, Node test, pytest, gdUnit-style lines). */
 export function failingTests(output) {
   const out = new Set();
-  for (const raw of String(output || '').replace(ANSI, '').split(/\r?\n/)) {
+  for (const raw of String(output || '')
+    .replace(ANSI, '')
+    .split(/\r?\n/)) {
     const m = raw.match(/^\s*(?:FAIL|FAILED|×|✗|✖|not ok \d+)\s+(?:-\s+)?(.+?)\s*$/);
     if (!m) continue;
-    const name = m[1].replace(/\s+\d+(?:\.\d+)?\s*m?s$/, '').replace(/\s+\[[^\]]*\]$/, '').replace(/\s+/g, ' ').trim();
+    const name = m[1]
+      .replace(/\s+\d+(?:\.\d+)?\s*m?s$/, '')
+      .replace(/\s+\[[^\]]*\]$/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
     if (name && !/^(Tests?|Test Files|Suites?)\b/.test(name)) out.add(name);
   }
   return [...out].slice(0, 300);
-}
-
-/** The studio's last full check record (the same one the done-check reads), or null. */
-export function lastRecord(owner = process.env.STUDIO_LOCK_OWNER) {
-  const abs = (rel) => path.join(REPO_ROOT, rel);
-  const own = owner && /^[\w.-]+$/.test(owner) ? `.studio/gates/${owner}-full.json` : null;
-  for (const f of [own, '.studio/gates-last-full.json', '.studio/gates-last.json']) if (f && fs.existsSync(abs(f))) return readJson(abs(f));
-  return null;
-}
-
-/** Record what was red when a task was claimed. Returns the record, or null with nothing to compare against. */
-export function recordBaseline(taskId, rec = lastRecord(null)) {
-  if (!/^T-\d+$/.test(String(taskId || '')) || !rec?.rows) return null;
-  const red = rec.rows.filter((r) => r.required && !r.ok).map((r) => ({ id: r.id, failures: Array.isArray(r.failures) ? r.failures : null }));
-  const b = { task: taskId, at: new Date().toISOString(), from: { at: rec.at || null, head: rec.head || null, partial: Boolean(rec.partial) }, red };
-  writeAtomic(path.join(BASE_DIR(), `${taskId}.json`), `${JSON.stringify(b, null, 2)}\n`, { fsync: false });
-  if (red.length) emitEvent({ type: 'task.baseline', agent: 'gates', task: taskId, msg: `${taskId}: ${red.length} check(s) already red at claim (${red.map((r) => r.id).join(', ')}); the done-check won't blame the task for those`, meta: { red: red.map((r) => r.id) } });
-  return b;
 }
 
 export const readBaseline = (taskId) => readJson(path.join(BASE_DIR(), `${taskId}.json`));
@@ -59,44 +45,17 @@ export function judgeRed(rows, base) {
   const excused = [];
   for (const r of red) {
     const b = was.get(r.id);
-    if (!b) { fresh.push({ id: r.id, failures: r.failures || null }); continue; }
+    if (!b) {
+      fresh.push({ id: r.id, failures: r.failures || null });
+      continue;
+    }
     if (Array.isArray(r.failures) && r.failures.length && Array.isArray(b.failures) && b.failures.length) {
       const before = new Set(b.failures);
       const added = r.failures.filter((f) => !before.has(f));
       if (added.length) fresh.push({ id: r.id, failures: added });
       else excused.push({ id: r.id, why: `the same ${r.failures.length} failing test(s) as at claim` });
-    } else excused.push({ id: r.id, why: 'already red at claim (no test names to compare, so new failures inside it can\'t be told apart)' });
+    } else
+      excused.push({ id: r.id, why: "already red at claim (no test names to compare, so new failures inside it can't be told apart)" });
   }
   return { fresh, excused };
 }
-
-/** The trunk's state: { red, why, by, source }, as a person set it. */
-export function trunkState(root = REPO_ROOT) {
-  const manual = readJson(path.join(root, '.studio', 'trunk.json'));
-  if (manual?.state === 'red') return { red: true, why: manual.why || 'marked red', by: manual.by || null, source: 'manual' };
-  if (manual?.state === 'green') return { red: false, why: '', by: manual.by || null, source: 'manual' };
-  return { red: false, why: '', by: null, source: null };
-}
-
-export function setTrunk(state, { by, why = '' } = {}) {
-  if (!['red', 'green'].includes(state)) return { ok: false, message: 'npm run task -- trunk red|green --by <name> [--why "<why>"]' };
-  if (!by) return { ok: false, message: 'Say who: --by <name>.' };
-  const rec = { state, by, why, at: new Date().toISOString() };
-  writeAtomic(TRUNK_FILE(), `${JSON.stringify(rec, null, 2)}\n`);
-  emitEvent({ type: `trunk.${state}`, agent: by, to: 'producer', status: state === 'red' ? 'blocked' : 'ok', msg: state === 'red' ? `Trunk marked red by ${by}${why ? `: ${why}` : ''}. Only fix tasks start until it is green.` : `Trunk marked green by ${by}. All tasks can start again.` });
-  return { ok: true, trunk: rec };
-}
-
-/**
- * A task that fixes the trunk (its title or tags say so). 2.67.0 (B-38): `ownerTypeOf` (harness/reclassify.mjs
- * ownerType) lets a valid owner type outrank the title: an owner "bug" is a fix task whatever the title, any
- * other owner type is not (a "Fix …" title the owner made "docs" no longer starts on a red trunk).
- */
-export const isFixTask = (t, ownerTypeOf = null) => {
-  if (typeof ownerTypeOf === 'function' && t?.id) {
-    let o = null;
-    try { o = ownerTypeOf(t.id); } catch { o = null; }
-    if (o?.type) return o.type === 'bug';
-  }
-  return /^\s*(fix|bug|hotfix|repair|revert)\b/i.test(String(t?.title || '')) || /\[(fix|bug)(:[^\]]*)?\]/i.test(String(t?.title || ''));
-};

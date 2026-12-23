@@ -8,7 +8,7 @@ export const ENGINES = {
     state: 'what this harness is built for',
     cost: 'an editor run on the first import, then seconds with .NET',
     why: 'C# is easy for agents and batch-mode tests work. The sim is a pure C# assembly that .NET tests without '
-      + 'the editor or a licence (npm run engine:sim), so most changes never wait for Unity.',
+      + 'the editor or a licence (npm run engine -- sim), so most changes never wait for Unity.',
     watch: 'Scenes and prefabs are YAML with GUIDs that agents break easily (the template builds its scene in code); the '
       + 'editor gate needs an install and an active licence on each machine that runs it; check the licence and seat '
       + 'terms.',

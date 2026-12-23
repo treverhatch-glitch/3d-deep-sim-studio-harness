@@ -25,7 +25,7 @@ import { generate, GENERATORS } from '../../generators.mjs';
 import { cut, sha256File, sha256Hex } from '../../helpers.mjs';
 import { readCatalog } from '../../pipelines/asset/catalog.mjs';
 import { BOOK_EXT, compileSheet } from '../../pipelines/asset/sprite-sheet.mjs';
-import { projectDirOf } from '../../pipelines/lane-hardware/lifecycle.mjs';
+import { projectDirOf } from '../../engine-tracks.mjs';
 import { readStyleDna } from '../../style-dna.mjs';
 import { underHeavy } from './unity.mjs';
 import { heldLock, runEditor } from './run.mjs';
@@ -140,7 +140,7 @@ function approvedOf(root, rec) {
   const d = findDesign(rec.design);
   if (!d) return no(`its design ${rec.design} is gone from the Asset studio`);
   if (d.status !== 'approved') {
-    return no(`${d.id} is ${d.status}: a person approves it in the console or with npm run art --`
+    return no(`${d.id} is ${d.status}: a person approves it in the console or with npm run asset -- art --`
       + ` approve ${d.id} --by <name>`, { waits: true });
   }
   const abs = path.join(root, d.file);
@@ -183,7 +183,7 @@ export function prefabAsset(o, { root = REPO_ROOT, env = process.env, deps = {} 
     return no(`nothing called ${o.name || '(no name)'} was generated:`
       + ` npm run asset -- generate ${o.name || '<name>'} --kind … --prompt "…"`);
   }
-  const project = o.project ? path.resolve(root, o.project) : projectDirOf(root);
+  const project = o.project ? path.resolve(root, o.project) : projectDirOf(root, 'unity');
   if (!project || !fs.existsSync(path.join(project, 'Assets'))) return no('there is no engine project to put it in');
   const a = approvedOf(root, rec);
   if (!a.ok) return a;

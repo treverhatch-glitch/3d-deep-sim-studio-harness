@@ -19,33 +19,41 @@ import { foldCase, realOrResolved } from './helpers.mjs';
 import { loadStudioEnvAtStart } from './dotenv.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+/** The event log rolls over at this size. */
+const MAX_MB = 25;
 export const REPO_ROOT = path.resolve(__dirname, '..');
-// 2.79 (b): in a lane copy (<main>/.lanes/<name>) whose .studio is a link to main's, or is missing, the state dir is main's:
+// In a lane copy (<main>/.lanes/<name>) whose .studio is a link to main's, or is missing, the state dir is main's:
 // a process that outlives its copy then never makes .lanes/<name>/.studio again. Anywhere else REPO_ROOT/.studio.
 export const STUDIO_STATE_DIR = (() => {
   const own = path.join(REPO_ROOT, '.studio');
-  if (/^own$/i.test(String(process.env.STUDIO_LANE_EVENTS || '').trim())) return own; // 2.78.2 (e): the copy's own log
   try {
     const m = REPO_ROOT.replace(/\\/g, '/').match(/^(.*)\/\.lanes\/[^/]+$/);
     if (!m || !fs.statSync(path.join(m[1], '.git')).isDirectory()) return own;
     let linked = false;
-    try { linked = fs.lstatSync(own).isSymbolicLink(); } catch (e) { if (e.code === 'ENOENT') linked = true; }
+    try {
+      linked = fs.lstatSync(own).isSymbolicLink();
+    } catch (e) {
+      if (e.code === 'ENOENT') linked = true;
+    }
     return linked ? path.join(path.resolve(m[1]), '.studio') : own;
-  } catch { return own; }
+  } catch {
+    return own;
+  }
 })();
 
 // Studio settings from .env (STUDIO_*, HUB_*, AGENT_*, PLAYTEST_*), so every command sees the same backup folder,
-// Producer name and caps. Keys are read only by the router. A value already in the environment wins. Who a shell is
+// Producer name and caps. A value already in the environment wins. Who a shell is
 // (STUDIO_LOCK_OWNER, STUDIO_ROLE, ...) is never taken from the shared .env: a warning names the line instead
 // (harness/dotenv.mjs). The last non-empty line for a name wins. Values taken from the file are noted
-// (STUDIO_ENV_FROM_FILE) so long-running loops can re-read .env (harness/env-reload.mjs) without overriding a person.
+// (STUDIO_ENV_FROM_FILE) so a child knows them from what a person set in the shell.
 loadStudioEnvAtStart(path.join(REPO_ROOT, '.env'));
 /**
  * Who is acting, for attribution: an explicit name, then STUDIO_AGENT, then STUDIO_LOCK_OWNER (set by
  * the launcher and kickoff), then the Producer's name. An agent's notes and tasks are its own, never
  * credited to the Producer because STUDIO_PRODUCER_NAME happens to be set in .env.
  */
-export const actor = (explicit = null) => explicit || process.env.STUDIO_AGENT || process.env.STUDIO_LOCK_OWNER || process.env.STUDIO_PRODUCER_NAME || 'producer';
+export const actor = (explicit = null) =>
+  explicit || process.env.STUDIO_AGENT || process.env.STUDIO_LOCK_OWNER || process.env.STUDIO_PRODUCER_NAME || 'producer';
 
 export const DEFAULT_EVENTS_FILE = path.join(STUDIO_STATE_DIR, 'events.jsonl');
 
@@ -55,38 +63,54 @@ const boardMemo = new Map();
  * The checkout whose board this one writes to: REPO_ROOT itself, except in a lane copy (a folder at
  * <main>/.lanes/<name> that is a git worktree of <main>), where it is the main checkout. Read from the files git keeps,
  * no git process, and never from STUDIO_MAIN_ROOT, which a lane's own shell can set. A hand-made copy has no .studio/
- * link to main's, so its events would go to a log nobody reads. STUDIO_LANE_EVENTS=own: the copy's own log.
+ * link to main's, so its events would go to a log nobody reads.
  */
-export function boardRoot(root = REPO_ROOT, env = process.env) {
-  if (/^own$/i.test(String(env.STUDIO_LANE_EVENTS || '').trim())) return root;
+export function boardRoot(root = REPO_ROOT) {
   if (boardMemo.has(root)) return boardMemo.get(root);
   let main = root;
   try {
-    const m = String(root).replace(/\\/g, '/').match(/^(.*)\/\.lanes\/[^/]+\/?$/);
+    const m = String(root)
+      .replace(/\\/g, '/')
+      .match(/^(.*)\/\.lanes\/[^/]+\/?$/);
     const dotGit = path.join(root, '.git');
-    // 2.79 (b): a lane folder whose .git is gone (the copy was removed while a process still ran from it, or a leftover
+    // A lane folder whose .git is gone (the copy was removed while a process still ran from it, or a leftover
     // folder) still belongs to <main> by its path: nothing may make .lanes/<name>/.studio.
     let gone = false;
-    if (m) { try { fs.statSync(dotGit); } catch (e) { gone = e.code === 'ENOENT'; } }
+    if (m) {
+      try {
+        fs.statSync(dotGit);
+      } catch (e) {
+        gone = e.code === 'ENOENT';
+      }
+    }
     if (gone && fs.statSync(path.join(path.resolve(m[1]), '.git')).isDirectory()) main = path.resolve(m[1]);
     else if (m && fs.statSync(dotGit).isFile()) {
       const gd = (fs.readFileSync(dotGit, 'utf8').match(/^gitdir:\s*(.+?)\s*$/m) || [])[1];
       const cand = path.resolve(m[1]);
       const mainGit = path.join(cand, '.git');
-      if (gd && fs.statSync(mainGit).isDirectory() && realOr(path.dirname(path.resolve(root, gd))) === realOr(path.join(mainGit, 'worktrees'))) main = cand;
+      if (
+        gd &&
+        fs.statSync(mainGit).isDirectory() &&
+        realOr(path.dirname(path.resolve(root, gd))) === realOr(path.join(mainGit, 'worktrees'))
+      )
+        main = cand;
     }
-  } catch { main = root; }
+  } catch {
+    main = root;
+  }
   boardMemo.set(root, main);
   return main;
 }
 
 export function getEventPaths() {
-  // 2.78.2 (item 7c): a lane copy's events go to the main checkout's log (boardRoot), also a relative AGENT_EVENTS_FILE
+  // A lane copy's events go to the main checkout's log (boardRoot), also a relative AGENT_EVENTS_FILE
   // (.env.example's .studio/events.jsonl, which a lane copy's copied .env carries); an absolute one is used as given.
   const board = boardRoot();
   const primary = process.env.AGENT_EVENTS_FILE
     ? path.resolve(board, process.env.AGENT_EVENTS_FILE)
-    : board === REPO_ROOT ? DEFAULT_EVENTS_FILE : path.join(board, '.studio', 'events.jsonl');
+    : board === REPO_ROOT
+      ? DEFAULT_EVENTS_FILE
+      : path.join(board, '.studio', 'events.jsonl');
 
   // Mirror only when explicitly requested. Do not share /tmp across clones.
   const mirrors = [];
@@ -103,15 +127,8 @@ export function getEventPaths() {
  */
 export function emitEvent(partial = {}) {
   const now = new Date().toISOString();
-  const durationMs =
-    partial.durationMs != null
-      ? Number(partial.durationMs)
-      : partial.latencyMs != null
-      ? Number(partial.latencyMs)
-      : null;
-  const startedAt =
-    partial.startedAt ||
-    (durationMs != null ? new Date(Date.now() - durationMs).toISOString() : now);
+  const durationMs = partial.durationMs != null ? Number(partial.durationMs) : partial.latencyMs != null ? Number(partial.latencyMs) : null;
+  const startedAt = partial.startedAt || (durationMs != null ? new Date(Date.now() - durationMs).toISOString() : now);
   const event = {
     id: partial.id || `evt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     ts: partial.ts || now,
@@ -130,21 +147,19 @@ export function emitEvent(partial = {}) {
     tokensSaved: Number(partial.tokensSaved || 0),
     latencyMs: durationMs,
     msg: partial.msg || '',
-    // 2.76.0 (B-90): a process the harness runs in an agent's name (the train's checks of a lane, STUDIO_ON_BEHALF=train)
-    // marks its events, so they never count as that agent's own activity (harness/busy.mjs claimActive).
-    meta: process.env.STUDIO_ON_BEHALF && !(partial.meta && 'onBehalf' in partial.meta) ? { ...(partial.meta || {}), onBehalf: String(process.env.STUDIO_ON_BEHALF).slice(0, 40) } : partial.meta || {},
-    ...(partial.track || process.env.STUDIO_TRACK ? { track: partial.track || process.env.STUDIO_TRACK } : {}),
+    meta: partial.meta || {},
+    ...(partial.track ? { track: partial.track } : {}),
   };
 
   const line = JSON.stringify(event) + '\n';
   const { primary, mirrors } = getEventPaths();
 
   fs.mkdirSync(path.dirname(primary), { recursive: true });
-  // Rotate before the log gets heavy (STUDIO_EVENTS_MAX_MB, default 25). Readers go on into the rolled files when the
+  // Rotate before the log gets heavy (MAX_MB). Readers go on into the rolled files when the
   // new one is short (readRecentEvents). Two writers rolling in the same millisecond: the second one leaves the
   // first one's rolled file alone instead of replacing it with the new, nearly empty log.
   try {
-    const maxBytes = Number(process.env.STUDIO_EVENTS_MAX_MB || 25) * 1024 * 1024;
+    const maxBytes = MAX_MB * 1024 * 1024;
     if (fs.statSync(primary).size > maxBytes) {
       const rolled = primary.replace(/\.jsonl$/, `-${now.replace(/[:.]/g, '-')}.jsonl`);
       if (!fs.existsSync(rolled)) fs.renameSync(primary, rolled);
@@ -152,7 +167,7 @@ export function emitEvent(partial = {}) {
   } catch {
     // no log yet
   }
-  // 2.57.0 (PU-16, P-041): a torn last line (a writer killed mid-line) is closed with a newline first, so it can't
+  // A torn last line (a writer killed mid-line) is closed with a newline first, so it can't
   // glue onto this event and make both unreadable (a task.start was lost that way and metrics saw 0 attempts).
   appendLine(primary, line);
 
@@ -185,7 +200,10 @@ export function rolledEventFiles(primary = getEventPaths().primary) {
   } catch {
     return [];
   }
-  return names.sort().reverse().map((n) => path.join(dir, n));
+  return names
+    .sort()
+    .reverse()
+    .map((n) => path.join(dir, n));
 }
 
 /**
@@ -210,7 +228,10 @@ function tailLines(file, need, maxBytes = Infinity) {
       const buf = Buffer.concat(chunks);
       const nl = buf.indexOf(10);
       const from = pos === 0 ? 0 : nl === -1 ? buf.length : nl + 1; // the first line may be cut: drop it unless at the start
-      return buf.toString('utf8', from).split('\n').filter((l) => l.trim().length > 0);
+      return buf
+        .toString('utf8', from)
+        .split('\n')
+        .filter((l) => l.trim().length > 0);
     };
     while (pos > 0 && size - pos < maxBytes) {
       const len = Math.min(step, pos, maxBytes - (size - pos));
@@ -240,8 +261,8 @@ function tailLines(file, need, maxBytes = Infinity) {
 
 /**
  * Read the last `limit` events from `.studio/events.jsonl` (`limit` <= 0: the whole current file). When the log has
- * rolled over (STUDIO_EVENTS_MAX_MB), a reader asking for N events goes on into the rolled files, newest first and read
- * from the end, until it has N; it reads at most twice STUDIO_EVENTS_MAX_MB of them, so a huge N can't pull the whole
+ * rolled over (MAX_MB), a reader asking for N events goes on into the rolled files, newest first and read
+ * from the end, until it has N; it reads at most twice MAX_MB of them, so a huge N can't pull the whole
  * history into memory. Appends are unchanged (no copying at roll-over).
  */
 export function readRecentEvents(limit = 100) {
@@ -249,7 +270,7 @@ export function readRecentEvents(limit = 100) {
   const want = Number(limit) > 0 ? Number(limit) : 0;
   let slice = tailLines(primary, want);
   if (want && slice.length < want) {
-    let budget = 2 * Number(process.env.STUDIO_EVENTS_MAX_MB || 25) * 1024 * 1024;
+    let budget = 2 * MAX_MB * 1024 * 1024;
     for (const f of rolledEventFiles(primary)) {
       if (slice.length >= want || !(budget > 0)) break;
       let size = 0;
@@ -326,12 +347,7 @@ if (isMain(import.meta.url)) {
     tokensIn: args['tokens-in'] || 0,
     tokensOut: args['tokens-out'] || 0,
     tokensSaved: args['tokens-saved'] || args.saved || 0,
-    durationMs:
-      args.duration != null
-        ? Number(args.duration)
-        : args['latency-ms'] != null
-        ? Number(args['latency-ms'])
-        : null,
+    durationMs: args.duration != null ? Number(args.duration) : args['latency-ms'] != null ? Number(args['latency-ms']) : null,
     msg: args.msg || args.message || 'Event recorded',
     meta,
   });
@@ -340,4 +356,3 @@ if (isMain(import.meta.url)) {
     console.log(JSON.stringify(evt));
   }
 }
-

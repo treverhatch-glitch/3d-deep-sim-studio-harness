@@ -19,7 +19,21 @@ import { codeFiles, indexFile } from './codeindex.mjs';
 export const MAP_MD = path.join(STUDIO_STATE_DIR, 'MAP.md');
 export const MAP_JSON = path.join(STUDIO_STATE_DIR, 'MAP.json');
 const CODE = /\.(mjs|js|cjs|ts|tsx|jsx|py|gd|cs|gdshader|html|css)$/i;
-const SKIP_DIR = new Set(['node_modules', '.git', '.studio', '.lanes', 'dist', 'build', '__pycache__', 'reports', 'golden', 'regressions', 'fixtures', 'export', 'assets']);
+const SKIP_DIR = new Set([
+  'node_modules',
+  '.git',
+  '.studio',
+  '.lanes',
+  'dist',
+  'build',
+  '__pycache__',
+  'reports',
+  'golden',
+  'regressions',
+  'fixtures',
+  'export',
+  'assets',
+]);
 // Where code lives: the harness, and the game (game/, web/, engine/).
 const ROOTS = ['harness', 'qa', 'scripts', 'tools', 'game', 'web', 'engine', 'src'];
 
@@ -38,13 +52,28 @@ function walk(rel, out) {
 export function purposeOf(text) {
   const head = text.slice(0, 2500);
   const block = head.match(/\/\*\*?([\s\S]*?)\*\//);
-  const lines = (block ? block[1] : head.match(/^(?:\s*(?:\/\/|#)[^\n]*\n)+/)?.[0] || '').split('\n').map((l) => l.replace(/^\s*(\*|\/\/|#)\s?/, '').trim()).filter((l) => l && !/^!|^eslint|^@/.test(l));
+  const lines = (block ? block[1] : head.match(/^(?:\s*(?:\/\/|#)[^\n]*\n)+/)?.[0] || '')
+    .split('\n')
+    .map((l) => l.replace(/^\s*(\*|\/\/|#)\s?/, '').trim())
+    .filter((l) => l && !/^!|^eslint|^@/.test(l));
   const first = lines.join(' ').replace(/^[\w./-]+\.(m?js|py|gd|ts)\s*[—–-]\s*/, '');
   return (first.split(/(?<=[.!?])\s/)[0] || '').slice(0, 160);
 }
 export function exportsOf(text) {
-  const names = [...text.matchAll(/^export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|class)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
-  const listed = [...text.matchAll(/^export\s*\{([^}]+)\}/gm)].flatMap((m) => m[1].split(',').map((x) => x.trim().split(/\s+as\s+/).pop()).filter(Boolean));
+  const names = [...text.matchAll(/^export\s+(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|class)\s+([A-Za-z_$][\w$]*)/gm)].map(
+    (m) => m[1],
+  );
+  const listed = [...text.matchAll(/^export\s*\{([^}]+)\}/gm)].flatMap((m) =>
+    m[1]
+      .split(',')
+      .map((x) =>
+        x
+          .trim()
+          .split(/\s+as\s+/)
+          .pop(),
+      )
+      .filter(Boolean),
+  );
   return [...new Set([...names, ...listed])];
 }
 
@@ -57,11 +86,20 @@ export function buildMap() {
   } catch {
     // no holds
   }
-  const lanes = [...new Set(Object.values(holds).map((h) => h.lane).filter(Boolean))];
+  const lanes = [
+    ...new Set(
+      Object.values(holds)
+        .map((h) => h.lane)
+        .filter(Boolean),
+    ),
+  ];
   let locks = [];
   try {
     const dir = path.join(STUDIO_STATE_DIR, 'locks');
-    locks = fs.readdirSync(dir).map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))).filter((l) => String(l.key).startsWith('path:'));
+    locks = fs
+      .readdirSync(dir)
+      .map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')))
+      .filter((l) => String(l.key).startsWith('path:'));
   } catch {
     // no locks
   }
@@ -69,7 +107,14 @@ export function buildMap() {
     const text = fs.readFileSync(path.join(REPO_ROOT, f), 'utf8');
     const lane = lanes.filter((l) => f === l || f.startsWith(`${l}/`)).sort((a, b) => b.length - a.length)[0] || null;
     const held = locks.find((l) => f === l.key.slice(5) || f.startsWith(`${l.key.slice(5)}/`));
-    return { file: f, lines: text.split('\n').length, purpose: purposeOf(text), exports: /\.(m?js|ts)$/.test(f) ? exportsOf(text).slice(0, 12) : [], lane, heldBy: held?.owner || null };
+    return {
+      file: f,
+      lines: text.split('\n').length,
+      purpose: purposeOf(text),
+      exports: /\.(m?js|ts)$/.test(f) ? exportsOf(text).slice(0, 12) : [],
+      lane,
+      heldBy: held?.owner || null,
+    };
   });
   return { at: new Date().toISOString(), files: rows };
 }
@@ -80,14 +125,25 @@ export function writeMap() {
   fs.writeFileSync(MAP_JSON, `${JSON.stringify(m, null, 2)}\n`);
   const groups = new Map();
   for (const r of m.files) {
-    const top = r.file.split('/').slice(0, /^(game|web|engine)\//.test(r.file) ? 2 : 1).join('/');
+    const top = r.file
+      .split('/')
+      .slice(0, /^(game|web|engine)\//.test(r.file) ? 2 : 1)
+      .join('/');
     if (!groups.has(top)) groups.set(top, []);
     groups.get(top).push(r);
   }
-  const L = ['# Repo map (`.studio/MAP.md`)', '', `> Made by \`npm run map\` at ${m.at.slice(0, 16).replace('T', ' ')} UTC. Read this before searching or opening files; the launcher refreshes it when code changes. Files over 300 lines are marked: split them before two people need them.`, ''];
+  const L = [
+    '# Repo map (`.studio/MAP.md`)',
+    '',
+    `> Made by \`npm run map\` at ${m.at.slice(0, 16).replace('T', ' ')} UTC. Read this before searching or opening files; the launcher refreshes it when code changes. Files over 300 lines are marked: split them before two people need them.`,
+    '',
+  ];
   for (const [top, rows] of groups) {
     L.push(`## ${top}/`, '');
-    for (const r of rows) L.push(`- \`${r.file}\` (${r.lines} lines${r.lines > 300 ? ', **big**' : ''}${r.lane ? `, lane ${r.lane}` : ''}${r.heldBy ? `, held by ${r.heldBy}` : ''})${r.purpose ? `: ${r.purpose}` : ''}${r.exports.length ? ` Exports: ${r.exports.join(', ')}.` : ''}`);
+    for (const r of rows)
+      L.push(
+        `- \`${r.file}\` (${r.lines} lines${r.lines > 300 ? ', **big**' : ''}${r.lane ? `, lane ${r.lane}` : ''}${r.heldBy ? `, held by ${r.heldBy}` : ''})${r.purpose ? `: ${r.purpose}` : ''}${r.exports.length ? ` Exports: ${r.exports.join(', ')}.` : ''}`,
+      );
     L.push('');
   }
   fs.writeFileSync(MAP_MD, `${L.join('\n')}\n`);
@@ -114,13 +170,16 @@ export function engineProjects(root = boardRoot()) {
 export function lookupFiles({ harness = false } = {}) {
   const roots = harness ? ROOTS : ROOTS.filter((r) => !['harness', 'qa', 'scripts', 'tools'].includes(r));
   const seen = new Map();
-  const add = (full) => { if (!seen.has(full)) seen.set(full, slash(path.relative(REPO_ROOT, full))); };
+  const add = (full) => {
+    if (!seen.has(full)) seen.set(full, slash(path.relative(REPO_ROOT, full)));
+  };
   for (const f of codeFiles(REPO_ROOT, roots)) add(path.join(REPO_ROOT, f));
   for (const d of engineProjects()) {
     const holdsUs = !path.relative(d, REPO_ROOT).startsWith('..') && !path.isAbsolute(path.relative(d, REPO_ROOT));
     if (!holdsUs) for (const f of codeFiles(d, [''])) add(path.join(d, f));
   }
-  return [...seen].map(([full, file]) => ({ file, full, template: /^(?:engine)\/_/.test(file) }))
+  return [...seen]
+    .map(([full, file]) => ({ file, full, template: /^(?:engine)\/_/.test(file) }))
     .sort((a, b) => Number(a.template) - Number(b.template));
 }
 
@@ -134,7 +193,8 @@ export async function findName(query, { harness = false } = {}) {
   const word = q.split('.').pop();
   const dotted = word !== q;
   const is = (name, owner) => (dotted && owner ? `${owner}.${name}` : name).toLowerCase().includes(q);
-  const exact = (name, owner) => name.toLowerCase() === q || (dotted && Boolean(owner) && `.${owner}.${name}`.toLowerCase().endsWith(`.${q}`));
+  const exact = (name, owner) =>
+    name.toLowerCase() === q || (dotted && Boolean(owner) && `.${owner}.${name}`.toLowerCase().endsWith(`.${q}`));
   const hits = [];
   const unread = [];
   for (const { file, full, template } of lookupFiles({ harness })) {
@@ -142,15 +202,17 @@ export async function findName(query, { harness = false } = {}) {
     if (!text.toLowerCase().includes(word)) continue;
     const ix = indexFile(file, text);
     if (ix.problem) unread.push({ file, kind: 'unread', name: q, start: ix.problem.line, end: ix.problem.line, why: ix.problem.what });
-    const hit = (row, name, owner) => { if (is(name, owner)) hits.push({ file, template, ...row, exact: exact(name, owner) }); };
+    const hit = (row, name, owner) => {
+      if (is(name, owner)) hits.push({ file, template, ...row, exact: exact(name, owner) });
+    };
     for (const fn of ix.functions) hit(fn, fn.name, fn.in);
     for (const n of ix.names) {
       hit({ ...n, keys: n.keys ? n.keys.length : undefined }, n.name, n.in);
       for (const k of n.keys || []) hit({ kind: 'key', name: `${n.name}.${k.name}`, start: k.line, end: k.line }, k.name, n.name);
     }
   }
-  const order = (a, b) => Number(b.exact) - Number(a.exact) || Number(a.template) - Number(b.template)
-    || a.file.localeCompare(b.file) || a.start - b.start;
+  const order = (a, b) =>
+    Number(b.exact) - Number(a.exact) || Number(a.template) - Number(b.template) || a.file.localeCompare(b.file) || a.start - b.start;
   return [...hits.sort(order).slice(0, 40), ...unread.slice(0, 10)];
 }
 
@@ -175,11 +237,14 @@ if (isMain(import.meta.url)) {
     try {
       hits = await findName(q, { harness: process.argv.includes('--harness') });
     } catch (err) {
-      if (err.code !== 'STUDIO_NO_PARSER') throw err;
+      if (err.code !== 'NO_PARSER') throw err;
       console.error(`map find: ${err.message}`);
       process.exit(1);
     }
-    if (!hits.length) console.log(`Nothing named like "${q}" in the game's code${process.argv.includes('--harness') ? ' or the harness' : ' (--harness looks in the harness too)'}.`);
+    if (!hits.length)
+      console.log(
+        `Nothing named like "${q}" in the game's code${process.argv.includes('--harness') ? ' or the harness' : ' (--harness looks in the harness too)'}.`,
+      );
     for (const h of hits) console.log(hitLine(h));
     process.exit(0);
   }

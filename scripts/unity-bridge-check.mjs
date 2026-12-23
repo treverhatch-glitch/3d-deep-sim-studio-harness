@@ -1,5 +1,5 @@
 /**
- * scripts/unity-bridge-check.mjs — the Unity template's playthrough bridge, checked as text (docs/UNITY-TRACK.md "The
+ * scripts/unity-bridge-check.mjs — the Unity template's playthrough bridge, checked as text (docs/UNITY.md "The
  * playthrough bridge"). Its files; exactly the wire's commands the template answers (the one list, harness/playthrough-wire.json);
  * a handler for each; the blue refusal in the game's own code; no eval; no game's name anywhere and no template game
  * type in the generic files; the capture modules in the manifest; the Play Mode tests under the test assembly.

@@ -1,5 +1,5 @@
 /**
- * harness/pipelines/run.mjs — the runner of every studio pipeline (studio/pipelines.json lists them). Engine-agnostic.
+ * harness/pipelines/run.mjs — the runner of every studio pipeline (assets, audio, Unity validation). Engine-agnostic.
  *   definePipeline({ domain, stages, collect })   a stage: { id, run(ctx), applies(ctx)?, needs?: [stage ids] }
  *     run -> { ok, why, warn, data, outputs }; applies -> true, or false / a text / { applies: false, why } (a skip)
  *   runPipelineSync(pipeline, ctx, o)   for a caller that cannot await (task done, the start gate); throws on a Promise
@@ -15,7 +15,7 @@ import { STUDIO_STATE_DIR, emitEvent } from '../event.mjs';
 import { writeAtomic } from '../fsafe.mjs';
 
 export const DOMAINS = Object.freeze([
-  'asset', 'audio', 'unity-validation', 'visual-qa', 'config-kickoff', 'lane-hardware', 'train-verify',
+  'asset', 'audio', 'unity-validation',
 ]);
 const isFn = (f) => typeof f === 'function';
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -36,9 +36,6 @@ function checkStage(s, seen, domain) {
 }
 
 const defined = new Map();
-/** The stage ids of every pipeline this process has defined for a domain, in order: what the code runs, for the registry's check. */
-export const definedStages = (domain) => [...new Set(defined.get(domain) || [])];
-
 /** The pipeline object of a domain. Throws on an unknown domain, a bad or repeated stage, or a need no earlier stage meets. */
 export function definePipeline({ domain, stages, collect = false } = {}) {
   if (!DOMAINS.includes(domain)) throw new Error(`pipeline: unknown domain "${domain}" (one of ${DOMAINS.join(', ')})`);

@@ -18,7 +18,11 @@ const argv = process.argv.slice(2);
 const flag = flagOf(argv);
 if (flag('save-setup')) {
   const r = saveSetup(flag('save-setup'), ROOT);
-  console.log(r.ok ? `[new-studio] Saved this studio's setup (${r.saved} file(s), ${r.settings} setting(s), no keys) to ${r.dir}.\nStart a game with it: npm run new-studio -- --name "<game>" --setup ${r.dir}` : r.message);
+  console.log(
+    r.ok
+      ? `[new-studio] Saved this studio's setup (${r.saved} file(s), ${r.settings} setting(s), no keys) to ${r.dir}.\nStart a game with it: npm run new-studio -- --name "<game>" --setup ${r.dir}`
+      : r.message,
+  );
   process.exit(r.ok ? 0 : 1);
 }
 const name = flag('name');
@@ -31,7 +35,12 @@ if (setupFrom && setupFrom !== 'this' && !fs.existsSync(path.resolve(setupFrom))
   console.error(`No setup folder at ${setupFrom}. Make one with: npm run new-studio -- --save-setup <folder>`);
   process.exit(1);
 }
-const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'new-game';
+const slug =
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 40) || 'new-game';
 const dir = path.resolve(flag('dir') || path.join(path.dirname(ROOT), slug));
 if (fs.existsSync(dir) && fs.readdirSync(dir).length) {
   console.error(`${dir} already exists and isn't empty. Pick another --dir.`);
@@ -39,7 +48,13 @@ if (fs.existsSync(dir) && fs.readdirSync(dir).length) {
 }
 const sh = (cmd, args, cwd = ROOT, quiet = false) => {
   // Only npm needs a shell on Windows (npm.cmd); with a shell, arguments with spaces would split.
-  const r = spawnSync(cmd, args, { windowsHide: true, cwd, encoding: 'utf8', shell: process.platform === 'win32' && cmd === 'npm', stdio: quiet ? 'pipe' : 'inherit' });
+  const r = spawnSync(cmd, args, {
+    windowsHide: true,
+    cwd,
+    encoding: 'utf8',
+    shell: process.platform === 'win32' && cmd === 'npm',
+    stdio: quiet ? 'pipe' : 'inherit',
+  });
   return r;
 };
 const step = (msg) => console.log(`\n[new-studio] ${msg}`);
@@ -61,16 +76,21 @@ if (cloned.status !== 0) {
 
 // 2. Settings: this studio's .env and the game's own results folder note.
 const envFile = path.join(ROOT, '.env');
-let env = fs.existsSync(envFile) ? fs.readFileSync(envFile, 'utf8') : fs.existsSync(path.join(dir, '.env.example')) ? fs.readFileSync(path.join(dir, '.env.example'), 'utf8') : '';
+let env = fs.existsSync(envFile)
+  ? fs.readFileSync(envFile, 'utf8')
+  : fs.existsSync(path.join(dir, '.env.example'))
+    ? fs.readFileSync(path.join(dir, '.env.example'), 'utf8')
+    : '';
 env = `${env.replace(/^HUB_PORT=.*(\r?\n|$)/m, '').replace(/\s*$/, '\n')}`;
-env += `# ${name}: a separate studio. Point STUDIO_RESULTS_DIR and STUDIO_BACKUP_DIR at this game's own folders.\n`;
+env += `# ${name}: a separate studio.\n`;
 fs.writeFileSync(path.join(dir, '.env'), env);
 step(`.env copied${fs.existsSync(envFile) ? ' from this studio' : ' from .env.example'}`);
 
 // 3. Install, set up, make safe, fresh studio.
 if (!argv.includes('--no-install')) {
   step('npm install');
-  if (sh('npm', ['install', '--no-audit', '--no-fund'], dir).status !== 0) console.log('[new-studio] npm install failed; run it yourself in the new folder.');
+  if (sh('npm', ['install', '--no-audit', '--no-fund'], dir).status !== 0)
+    console.log('[new-studio] npm install failed; run it yourself in the new folder.');
 }
 step('Setup, a fresh studio, and preflight');
 sh(process.execPath, ['scripts/setup.mjs'], dir, true);
@@ -86,13 +106,20 @@ if (setupFrom) {
     saveSetup(src, ROOT);
   }
   const r = applySetup(src, dir);
-  step(`Setup ${setupFrom === 'this' ? `from ${path.basename(ROOT)}` : path.basename(path.resolve(src))}: ${r.ok ? `${r.copied.length} part(s) copied` : r.message}`);
-  if (r.skipped?.length) console.log(`[new-studio] Skipped (not part of a setup): ${r.skipped.slice(0, 10).join(', ')}${r.skipped.length > 10 ? ', …' : ''}`);
+  step(
+    `Setup ${setupFrom === 'this' ? `from ${path.basename(ROOT)}` : path.basename(path.resolve(src))}: ${r.ok ? `${r.copied.length} part(s) copied` : r.message}`,
+  );
+  if (r.skipped?.length)
+    console.log(`[new-studio] Skipped (not part of a setup): ${r.skipped.slice(0, 10).join(', ')}${r.skipped.length > 10 ? ', …' : ''}`);
   if (r.dropped?.length) console.log(`[new-studio] Not copied from settings.env (keys never travel): ${r.dropped.join(', ')}`);
   if (r.intake) {
     const ir = sh(process.execPath, ['harness/intake.mjs', '--answers', 'studio/intake-answers.json'], dir, true);
     intakeDone = ir.status === 0;
-    step(intakeDone ? 'Intake filled from the setup\'s answers (a person still signs the Bible)' : `Intake answers didn't apply:\n${ir.stdout}${ir.stderr}`);
+    step(
+      intakeDone
+        ? "Intake filled from the setup's answers (a person still signs the Bible)"
+        : `Intake answers didn't apply:\n${ir.stdout}${ir.stderr}`,
+    );
   }
 }
 if (!argv.includes('--no-install')) sh(process.execPath, ['scripts/preflight.mjs', '--fix'], dir);
@@ -104,11 +131,11 @@ This folder is its own studio (its own Game Bible, board and agents), made with
 \`npm run new-studio\` from ${path.basename(ROOT)}. Work on ${name} happens here, never in the other folder.
 
 1. \`npm run preflight\` until it says READY.
-2. ${intakeDone ? 'The intake was filled from the setup: read studio/bible/BIBLE.md with the game dev, finish it with `npm run intake`, and sign it.' : '`npm run intake` with the game dev: the idea, the pace, the play length.'}
+2. ${intakeDone ? 'The intake was filled from the setup: read studio/bible/BIBLE.md with the game dev, finish it with `npm run bible -- intake`, and sign it.' : '`npm run bible -- intake` with the game dev: the idea, the pace, the play length.'}
 3. The Producer: \`npm run kickoff -- --role producer --agent producer-1 --model <model>\`, and follow it. It opens departments and hires (\`npm run agent -- hire …\`).
-4. Unattended: \`npm run studio:start -- --until 23:00\`. Each studio runs its own supervisor; \`--install\` registers this folder separately.
+4. Unattended: \`npm run studio -- start --until 23:00\`. Each studio runs its own supervisor; \`--install\` registers this folder separately.
 
-Both studios can run at once; \`npm run studio:status\` shows this one.
+Both studios can run at once; \`npm run studio -- status\` shows this one.
 `;
 fs.writeFileSync(path.join(dir, 'START-HERE.md'), start);
 console.log(`\n[new-studio] Ready: ${dir}\n\n${start}`);

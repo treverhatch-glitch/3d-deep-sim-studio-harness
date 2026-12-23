@@ -1,94 +1,26 @@
 #!/usr/bin/env node
 /**
- * scripts/setup.mjs — One-Command Studio Harness Setup (`npm run setup`)
- *
- * 1. Creates `.studio/`, `.studio/briefs/`, `studio/memory/`, `studio/daily/`,
- *    `studio/done/`, and `qa/reports/`.
- * 2. Initializes `.studio/events.jsonl` and verifies `.studio/usage.json`.
- * 3. Copies `.env.example` to `.env` if `.env` does not exist yet.
- * 4. Prints a clean readiness summary at 0% LLM token cost.
+ * scripts/setup.mjs — `npm run setup`: packages (npm ci) when they are missing, .env from .env.example, the git hooks. Safe to run again.
+ *   --install   the packages again, exactly as package-lock.json says
  */
-
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { emitEvent, getEventPaths } from '../harness/event.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const at = (f) => path.join(root, f);
+const run = (cmd, args, o = {}) => spawnSync(cmd, args, { cwd: root, stdio: 'inherit', windowsHide: true, ...o }).status === 0;
 
-const dirs = [
-  '.studio',
-  '.studio/briefs',
-  '.studio/runs',
-  'studio/memory',
-  'studio/daily',
-  'studio/daily/videos',
-  'studio/done',
-  'qa/reports',
-];
-
-for (const rel of dirs) {
-  fs.mkdirSync(path.join(rootDir, rel), { recursive: true });
+fs.mkdirSync(at('.studio'), { recursive: true });
+if (!fs.existsSync(at('.env')) && fs.existsSync(at('.env.example'))) {
+  fs.writeFileSync(at('.env'), fs.readFileSync(at('.env.example')), { mode: 0o600 });
+  console.log('[setup] wrote .env from .env.example (git never takes it)');
 }
-
-// Copy .env.example -> .env if missing
-const envFile = path.join(rootDir, '.env');
-const envExample = path.join(rootDir, '.env.example');
-if (!fs.existsSync(envFile) && fs.existsSync(envExample)) {
-  fs.writeFileSync(envFile, fs.readFileSync(envExample, 'utf8'), { mode: 0o600 });
-  console.log('[setup] wrote .env from .env.example (gitignored).');
-}
-
-// Install the pre-commit hook (secret scan + lock check + sim gates)
-try {
-  execSync('node scripts/install-hooks.mjs', { windowsHide: true, cwd: rootDir, stdio: 'inherit' });
-} catch {
-  console.warn('[setup] could not install git hooks; run npm run hooks:install');
-}
-
-// Verify or initialize .studio/events.jsonl
-const { primary: eventsFile } = getEventPaths();
-if (!fs.existsSync(eventsFile) || fs.statSync(eventsFile).size === 0) {
-  emitEvent({
-    type: 'setup.init',
-    agent: 'producer',
-    status: 'IDLE',
-    target: 'studio/NEXT.md',
-    msg: 'Studio harness initialized via npm run setup (event log verified)',
-  });
-}
-
-// Install dependencies when they are missing (or when --install asks for a fresh install)
-if (process.argv.includes('--install') || !fs.existsSync(path.join(rootDir, 'node_modules'))) {
-  // npm ci installs exactly what package-lock.json says and never rewrites it (a changed lock showed up
-  // in every agent's hand-back in Jed's runs).
-  const ci = fs.existsSync(path.join(rootDir, 'package-lock.json'));
-  console.log(`[setup] Installing packages (npm ${ci ? 'ci' : 'install'})...`);
-  execSync(ci ? 'npm ci --no-audit --no-fund' : 'npm install', { windowsHide: true, cwd: rootDir, stdio: 'inherit' });
-}
-
-const lineCount = fs
-  .readFileSync(eventsFile, 'utf8')
-  .split(/\r?\n/)
-  .filter(Boolean).length;
-
-console.log('====================================================================');
-console.log(' 3D DEEP-SIM AI STUDIO HARNESS — SETUP COMPLETE');
-console.log('====================================================================');
-console.log(` Repo Root         : ${rootDir}`);
-console.log(` Event Log Path    : ${path.relative(rootDir, eventsFile)} (${lineCount} events verified)`);
-console.log(` Usage Quota File  : .studio/usage.json (${fs.existsSync(path.join(rootDir, '.studio/usage.json')) ? 'OK' : 'MISSING'})`);
-console.log(` Memory Ledger     : studio/memory/failures.md (${fs.existsSync(path.join(rootDir, 'studio/memory/failures.md')) ? 'OK' : 'READY'})`);
-console.log(` Env Configuration : .env (${fs.existsSync(envFile) ? 'Present (gitignored)' : 'Not created'})`);
-console.log('--------------------------------------------------------------------');
-console.log(' Next Commands:');
-console.log('   npm run handoff                    # Producer briefing: plan, queue, health, what needs you');
-console.log('   npm run studio:status              # Is the studio running, and what needs you');
-console.log('   npm run onboard -- --path <game> --name "<name>"   # Bring an existing game in');
-console.log('   npm run verify                     # Every gate');
-console.log('   npm run brief -- <ID> [--model]     # 300-word brief for a strong model (cheap model drafts, script checks)');
-console.log('   node qa/playtest.mjs               # Run Stage 1 + Stage 2 QA');
-console.log('====================================================================');
-if (process.platform === 'win32') console.log(' Windows PowerShell blocks npm.ps1? Use npm.cmd run <command> (e.g. npm.cmd run verify).');
+let ok = true;
+if (process.argv.includes('--install') || !fs.existsSync(at('node_modules')))
+  ok = run('npm', ['ci', '--no-audit', '--no-fund'], { shell: true }) && ok;
+ok = run(process.execPath, ['scripts/install-hooks.mjs']) && ok;
+console.log(`[setup] ${ok ? 'done' : 'NOT done: see above'}. Next: npm run preflight, then npm run new-game <name>`);
+if (process.platform === 'win32') console.log('[setup] PowerShell blocks npm.ps1? Say npm.cmd run <command>.');
+process.exitCode = ok ? 0 : 1;

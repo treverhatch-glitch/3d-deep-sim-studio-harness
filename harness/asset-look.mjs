@@ -6,10 +6,11 @@
  *                 gate failure: pictures own the look, and a picture is not a measurement.
  *   judgeLook     `npm run asset -- look <name> --judge`: off until target.judge.models names a model. It sends the
  *                 compare sheet (previews, then the approved target) through the harness's own model route
- *                 (harness/review-ask.mjs askTool, the playthrough judge's road: the agent never holds a key) and asks
+ *                 (harness/ask-model.mjs, as the playthrough judge does: the agent never holds a key) and asks
  *                 for a fixed JSON answer. It never approves. Two or more "off" file an art round with the sentences;
  *                 an answer of another shape is recorded as "no answer" and changes nothing.
  */
+import { askModel } from './ask-model.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { decodePng } from './png.mjs';
@@ -18,10 +19,11 @@ import { relPosix } from './helpers.mjs';
 import { approvedTargets, readTarget, targetConfig } from './asset-target.mjs';
 
 const ASPECTS = ['silhouette', 'palette', 'proportions', 'materials'];
-const ASK = 'The picture is a contact sheet: the first tiles are previews of a 3D game asset, the last tiles are its approved '
-  + 'target pictures. Compare the asset with the target. Answer with JSON only, exactly this shape: '
-  + '{"silhouette":{"verdict":"match","why":"<one sentence>"},"palette":{...},"proportions":{...},"materials":{...}}, '
-  + 'each verdict "match" or "off". You judge the look only; you approve nothing.';
+const ASK =
+  'The picture is a contact sheet: the first tiles are previews of a 3D game asset, the last tiles are its approved ' +
+  'target pictures. Compare the asset with the target. Answer with JSON only, exactly this shape: ' +
+  '{"silhouette":{"verdict":"match","why":"<one sentence>"},"palette":{...},"proportions":{...},"materials":{...}}, ' +
+  'each verdict "match" or "off". You judge the look only; you approve nothing.';
 
 /** A view name from a file name: preview-front|34|top, or a target picture's front|side|three-quarter|top. */
 function viewOf(file) {
@@ -35,22 +37,43 @@ function viewOf(file) {
 /** The foreground of a picture: { aspect, colours: [{ rgb, w }] } (background: the corners' colour), or null. */
 function measure(file) {
   let im;
-  try { im = decodePng(fs.readFileSync(file)); } catch { return null; }
+  try {
+    im = decodePng(fs.readFileSync(file));
+  } catch {
+    return null;
+  }
   const { width: W, height: H, rgba } = im;
-  const px = (x, y) => { const i = (y * W + x) * 4; return [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]]; };
+  const px = (x, y) => {
+    const i = (y * W + x) * 4;
+    return [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]];
+  };
   const corners = [px(0, 0), px(W - 1, 0), px(0, H - 1), px(W - 1, H - 1)].map((c) => c.slice(0, 3).join(','));
   const count = (c) => corners.filter((x) => x === c).length;
-  const bg = [...corners].sort((a, b) => count(b) - count(a))[0].split(',').map(Number);
+  const bg = [...corners]
+    .sort((a, b) => count(b) - count(a))[0]
+    .split(',')
+    .map(Number);
   const buckets = new Map();
-  let n = 0; let x0 = W; let y0 = H; let x1 = -1; let y1 = -1;
+  let n = 0;
+  let x0 = W;
+  let y0 = H;
+  let x1 = -1;
+  let y1 = -1;
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const [r, g, b, a] = px(x, y);
       if (a < 128 || Math.hypot(r - bg[0], g - bg[1], b - bg[2]) < 40) continue;
-      n += 1; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      n += 1;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
       const k = `${r >> 5},${g >> 5},${b >> 5}`;
       const s = buckets.get(k) || { n: 0, r: 0, g: 0, b: 0 };
-      s.n += 1; s.r += r; s.g += g; s.b += b;
+      s.n += 1;
+      s.r += r;
+      s.g += g;
+      s.b += b;
       buckets.set(k, s);
     }
   }
@@ -76,12 +99,18 @@ export function lookNumbers(previews, refs, limits = {}) {
     const view = viewOf(ref);
     const p = view ? pv.find((x) => x.view === view) : pv.find((x) => x.view === 'front') || pv[0];
     if (!p) continue;
-    const a = measure(p.f); const b = measure(ref);
+    const a = measure(p.f);
+    const b = measure(ref);
     if (!a || !b) continue;
     const palette = paletteDistance(a.colours, b.colours);
     const pct = Math.round((Math.abs(a.aspect - b.aspect) / b.aspect) * 1000) / 10;
-    const pair = { preview: path.basename(p.f), ref: path.basename(ref), view: view || 'front', palette,
-      aspect: { preview: Math.round(a.aspect * 100) / 100, ref: Math.round(b.aspect * 100) / 100, pct } };
+    const pair = {
+      preview: path.basename(p.f),
+      ref: path.basename(ref),
+      view: view || 'front',
+      palette,
+      aspect: { preview: Math.round(a.aspect * 100) / 100, ref: Math.round(b.aspect * 100) / 100, pct },
+    };
     pairs.push(pair);
     const on = `(${pair.preview} against ${pair.ref})`;
     if (palette > lim.paletteMax) warnings.push(`WARNING: palette distance ${palette} is over target.paletteMax ${lim.paletteMax} ${on}`);
@@ -99,8 +128,10 @@ export function numberLines(root, previews, refs) {
   if (!n.pairs.length) return { caption: 'no numbers (no reference with a matching view)', lines: [] };
   const lines = ['', '## The numbers (code, no model: a warning, never a failure)', ''];
   for (const p of n.pairs) {
-    lines.push(`- ${p.view}: palette distance ${p.palette} (limit ${n.limits.paletteMax}), width-to-height ${p.aspect.preview} `
-      + `against ${p.aspect.ref} (${p.aspect.pct} %, limit ${n.limits.aspectTolerancePct} %) [${p.preview} / ${p.ref}]`);
+    lines.push(
+      `- ${p.view}: palette distance ${p.palette} (limit ${n.limits.paletteMax}), width-to-height ${p.aspect.preview} ` +
+        `against ${p.aspect.ref} (${p.aspect.pct} %, limit ${n.limits.aspectTolerancePct} %) [${p.preview} / ${p.ref}]`,
+    );
   }
   for (const w of n.warnings) lines.push(`- ${w}`);
   const worst = Math.max(...n.pairs.map((p) => p.palette));
@@ -116,7 +147,8 @@ export function targetLines(root, name) {
   const ok = approvedTargets(root, name);
   if (ok.length) L.push(`target: ${ok.length} approved picture(s), the second look compares with them`);
   const waiting = [...new Set(led.pictures.filter((p) => p.approved === null && p.design).map((p) => p.design))];
-  for (const d of waiting) L.push(`target waiting for approval: design ${d} (npm run art -- approve ${d} --by <person>); not used yet`);
+  for (const d of waiting)
+    L.push(`target waiting for approval: design ${d} (npm run asset -- art approve ${d} --by <person>); not used yet`);
   const stand = [...new Set(led.pictures.filter((p) => p.provider === 'stand-in').map((p) => p.round))];
   const why = 'stand-in pictures, never the target (name an image model in studio/vault.json)';
   if (stand.length) L.push(`target round(s) ${stand.join(', ')}: ${why}`);
@@ -127,7 +159,11 @@ export function targetLines(root, name) {
 export function madeModel(root, name) {
   for (const top of ['staging', 'approved']) {
     let all = [];
-    try { all = fs.readdirSync(path.join(root, 'assets', top), { recursive: true }).map(String); } catch { continue; }
+    try {
+      all = fs.readdirSync(path.join(root, 'assets', top), { recursive: true }).map(String);
+    } catch {
+      continue;
+    }
     const f = all.find((x) => x.replace(/\\/g, '/').endsWith(`/${name}.glb`) || x === `${name}.glb`);
     if (f) return `assets/${top}/${f.replace(/\\/g, '/')}`;
   }
@@ -137,10 +173,15 @@ export function madeModel(root, name) {
 /** The judge's answer in the fixed shape, or null. */
 export function judgeAnswer(text) {
   const s = String(text || '');
-  const a = s.indexOf('{'); const b = s.lastIndexOf('}');
+  const a = s.indexOf('{');
+  const b = s.lastIndexOf('}');
   if (a < 0 || b <= a) return null;
   let j;
-  try { j = JSON.parse(s.slice(a, b + 1)); } catch { return null; }
+  try {
+    j = JSON.parse(s.slice(a, b + 1));
+  } catch {
+    return null;
+  }
   if (!j || typeof j !== 'object' || Object.keys(j).sort().join() !== [...ASPECTS].sort().join()) return null;
   for (const k of ASPECTS) {
     const v = j[k];
@@ -164,17 +205,24 @@ export async function judgeLook(name, { root, ask = null } = {}) {
   }
   const sheet = compareSheet([...previews, ...targets], path.join(root, '.studio', 'asset-reviews', `${name}.target-compare.png`));
   const model = cfg.judge.models[0];
-  const route = ask || (async (tool, mdl, messages) => (await import('./review-ask.mjs')).askTool({ tool, model: mdl, messages,
-    task: `asset-look:${name}` }));
-  const r = await route(cfg.judge.tool, model, [{ role: 'user', content: [{ type: 'text', text: ASK }, { type: 'image', path: sheet }] }]);
+  const r = await (ask || askModel)({ prompt: ASK, model, images: [sheet], what: `a look at ${name} beside its target` });
   const answer = r?.ok ? judgeAnswer(r.text) : null;
   const rec = { model, at: new Date().toISOString(), sheet: relPosix(root, sheet), answer };
   if (!answer) rec.noAnswer = r?.ok ? 'not the fixed shape' : r?.why || 'no reply';
   const said = answer ? ASPECTS.map((k) => `${k} ${answer[k].verdict}`).join(', ') : '';
-  const lines = [answer ? `[asset-look] Judge ${model}: ${said}. The judge never approves.`
-    : `[asset-look] Judge ${model}: no answer (${rec.noAnswer}); nothing changes.`];
+  const lines = [
+    answer
+      ? `[asset-look] Judge ${model}: ${said}. The judge never approves.`
+      : `[asset-look] Judge ${model}: no answer (${rec.noAnswer}); nothing changes.`,
+  ];
   const offs = answer ? ASPECTS.filter((k) => answer[k].verdict === 'off') : [];
-  if (offs.length >= 2) rec.task = await fileRound(root, name, offs.map((k) => `${k}: ${answer[k].why}`), lines);
+  if (offs.length >= 2)
+    rec.task = await fileRound(
+      root,
+      name,
+      offs.map((k) => `${k}: ${answer[k].why}`),
+      lines,
+    );
   await keepJudgement(root, name, rec, { rel, offs: offs.map((k) => ({ check: `look:${k}`, why: answer[k].why })) });
   return { code: 0, lines };
 }
@@ -187,8 +235,13 @@ async function fileRound(root, name, sentences, lines) {
   const what = d ? `round ${(d.round || 1) + 1} of #${numberOf(d)} ${d.title}` : name;
   const { addTask } = await import('./task.mjs');
   const title = `Art: ${what}: second look: ${sentences.join(' ')}`.slice(0, 400);
-  const t = addTask({ title, role: 'art', priority: 'P1', agent: 'second-look',
-    meta: { design: d?.id || null, from: 'asset-look --judge', sentences } });
+  const t = addTask({
+    title,
+    role: 'art',
+    priority: 'P1',
+    agent: 'second-look',
+    meta: { design: d?.id || null, from: 'asset-look --judge', sentences },
+  });
   lines.push(`[asset-look] ${sentences.length} "off": ${t?.id || 'a task'} asks art for ${what} with the judge's sentences.`);
   return t?.id || null;
 }

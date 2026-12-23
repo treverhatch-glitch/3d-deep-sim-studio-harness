@@ -1,5 +1,5 @@
 /**
- * harness/regression-howto.mjs — 2.67.2: exactly what a bug task's regression needs, in the done-check's refusal and in
+ * harness/regression-howto.mjs — exactly what a bug task's regression needs, in the done-check's refusal and in
  * the bug task's focus brief (.studio/briefs/<ID>.md).
  *
  * T-132's builder committed a fix and then stopped at the done-check's "Regression saved" with no idea which file, which
@@ -19,7 +19,8 @@ export function regressionMissing(j) {
 }
 
 /** The fails-before command for this task's regression; fix: the fix commit (short or long sha) when known. */
-export const failsBeforeCommand = (taskId, fix = null) => `node qa/fails-before.mjs qa/regressions/${taskId}.json "${fix ? `${String(fix).slice(0, 12)}^` : '<the fix commit>^'}"`;
+export const failsBeforeCommand = (taskId, fix = null) =>
+  `node harness/fails-before.mjs qa/regressions/${taskId}.json "${fix ? `${String(fix).slice(0, 12)}^` : '<the fix commit>^'}"`;
 
 /** The steps, one per line, for a bug task's regression. */
 export function regressionHowTo(taskId, { fix = null } = {}) {

@@ -7,25 +7,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { mainRoot } from '../../worktree.mjs';
+import { mainRoot } from '../../main-root.mjs';
 import { writeJson, readJson, withFileLock } from '../../fsafe.mjs';
 import { pidAlive, liveAs } from '../../proc-identity.mjs';
 import { isOff, num, sleep } from '../../helpers.mjs';
-import { contractHonours } from '../../land-contract.mjs';
 import { normalizeErrors } from './editor-errors.mjs';
 
 export const KINDS = ['ping', 'refresh', 'compile', 'test', 'capture', 'validate-batch', 'quit'];
 export const INSTANCES = ['check', 'land'];
-/** The protocol's field names, as the C# side spells them too (qa/selftest-284s.mjs compares the two files). */
-export const PROTOCOL_FIELDS = {
-  request: ['id', 'kind', 'at', 'mode', 'filter', 'assemblyNames', 'resultsPath', 'scene', 'camera', 'width', 'height', 'out',
-    'validators'],
-  response: ['id', 'ok', 'kind', 'ms', 'errors', 'results', 'images', 'log', 'why'], error: ['file', 'line', 'code', 'message'],
-  heartbeat: ['pid', 'at', 'busy', 'unityVersion', 'domainReloads'],
-  args: ['-studioService', '-studioHeartbeatSec'],
-};
-
-export const safeName = (s) => String(s || 'x').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80);
+export const safeName = (s) =>
+  String(s || 'x')
+    .replace(/[^A-Za-z0-9._-]/g, '_')
+    .slice(0, 80);
 let seq = 0;
 
 // ---- settings ----------------------------------------------------------------------------------------------
@@ -35,12 +28,7 @@ export const enginesOf = (root) => readJson(path.join(root, 'studio', 'game.json
 /** STUDIO_EDITOR_SERVICE=off: the master switch (every use off, whatever studio/game.json says). */
 export const masterOff = (env = process.env) => isOff(env.STUDIO_EDITOR_SERVICE);
 
-/**
- * engines.<engine>.service and .warm, with the defaults. warm: false | 'land' (true means 'land'). Not set: 'land' once the
- * engine's land script has said it honours STUDIO_EDITOR_SERVICE (land-contract.mjs: its "[land-contract] honours" line), so
- * the warm editor comes on by itself with the script that can use it, and never holds the project under one that cannot.
- * Times may be fractions (the self-test runs on a scale of seconds).
- */
+/** engines.<engine>.service with its defaults. Times may be fractions (the tests run on a scale of seconds). */
 export function serviceSettings(root = mainRoot(), engine = 'unity', env = process.env) {
   const cfg = enginesOf(root)[engine] || {};
   const s = cfg.service && typeof cfg.service === 'object' ? cfg.service : {};
@@ -49,9 +37,6 @@ export function serviceSettings(root = mainRoot(), engine = 'unity', env = proce
     engine,
     cfg,
     off: masterOff(env),
-    check: s.check === true,
-    warm: cfg.warm === true || cfg.warm === 'land'
-      || (cfg.warm === undefined && contractHonours(root, engine, 'STUDIO_EDITOR_SERVICE')) ? 'land' : false,
     dir: typeof s.dir === 'string' && s.dir.trim() ? s.dir.trim() : null,
     heartbeatSec,
     // A heartbeat older than this, with no request in flight, is a hung editor. Twelve beats: an import or a domain reload
@@ -67,8 +52,6 @@ export function serviceSettings(root = mainRoot(), engine = 'unity', env = proce
 
 export const stateDir = (root) => path.join(root, '.studio', 'editor-service');
 export const stateFile = (root, engine) => path.join(stateDir(root), `${safeName(engine)}.json`);
-export const queueFile = (root) => path.join(stateDir(root), 'queue.json');
-export const outDir = (root, lane, head) => path.join(stateDir(root), 'out', safeName(lane), String(head || 'unknown').slice(0, 8));
 /** The service folder inside an editor's project (Temp/ is the editor's own scratch space: never committed). */
 export const serviceFolder = (project) => path.join(project, 'Temp', 'StudioService');
 export const lockOpts = (root) => ({ dir: path.join(root, '.studio', 'locks') });
@@ -77,15 +60,19 @@ export function readInstance(root, engine, instance) {
   return readJson(stateFile(root, engine))?.instances?.[instance] || null;
 }
 export function patchInstance(root, engine, instance, patch) {
-  return withFileLock(`editor-service-${safeName(engine)}`, () => {
-    const f = stateFile(root, engine);
-    const st = readJson(f) || { engine, instances: {} };
-    st.instances ||= {};
-    if (patch === null) delete st.instances[instance];
-    else st.instances[instance] = { ...(st.instances[instance] || {}), ...patch };
-    writeJson(f, st);
-    return st.instances[instance] || null;
-  }, lockOpts(root));
+  return withFileLock(
+    `editor-service-${safeName(engine)}`,
+    () => {
+      const f = stateFile(root, engine);
+      const st = readJson(f) || { engine, instances: {} };
+      st.instances ||= {};
+      if (patch === null) delete st.instances[instance];
+      else st.instances[instance] = { ...(st.instances[instance] || {}), ...patch };
+      writeJson(f, st);
+      return st.instances[instance] || null;
+    },
+    lockOpts(root),
+  );
 }
 
 /** The heartbeat, read leniently: { pid, at (ms), busy (id or null), unityVersion, domainReloads } or null. */
@@ -146,14 +133,16 @@ export function editorAlive(rec) {
     try {
       const st = fs.readFileSync(`/proc/${rec.pid}/stat`, 'utf8');
       if (st.slice(st.lastIndexOf(')') + 2).startsWith('Z')) return false;
-    } catch { /* unreadable: alive as far as known */ }
+    } catch {
+      /* unreadable: alive as far as known */
+    }
   }
   return true;
 }
 
 /**
  * Kill an editor this harness started (the recorded pid, only while it is still that process), with its tree.
- * 2.84: only a CONFIRMED identity is killed (liveAs strict: the OS's start of the pid matches the recorded one). A pid
+ * Only a CONFIRMED identity is killed (liveAs strict: the OS's start of the pid matches the recorded one). A pid
  * whose start can't be read (on Windows a PowerShell that failed or timed out) is left alone: the old rule counted it
  * as ours and killed, with taskkill /T, whatever program had taken over the number.
  */
@@ -163,14 +152,25 @@ export function killOwn(rec) {
   if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(rec.pid), '/T', '/F'], { windowsHide: true });
   else {
     // Started detached, so it leads its own process group: the group is the editor and its workers.
-    try { process.kill(-rec.pid, 'SIGKILL'); } catch { try { process.kill(rec.pid, 'SIGKILL'); } catch { /* gone */ } }
+    try {
+      process.kill(-rec.pid, 'SIGKILL');
+    } catch {
+      try {
+        process.kill(rec.pid, 'SIGKILL');
+      } catch {
+        /* gone */
+      }
+    }
   }
   return true;
 }
 
 export async function waitGone(rec, ms) {
   const end = Date.now() + ms;
-  while (Date.now() < end) { if (!editorAlive(rec)) return true; await sleep(100); }
+  while (Date.now() < end) {
+    if (!editorAlive(rec)) return true;
+    await sleep(100);
+  }
   return !editorAlive(rec);
 }
 
@@ -202,17 +202,26 @@ export async function stopEditor(engine = 'unity', opts = {}) {
     // The editor serving this folder is another pid: the record names a program that only has the number now.
     if (fresh && Number(hb.pid) !== Number(rec.pid)) return notOurs();
     if (!fresh || Number(hb.pid) !== Number(rec.pid)) {
-      const unsure = `pid ${rec.pid} could not be confirmed as the editor this harness started (${note.why || 'start unreadable'}) `
-        + 'and its heartbeat does not name it: nothing sent, nothing killed; the record is kept';
+      const unsure =
+        `pid ${rec.pid} could not be confirmed as the editor this harness started (${note.why || 'start unreadable'}) ` +
+        'and its heartbeat does not name it: nothing sent, nothing killed; the record is kept';
       return { ok: false, running: true, unconfirmed: true, pid: rec.pid, why: unsure };
     }
   }
-  try { writeRequest(rec.folder, 'quit', {}); } catch { /* the kill below */ }
+  try {
+    writeRequest(rec.folder, 'quit', {});
+  } catch {
+    /* the kill below */
+  }
   let killed = false;
-  if (!(await waitGone(rec, s.graceSec * 1000))) { killed = killOwn(rec); await waitGone(rec, 5000); }
+  if (!(await waitGone(rec, s.graceSec * 1000))) {
+    killed = killOwn(rec);
+    await waitGone(rec, 5000);
+  }
   if (editorAlive(rec) && !killed) {
-    const m = `editor pid ${rec.pid} did not quit within ${s.graceSec} s and was not killed: its start could not be confirmed `
-        + `(${note.why || 'start unreadable'}); stop it by hand if it is the editor`;
+    const m =
+      `editor pid ${rec.pid} did not quit within ${s.graceSec} s and was not killed: its start could not be confirmed ` +
+      `(${note.why || 'start unreadable'}); stop it by hand if it is the editor`;
     log(`[editor-service] ${engine}/${instance}: ${m}`);
     return { ok: false, running: true, killed: false, unconfirmed: true, pid: rec.pid, why: m };
   }
@@ -251,7 +260,9 @@ export async function sendRequest(engine = 'unity', kind = 'ping', args = {}, op
       try {
         fs.rmSync(respF, { force: true });
         fs.rmSync(path.join(rec.folder, 'requests', `${req.id}.json`), { force: true });
-      } catch { /* left for the next start */ }
+      } catch {
+        /* left for the next start */
+      }
       const cur = readInstance(root, engine, instance);
       if (cur?.pid === rec.pid) patchInstance(root, engine, instance, { requests: Number(cur.requests || 0) + 1 });
       const images = (Array.isArray(resp.images) ? resp.images : []).filter(Boolean).map((p) => path.resolve(rec.project, p));

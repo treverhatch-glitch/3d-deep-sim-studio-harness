@@ -1,5 +1,5 @@
 /**
- * harness/holdout-dir.mjs — 2.78.0 (PU-54): where the held-out cases live. No imports beyond node: the path guard hook
+ * harness/holdout-dir.mjs — where the held-out cases live. No imports beyond node: the path guard hook
  * (.claude/hooks/guard-paths.mjs) and harness/holdout.mjs both use it.
  *
  * STUDIO_HOLDOUT_DIR, else <main checkout's parent>/<main checkout's folder name>-holdout. The main checkout is
@@ -36,7 +36,7 @@ const SEG = String.raw`[\\/][^\\/\s'"]+[\\/]`;
 const STATE_RE = new RegExp(String.raw`(^|[\\/\s'"=])\.studio[\\/]playthroughs` + SEG + String.raw`(state|findings` + SEG
   + String.raw`state-(before|after)\.json|findings` + SEG + 'repro-save)', 'i');
 /**
- * 3.60 (a): a blue playtester plays from the screen only. The session's agent (STUDIO_AGENT, else STUDIO_LOCK_OWNER)
+ * A blue playtester plays from the screen only. The session's agent (STUDIO_AGENT, else STUDIO_LOCK_OWNER)
  * whose newest playthrough (.studio/playthroughs/<id>/manifest.json) is blue may not read a run's state: the dumps, the
  * checks' track, the kept saves and a bundle's state files. A path deny, as the holdout's is: true when `text` names one.
  */

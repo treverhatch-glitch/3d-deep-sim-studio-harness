@@ -17,13 +17,9 @@ import { REPO_ROOT, emitEvent } from './event.mjs';
 import { flagValueOf } from './helpers.mjs';
 import { BIBLE_REL, CHECKLIST_ITEMS } from './bible-v2.mjs';
 import { LAYERS, QUESTIONS, applyAnswers, checkBible, emptyBible, readBible, signBible, writeBible } from './bible.mjs';
-import { devSays } from './intent.mjs';
-import { interviewStep as hardwareStep } from './hardware-profile.mjs';
-import { interviewStep as laneStep, syncLanes } from './pipelines/lane-hardware/lifecycle.mjs';
+import { devSays } from './person.mjs';
 
 export const INTERVIEW_LOG_REL = 'studio/bible/interview-log.json';
-/** What other modules add beside the questions: { id, items: [checklist ids], notes({ root, env }) -> [lines] }. */
-const steps = () => [hardwareStep, laneStep];
 /** The parts of a round, and those of them that version 2 added (changing one of a signed Bible needs a new signature). */
 const PARTS = ['answers', 'layers', 'checklist', 'systemMap', 'techProfile', 'majorDecisions'];
 const V2_PARTS = ['checklist', 'systemMap', 'techProfile'];
@@ -47,17 +43,6 @@ export function nextInterviewPrompts(b = {}) {
     why: it.why,
     requiresTradeoff: it.id === 'visual' || it.id === 'systemMap' || it.id === 'constraints' || it.id === 'audience',
   }));
-}
-
-/** The steps' notes for the open questions: [{ id, items, lines }]. A step that fails is said and left out. */
-export function stepNotes(open, { root = REPO_ROOT, env = process.env } = {}) {
-  const out = [];
-  for (const s of steps().filter((x) => x.items.some((i) => open.includes(i)))) {
-    try { out.push({ id: s.id, items: s.items.filter((i) => open.includes(i)), lines: s.notes({ root, env }) }); } catch (err) {
-      process.stderr.write(`[interview] the ${s.id} notes are missing: ${err.message}\n`);
-    }
-  }
-  return out;
 }
 
 /** Read studio/bible/interview-log.json safely. */
@@ -174,8 +159,6 @@ export function writeInterviewRound(round, { by = '' } = {}) {
     answers: { ...round.answers, ...round.checklist } });
   if (!log.ok) return { ...r, ok: false, errors: log.errors };
   writeBible(r.bible);
-  const lanes = syncLanes({ root: REPO_ROOT, bible: r.bible });
-  r.notes.push(...lanes.problems.map((p) => `system lanes: ${p}`));
   emitEvent({ type: 'bible.interview', agent: by, to: 'producer',
     msg: `Kickoff interview round ${log.round.round}: ${10 - openIds(r.bible).length}/10 checklist items covered` });
   return { ...r, check: checkBible(r.bible, { requireV2: true }) };
@@ -183,7 +166,7 @@ export function writeInterviewRound(round, { by = '' } = {}) {
 
 /**
  * A person signs the version 2 Bible. In an agent's shell the signature is a relay: the person's own words and where they
- * said them (intent.mjs devSays), kept in signed.via. { ok, message, missing, resign }.
+ * said them (person.mjs devSays), kept in signed.via. { ok, message, missing, resign }.
  */
 export function signInterview({ by = '', quote = '', source = '' } = {}) {
   const who = devSays(by, { quote, source });
@@ -263,15 +246,13 @@ export function runInterviewCli(argv = [], { root = REPO_ROOT } = {}) {
   const b = readJson(path.join(root, BIBLE_REL), null) || { version: 2, checklist: emptyChecklist(), systemMap: [] };
   const prompts = nextInterviewPrompts(b);
   if (has('template')) { console.log(JSON.stringify(roundTemplate(b), null, 2)); return 0; }
-  const notes = stepNotes(prompts.map((p) => p.id), { root });
   if (has('status') || has('json')) {
     const v = checkBible(b, { requireV2: true, requireSigned: true });
-    console.log(JSON.stringify({ version: 2, ok: v.ok, openCount: prompts.length, prompts, notes, missing: v.missing }, null, 2));
+    console.log(JSON.stringify({ version: 2, ok: v.ok, openCount: prompts.length, prompts, missing: v.missing }, null, 2));
     return v.ok ? 0 : 1;
   }
   console.log(`Kickoff Interview v2 (${10 - prompts.length}/10 checklist items covered):`);
   for (const p of prompts) console.log(`  [ ] ${p.id}: ${p.question} (why: ${p.why})`);
-  for (const n of notes) console.log([`  ${n.id} (for ${n.items.join(', ')}):`, ...n.lines.map((l) => `    ${l}`)].join('\n'));
   const how = 'npm run bible -- interview --template > round.json, fill it in, then --answers round.json --by <name>';
   console.log(prompts.length ? `Answer them: ${how}` : `All 10 checklist items covered. A person signs: ${SIGN}`);
   return 0;

@@ -1,5 +1,5 @@
 /**
- * scripts/lock-version.mjs — keep package-lock.json's version in step with package.json (2.30h).
+ * scripts/lock-version.mjs — keep package-lock.json's version in step with package.json.
  * `npm run release` calls this, so a bumped package.json never ships with a lagging lock (the 2.30d miss).
  */
 import fs from 'node:fs';

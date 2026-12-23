@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { programInstalled } from '../../../asset-gate.mjs';
-import { liveFreeRamGb } from '../../../machine-headroom.mjs';
+import { freeRamGb as liveFreeRamGb } from '../../../machine.mjs';
 
 const TIMEOUT_MS = 180000;
 /** RAM left for the rest of the machine while a model is loaded. */

@@ -9,14 +9,15 @@
  *   node harness/hook-stamp.mjs check [--json]
  *   node harness/hook-stamp.mjs stamp <message-file>      (the commit-msg hook)
  *   node harness/hook-stamp.mjs grandfather [--json]  |  grandfather --ref <remote ref>
- *   node harness/hook-stamp.mjs restamp [--json]          (npm run hooks -- restamp; in a lane copy only)
+ *   node harness/hook-stamp.mjs restamp [--json]          (npm run setup -- stamps restamp; in a lane copy only)
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { isMain } from './is-main.mjs'; import { protectRoot } from './gate-trust.mjs';
+import { isMain } from './is-main.mjs';
+import { protectRoot } from './gate-trust.mjs';
 import { readEnvFile } from './dotenv.mjs';
 import { foldRealOf, isGitSha as isSha, isOff, realOrResolved, isOn } from './helpers.mjs';
 
@@ -37,7 +38,13 @@ function harnessExempt(kind, c, cwd) {
   if (!rx) return true;
   if ((c.parents || []).length !== 1) return false;
   const r = git(['diff-tree', '--no-commit-id', '--name-only', '-r', '--no-renames', c.sha], cwd ? { cwd } : {});
-  const files = r.status === 0 ? r.stdout.split('\n').map((x) => x.trim()).filter(Boolean) : [];
+  const files =
+    r.status === 0
+      ? r.stdout
+          .split('\n')
+          .map((x) => x.trim())
+          .filter(Boolean)
+      : [];
   return files.length > 0 && files.every((f) => rx.test(f));
 }
 const HOOK_FILES = ['pre-commit', 'commit-msg', 'prepare-commit-msg'];
@@ -51,24 +58,60 @@ export const Z_TRAILER = 'Studio-Patch-U0';
 const Z_RE = /^Studio-Patch-U0:[ \t]*([ps])([0-9a-f]{12})[ \t]*$/gim;
 
 // The same diff, byte for byte, in the hook (git diff --cached) and in the gate (git log -p), whatever the user's config.
-const GIT_CFG = ['-c', 'core.quotePath=true', '-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false', '-c', 'diff.relative=false',
-  '-c', 'diff.suppressBlankEmpty=false', '-c', 'log.showSignature=false', '-c', 'color.ui=false', '-c', 'patchid.verbatim=false', '-c', 'patchid.stable=false'];
-export const DIFF_OPTS = ['--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--diff-algorithm=myers', '--indent-heuristic', '-U3',
-  '--inter-hunk-context=0', '--src-prefix=a/', '--dst-prefix=b/', '--binary', '--ignore-submodules=none', '--submodule=short'];
+const GIT_CFG = [
+  '-c',
+  'core.quotePath=true',
+  '-c',
+  'diff.noprefix=false',
+  '-c',
+  'diff.mnemonicPrefix=false',
+  '-c',
+  'diff.relative=false',
+  '-c',
+  'diff.suppressBlankEmpty=false',
+  '-c',
+  'log.showSignature=false',
+  '-c',
+  'color.ui=false',
+  '-c',
+  'patchid.verbatim=false',
+  '-c',
+  'patchid.stable=false',
+];
+export const DIFF_OPTS = [
+  '--no-color',
+  '--no-ext-diff',
+  '--no-textconv',
+  '--no-renames',
+  '--diff-algorithm=myers',
+  '--indent-heuristic',
+  '-U3',
+  '--inter-hunk-context=0',
+  '--src-prefix=a/',
+  '--dst-prefix=b/',
+  '--binary',
+  '--ignore-submodules=none',
+  '--submodule=short',
+];
 /** The same diff without context lines, for the Studio-Patch-U0 patch-id. */
 export const DIFF_OPTS_Z = DIFF_OPTS.map((o) => (o === '-U3' ? '-U0' : o));
 /** A pid mode: p (verbatim), s (stable), zp / zs (the same, without context). */
 const diffOptsFor = (mode) => (String(mode).startsWith('z') ? DIFF_OPTS_Z : DIFF_OPTS);
 const idModeOf = (mode) => String(mode || 'p').replace(/^z/, '');
 // No diff is read into memory (patch-ids stream, below); what is still read whole is small (commit messages, names).
-// STUDIO_HOOKS_MAX_BUFFER (bytes) lowers the limit, for tests that prove that.
-export const MAX_BUFFER = Number(process.env.STUDIO_HOOKS_MAX_BUFFER) > 0 ? Number(process.env.STUDIO_HOOKS_MAX_BUFFER) : 512 * 1024 * 1024;
-const git = (args, { cwd = ROOT, input } = {}) => spawnSync('git', [...GIT_CFG, ...args], { windowsHide: true, cwd, encoding: 'utf8', input, maxBuffer: MAX_BUFFER });
+export const MAX_BUFFER = 512 * 1024 * 1024;
+const git = (args, { cwd = ROOT, input } = {}) =>
+  spawnSync('git', [...GIT_CFG, ...args], { windowsHide: true, cwd, encoding: 'utf8', input, maxBuffer: MAX_BUFFER });
 /** git(), but an output too big to read is an error, never a silently cut list (spawnSync stops at maxBuffer). */
 function gitAll(args, opts) {
   let r;
-  try { r = git(args, opts); } catch (e) { throw new Error(`git ${args[0]}: output too big to read (${e.code || e.message})`); }
-  if (r.error) throw new Error(`git ${args[0]}: ${r.error.code === 'ENOBUFS' ? `output over ${MAX_BUFFER} bytes, not read` : r.error.message}`);
+  try {
+    r = git(args, opts);
+  } catch (e) {
+    throw new Error(`git ${args[0]}: output too big to read (${e.code || e.message})`);
+  }
+  if (r.error)
+    throw new Error(`git ${args[0]}: ${r.error.code === 'ENOBUFS' ? `output over ${MAX_BUFFER} bytes, not read` : r.error.message}`);
   return r;
 }
 
@@ -79,20 +122,49 @@ function gitAll(args, opts) {
  */
 function pipePatchId(diffArgs, mode, { cwd = ROOT, stdinText = null } = {}) {
   return new Promise((resolve) => {
-    const src = spawn('git', [...GIT_CFG, ...diffArgs], { cwd, stdio: [stdinText === null ? 'ignore' : 'pipe', 'pipe', 'ignore'], windowsHide: true });
-    const pid = spawn('git', [...GIT_CFG, 'patch-id', idModeOf(mode) === 'p' ? '--verbatim' : '--stable'], { cwd, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+    const src = spawn('git', [...GIT_CFG, ...diffArgs], {
+      cwd,
+      stdio: [stdinText === null ? 'ignore' : 'pipe', 'pipe', 'ignore'],
+      windowsHide: true,
+    });
+    const pid = spawn('git', [...GIT_CFG, 'patch-id', idModeOf(mode) === 'p' ? '--verbatim' : '--stable'], {
+      cwd,
+      stdio: ['pipe', 'pipe', 'ignore'],
+      windowsHide: true,
+    });
     let out = '';
     let codes = 0;
     let bad = false;
-    const finish = (code) => { if (code !== 0) bad = true; if (++codes === 2) resolve({ status: bad ? 1 : 0, lines: out.split('\n').map((l) => l.trim()).filter(Boolean) }); };
-    for (const s of [src.stdout, pid.stdin, pid.stdout, src.stdin].filter(Boolean)) s.on('error', () => { bad = true; });
-    src.on('error', () => { bad = true; pid.stdin.end(); });
-    pid.on('error', () => { bad = true; src.kill(); });
+    const finish = (code) => {
+      if (code !== 0) bad = true;
+      if (++codes === 2)
+        resolve({
+          status: bad ? 1 : 0,
+          lines: out
+            .split('\n')
+            .map((l) => l.trim())
+            .filter(Boolean),
+        });
+    };
+    for (const s of [src.stdout, pid.stdin, pid.stdout, src.stdin].filter(Boolean))
+      s.on('error', () => {
+        bad = true;
+      });
+    src.on('error', () => {
+      bad = true;
+      pid.stdin.end();
+    });
+    pid.on('error', () => {
+      bad = true;
+      src.kill();
+    });
     src.on('close', finish);
     pid.on('close', finish);
     src.stdout.pipe(pid.stdin);
     pid.stdout.setEncoding('utf8');
-    pid.stdout.on('data', (d) => { out += d; });
+    pid.stdout.on('data', (d) => {
+      out += d;
+    });
     if (src.stdin) src.stdin.end(stdinText);
   });
 }
@@ -106,9 +178,16 @@ export async function patchIdsOf(shas, mode = 'p', cwd = ROOT) {
   const out = new Map();
   const list = [...new Set(shas)].filter(isSha);
   if (!list.length) return out;
-  const r = await pipePatchId(['-c', 'log.showRoot=true', 'log', '--no-walk=unsorted', '--stdin', '--no-merges', '-p', '--format=commit %H', ...diffOptsFor(mode)], mode, { cwd, stdinText: `${list.join('\n')}\n` });
+  const r = await pipePatchId(
+    ['-c', 'log.showRoot=true', 'log', '--no-walk=unsorted', '--stdin', '--no-merges', '-p', '--format=commit %H', ...diffOptsFor(mode)],
+    mode,
+    { cwd, stdinText: `${list.join('\n')}\n` },
+  );
   if (r.status !== 0) return out;
-  for (const l of r.lines) { const [pid, sha] = l.split(/\s+/); if (sha && /^[0-9a-f]{40}/.test(pid)) out.set(sha, pid.slice(0, 12)); }
+  for (const l of r.lines) {
+    const [pid, sha] = l.split(/\s+/);
+    if (sha && /^[0-9a-f]{40}/.test(pid)) out.set(sha, pid.slice(0, 12));
+  }
   return out;
 }
 
@@ -118,7 +197,9 @@ function pidStore(cwd = ROOT) {
   let computed = 0;
   return {
     get: (sha, mode) => cache[mode || 'p'].get(sha) ?? null,
-    get computed() { return computed; },
+    get computed() {
+      return computed;
+    },
     async need(shas, mode = 'p') {
       const m = mode || 'p';
       const missing = [...new Set(shas)].filter((s) => !cache[m].has(s));
@@ -138,11 +219,15 @@ function pidStore(cwd = ROOT) {
         const want = new Map();
         for (const { c, parentTree } of list) {
           try {
-            stampValid(c, (sha, mode) => {
-              const m = mode || 'p';
-              if (cache[m].has(sha)) return cache[m].get(sha);
-              throw { [NEED]: true, sha, m };
-            }, parentTree);
+            stampValid(
+              c,
+              (sha, mode) => {
+                const m = mode || 'p';
+                if (cache[m].has(sha)) return cache[m].get(sha);
+                throw { [NEED]: true, sha, m };
+              },
+              parentTree,
+            );
           } catch (e) {
             if (!e?.[NEED]) throw e;
             if (!want.has(e.m)) want.set(e.m, new Set());
@@ -162,7 +247,9 @@ export function hooksVersion(root = ROOT) {
   const h = crypto.createHash('sha256');
   for (const f of HOOK_FILES) {
     let t = '';
-    try { t = fs.readFileSync(path.join(root, 'scripts', 'hooks', f), 'utf8').replace(/\r\n/g, '\n'); } catch {}
+    try {
+      t = fs.readFileSync(path.join(root, 'scripts', 'hooks', f), 'utf8').replace(/\r\n/g, '\n');
+    } catch {}
     h.update(`${f}\n${t}\n`);
   }
   return h.digest('hex').slice(0, 8);
@@ -195,7 +282,14 @@ export async function stagedPatchId(parent, cwd = ROOT, { zero = false, mode = n
 
 /** Every Studio-Hooks stamp in a message (a squash can carry several; any matching one counts). */
 export function parseStamps(msg) {
-  return [...String(msg || '').matchAll(STAMP_RE)].map((m) => ({ ver: m[1], tree: m[2], mode: m[3] || null, pid: m[4] || null, empty: Boolean(m[5]), merge: Boolean(m[6]) }));
+  return [...String(msg || '').matchAll(STAMP_RE)].map((m) => ({
+    ver: m[1],
+    tree: m[2],
+    mode: m[3] || null,
+    pid: m[4] || null,
+    empty: Boolean(m[5]),
+    merge: Boolean(m[6]),
+  }));
 }
 /** The Studio-Patch-U0 ids in a message: [{ mode: 'p'|'s', pid }]. */
 export function parseZ(msg) {
@@ -208,7 +302,8 @@ export function parseZ(msg) {
  */
 export function stampValid(c, pidOf, parentTree = null) {
   const stamps = parseStamps(c.msg);
-  if (!stamps.length) return { ok: false, why: 'no Studio-Hooks stamp: made with --no-verify, without the hooks installed, or by revert/rebase' };
+  if (!stamps.length)
+    return { ok: false, why: 'no Studio-Hooks stamp: made with --no-verify, without the hooks installed, or by revert/rebase' };
   const merge = c.parents.length > 1;
   for (const s of stamps) {
     if (s.merge !== merge) continue;
@@ -223,7 +318,12 @@ export function stampValid(c, pidOf, parentTree = null) {
   if (!merge && stamps.some((s) => !s.merge && s.pid)) {
     for (const z of parseZ(c.msg)) if (pidOf(c.sha, `z${z.mode}`) === z.pid) return { ok: true, by: 'z' };
   }
-  return { ok: false, why: merge ? 'its stamp is not a merge stamp for this merge\'s content' : 'its stamp doesn\'t match its content: changed after the hooks ran (an amend or rebase without them, a squash, or a copied message)' };
+  return {
+    ok: false,
+    why: merge
+      ? "its stamp is not a merge stamp for this merge's content"
+      : "its stamp doesn't match its content: changed after the hooks ran (an amend or rebase without them, a squash, or a copied message)",
+  };
 }
 
 function commitInfo(rev, cwd) {
@@ -246,7 +346,10 @@ export function grandfatherPath(cwd = ROOT) {
 }
 export function readGrandfather(cwd = ROOT) {
   const f = grandfatherPath(cwd);
-  try { const j = JSON.parse(fs.readFileSync(f, 'utf8')); return { file: f, exists: true, shas: new Set(j.shas || []), pids: new Set(j.pids || []), at: j.at || null }; } catch {}
+  try {
+    const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+    return { file: f, exists: true, shas: new Set(j.shas || []), pids: new Set(j.pids || []), at: j.at || null };
+  } catch {}
   return { file: f, exists: false, shas: new Set(), pids: new Set(), at: null };
 }
 /**
@@ -259,13 +362,23 @@ export async function writeGrandfather(cwd = ROOT) {
   const remotes = git(['for-each-ref', '--format=%(refname)', 'refs/remotes'], { cwd }).stdout.trim();
   const range = ['--branches', ...(remotes ? ['--not', '--remotes'] : ['-n', '5000'])];
   const list = gitAll(['log', '--no-merges', '--format=%x1e%H%x1f%B', ...range], { cwd });
-  const unstamped = new Set(list.stdout.split('\x1e').filter((x) => x.includes('\x1f')).map((x) => x.split('\x1f')).filter(([, msg]) => !parseStamps(msg).length).map(([sha]) => sha.trim()));
+  const unstamped = new Set(
+    list.stdout
+      .split('\x1e')
+      .filter((x) => x.includes('\x1f'))
+      .map((x) => x.split('\x1f'))
+      .filter(([, msg]) => !parseStamps(msg).length)
+      .map(([sha]) => sha.trim()),
+  );
   const old = readGrandfather(cwd);
   const pids = new Set(old.pids);
   // Patch-ids of the unstamped commits only, streamed; never a whole-history `git log -p --binary`.
   for (const pid of (await patchIdsOf([...unstamped], 'p', cwd)).values()) pids.add(pid);
   const shas = new Set([...old.shas, ...unstamped]);
-  fs.writeFileSync(f, `${JSON.stringify({ at: old.at || new Date().toISOString(), updated: new Date().toISOString(), shas: [...shas], pids: [...pids] }, null, 1)}\n`);
+  fs.writeFileSync(
+    f,
+    `${JSON.stringify({ at: old.at || new Date().toISOString(), updated: new Date().toISOString(), shas: [...shas], pids: [...pids] }, null, 1)}\n`,
+  );
   return { ok: true, file: f, added: unstamped.size - [...unstamped].filter((x) => old.shas.has(x)).length, total: shas.size };
 }
 /**
@@ -279,20 +392,41 @@ export async function grandfatherRange(range, cwd = ROOT, { env = process.env } 
   // The release's own merge commits too ("Merge 2.77.3 into claude/278", "Merge main into …"), only those of this
   // range (reachable from the release tip, not from the base), and by sha only (a merge has no patch-id): the merge as
   // the release made it is exempt; a merge made later (a lane merging main) is a different commit and is judged.
-  // STUDIO_GRANDFATHER_MERGES=off: non-merge commits only.
-  const merges = !isOff(env.STUDIO_GRANDFATHER_MERGES);
+  const merges = true;
   const list = gitAll(['log', ...(merges ? [] : ['--no-merges']), '--format=%x1e%H%x1f%P%x1f%B', range], { cwd });
   if (list.status !== 0) return { ok: false, why: (list.stderr || '').trim().split('\n')[0] || `git log ${range} failed` };
-  const rows = list.stdout.split('\x1e').filter((x) => x.includes('\x1f')).map((x) => x.split('\x1f')).filter(([, , msg]) => !parseStamps(msg).length).map(([sha, parents]) => ({ sha: sha.trim(), merge: String(parents || '').trim().split(/\s+/).filter(Boolean).length > 1 }));
+  const rows = list.stdout
+    .split('\x1e')
+    .filter((x) => x.includes('\x1f'))
+    .map((x) => x.split('\x1f'))
+    .filter(([, , msg]) => !parseStamps(msg).length)
+    .map(([sha, parents]) => ({
+      sha: sha.trim(),
+      merge:
+        String(parents || '')
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean).length > 1,
+    }));
   const unstamped = rows.map((r) => r.sha);
   const old = readGrandfather(cwd);
   const fresh = unstamped.filter((x) => !old.shas.has(x));
   const freshMerges = rows.filter((r) => r.merge && !old.shas.has(r.sha)).length;
   if (!fresh.length) return { ok: true, file: f, added: 0, merges: 0, total: old.shas.size };
   const pids = new Set(old.pids);
-  for (const pid of (await patchIdsOf(rows.filter((r) => !r.merge && !old.shas.has(r.sha)).map((r) => r.sha), 'p', cwd)).values()) pids.add(pid);
+  for (const pid of (
+    await patchIdsOf(
+      rows.filter((r) => !r.merge && !old.shas.has(r.sha)).map((r) => r.sha),
+      'p',
+      cwd,
+    )
+  ).values())
+    pids.add(pid);
   const shas = new Set([...old.shas, ...fresh]);
-  fs.writeFileSync(f, `${JSON.stringify({ at: old.at || new Date().toISOString(), updated: new Date().toISOString(), shas: [...shas], pids: [...pids] }, null, 1)}\n`);
+  fs.writeFileSync(
+    f,
+    `${JSON.stringify({ at: old.at || new Date().toISOString(), updated: new Date().toISOString(), shas: [...shas], pids: [...pids] }, null, 1)}\n`,
+  );
   return { ok: true, file: f, added: fresh.length, merges: freshMerges, total: shas.size };
 }
 const grandfathered = (g, sha, pid) => g.shas.has(sha) || Boolean(pid && g.pids.has(pid));
@@ -305,12 +439,16 @@ async function headChecked(cwd) {
   if ((await pids.validate([{ c: h, parentTree }]))[0].ok) return { ok: true };
   const kind = (h.msg.match(/^Studio-Harness:[ \t]*([\w-]+)/m) || [])[1];
   if (harnessExempt(kind, h, cwd)) return { ok: true };
-  if (!h.parents[0] || !hookStamps(git(['rev-parse', '-q', '--verify', `${h.parents[0]}:${HOOK_REL}`], { cwd }).stdout.trim(), cwd)) return { ok: true };
+  if (!h.parents[0] || !hookStamps(git(['rev-parse', '-q', '--verify', `${h.parents[0]}:${HOOK_REL}`], { cwd }).stdout.trim(), cwd))
+    return { ok: true };
   const g = readGrandfather(cwd);
   if (g.pids.size) await pids.need([h.sha], 'p');
   if ((g.shas.size || g.pids.size) && grandfathered(g, h.sha, pids.get(h.sha, 'p'))) return { ok: true };
   const own = git(['symbolic-ref', '-q', 'HEAD'], { cwd }).stdout.trim();
-  const holders = git(['for-each-ref', '--contains', h.sha, '--format=%(refname)', 'refs/heads', 'refs/remotes'], { cwd }).stdout.split('\n').map((s) => s.trim()).filter((s) => s && s !== own);
+  const holders = git(['for-each-ref', '--contains', h.sha, '--format=%(refname)', 'refs/heads', 'refs/remotes'], { cwd })
+    .stdout.split('\n')
+    .map((s) => s.trim())
+    .filter((s) => s && s !== own);
   if (holders.length) return { ok: true };
   // The owner accepted it as it is (npm run approve -- hooks): the gate verifies the signature against the base's key;
   // here the working tree's key is enough to keep the next commits stamped.
@@ -319,7 +457,16 @@ async function headChecked(cwd) {
     const pub = ownerPublicKey(null);
     await pids.need([h.sha], 'p');
     const pid = pids.get(h.sha, 'p');
-    if (pub && readApprovals().some((a) => a.approval?.kind === 'hooks' && (a.approval.commits || []).some((x) => x.sha === h.sha || (pid && x.pid === pid)) && verifyApproval(a, pub))) return { ok: true };
+    if (
+      pub &&
+      readApprovals().some(
+        (a) =>
+          a.approval?.kind === 'hooks' &&
+          (a.approval.commits || []).some((x) => x.sha === h.sha || (pid && x.pid === pid)) &&
+          verifyApproval(a, pub),
+      )
+    )
+      return { ok: true };
   } catch {}
   return { ok: false, sha: h.sha };
 }
@@ -327,15 +474,28 @@ async function headChecked(cwd) {
 /** The commit-msg hook: add (or replace) the stamp when pre-commit passed on exactly this content. Returns { stamp, why }. */
 export async function stampMessage(msgFile, { cwd = process.cwd() } = {}) {
   const gitPath = (p) => path.resolve(cwd, git(['rev-parse', '--git-path', p], { cwd }).stdout.trim());
-  const take = (p) => { const f = gitPath(p); let t = ''; try { t = fs.readFileSync(f, 'utf8').trim(); fs.rmSync(f, { force: true }); } catch {} return t; };
+  const take = (p) => {
+    const f = gitPath(p);
+    let t = '';
+    try {
+      t = fs.readFileSync(f, 'utf8').trim();
+      fs.rmSync(f, { force: true });
+    } catch {}
+    return t;
+  };
   const passed = take(PASS_FILE);
   const amend = take(AMEND_FILE);
   // The first stamping hook run in this checkout (normally the upgrade's own merge commit): list what it already has.
-  try { if (!readGrandfather(cwd).exists) await writeGrandfather(cwd); } catch {}
+  try {
+    if (!readGrandfather(cwd).exists) await writeGrandfather(cwd);
+  } catch {}
   const file = path.resolve(cwd, msgFile);
   const original = fs.readFileSync(file, 'utf8');
   // A message with no final newline (git merge's) makes interpret-trailers glue the trailer to the subject line.
-  let stripped = original.split(/\r?\n/).filter((l) => !/^(Studio-Hooks|Studio-Patch-U0):/i.test(l)).join('\n');
+  let stripped = original
+    .split(/\r?\n/)
+    .filter((l) => !/^(Studio-Hooks|Studio-Patch-U0):/i.test(l))
+    .join('\n');
   if (!stripped.endsWith('\n')) stripped += '\n';
   if (stripped !== original) fs.writeFileSync(file, stripped);
   const tree = git(['write-tree'], { cwd }).stdout.trim();
@@ -346,12 +506,14 @@ export async function stampMessage(msgFile, { cwd = process.cwd() } = {}) {
   const merging = git(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { cwd }).status === 0;
   if (!isSha(tree)) why = 'could not read the staged tree';
   else if (merging) stamp = `v${ver} t${tree.slice(0, 12)} merge`;
-  else if (passed !== tree) why = 'the pre-commit hook did not pass on this exact content (it did not run, or the staged files changed after it)';
+  else if (passed !== tree)
+    why = 'the pre-commit hook did not pass on this exact content (it did not run, or the staged files changed after it)';
   else {
     // Amending replaces HEAD: pre-commit only saw the change since HEAD, so HEAD itself must have been checked before.
     const hc = await headChecked(cwd);
     const head = git(['rev-parse', '-q', '--verify', 'HEAD'], { cwd }).stdout.trim();
-    if (!hc.ok) why = `HEAD (${hc.sha.slice(0, 8)}) was committed without the hooks, and this commit could be an amend carrying its unchecked changes, so commits stay unstamped until it is re-committed with the hooks (the hooks gate says how)`;
+    if (!hc.ok)
+      why = `HEAD (${hc.sha.slice(0, 8)}) was committed without the hooks, and this commit could be an amend carrying its unchecked changes, so commits stay unstamped until it is re-committed with the hooks (the hooks gate says how)`;
     else {
       let parent = head || emptyTree(cwd);
       let mergeAmend = false;
@@ -371,12 +533,23 @@ export async function stampMessage(msgFile, { cwd = process.cwd() } = {}) {
     }
   }
   if (stamp) {
-    const r = git(['interpret-trailers', '--in-place', '--if-exists', 'replace', '--trailer', `${TRAILER}: ${stamp}`, ...(zStamp ? ['--trailer', `${Z_TRAILER}: ${zStamp}`] : []), file], { cwd });
+    const r = git(
+      [
+        'interpret-trailers',
+        '--in-place',
+        '--if-exists',
+        'replace',
+        '--trailer',
+        `${TRAILER}: ${stamp}`,
+        ...(zStamp ? ['--trailer', `${Z_TRAILER}: ${zStamp}`] : []),
+        file,
+      ],
+      { cwd },
+    );
     if (r.status !== 0) return { stamp: null, why: `git interpret-trailers failed: ${(r.stderr || '').trim()}` };
   }
   return { stamp, z: zStamp, why };
 }
-
 
 /** Are the hooks installed in this checkout? */
 function hooksInstalled() {
@@ -430,18 +603,51 @@ export function harnessRefCommits(base, env = process.env, root = ROOT, timeoutM
   const m = ref.match(/^([\w.-]+)\/([\w./-]+)$/);
   if (!m || ref.includes('..')) return no('give it as <remote>/<branch>, for example upstream/claude/2591');
   const [, remote, branch] = m;
-  const remotes = git(['remote'], { cwd: root }).stdout.split('\n').map((s) => s.trim()).filter(Boolean);
+  const remotes = git(['remote'], { cwd: root })
+    .stdout.split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
   if (!remotes.includes(remote)) return no(`"${remote}" is not a configured remote (git remote -v)`);
   const tracking = git(['rev-parse', '--verify', '--quiet', `refs/remotes/${remote}/${branch}^{commit}`], { cwd: root }).stdout.trim();
-  if (!isSha(tracking)) return no(`there is no remote-tracking branch ${remote}/${branch} (git fetch ${remote} ${branch}); a local branch of that name doesn't count`);
-  const ls = spawnSync('git', ['ls-remote', '--heads', remote, `refs/heads/${branch}`], { windowsHide: true, cwd: root, encoding: 'utf8', timeout: timeoutMs, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
-  if (ls.status !== 0) return no(`couldn't reach ${remote} to confirm it has ${branch} (${String(ls.stderr || ls.error?.code || 'timed out').trim().split('\n')[0].slice(0, 120)})`);
+  if (!isSha(tracking))
+    return no(
+      `there is no remote-tracking branch ${remote}/${branch} (git fetch ${remote} ${branch}); a local branch of that name doesn't count`,
+    );
+  const ls = spawnSync('git', ['ls-remote', '--heads', remote, `refs/heads/${branch}`], {
+    windowsHide: true,
+    cwd: root,
+    encoding: 'utf8',
+    timeout: timeoutMs,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+  });
+  if (ls.status !== 0)
+    return no(
+      `couldn't reach ${remote} to confirm it has ${branch} (${String(ls.stderr || ls.error?.code || 'timed out')
+        .trim()
+        .split('\n')[0]
+        .slice(0, 120)})`,
+    );
   const line = ls.stdout.split('\n').find((l) => l.endsWith(`\trefs/heads/${branch}`));
   const sha = line ? line.split('\t')[0].trim() : '';
   if (!isSha(sha)) return no(`${remote} has no branch ${branch}`);
-  if (git(['cat-file', '-e', `${sha}^{commit}`], { cwd: root }).status !== 0) return no(`${remote}/${branch} is at ${sha.slice(0, 10)} on the remote, which this checkout doesn't have yet (git fetch ${remote})`);
-  const shas = new Set(gitAll(['rev-list', sha, '--not', base], { cwd: root }).stdout.split('\n').map((s) => s.trim()).filter(Boolean));
-  return { declared: true, ref, ok: true, remote, branch, sha, shas, why: `STUDIO_HARNESS_REF=${ref} (${sha.slice(0, 10)}, confirmed on ${remote})` };
+  if (git(['cat-file', '-e', `${sha}^{commit}`], { cwd: root }).status !== 0)
+    return no(`${remote}/${branch} is at ${sha.slice(0, 10)} on the remote, which this checkout doesn't have yet (git fetch ${remote})`);
+  const shas = new Set(
+    gitAll(['rev-list', sha, '--not', base], { cwd: root })
+      .stdout.split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+  return {
+    declared: true,
+    ref,
+    ok: true,
+    remote,
+    branch,
+    sha,
+    shas,
+    why: `STUDIO_HARNESS_REF=${ref} (${sha.slice(0, 10)}, confirmed on ${remote})`,
+  };
 }
 
 /**
@@ -450,7 +656,14 @@ export function harnessRefCommits(base, env = process.env, root = ROOT, timeoutM
  * Throws when the commit list is too big to read (never judges a list cut short).
  */
 export async function checkHookStamps({ env = process.env, ignoreApprovals = false, range: given = null, refTimeoutMs } = {}) {
-  if (isOff(env.STUDIO_HOOKS_CHECK)) return { ok: true, off: true, enforced: false, open: [], why: 'off (STUDIO_HOOKS_CHECK=off): commits are not checked for skipped hooks' };
+  if (isOff(env.STUDIO_HOOKS_CHECK))
+    return {
+      ok: true,
+      off: true,
+      enforced: false,
+      open: [],
+      why: 'off (STUDIO_HOOKS_CHECK=off): commits are not checked for skipped hooks',
+    };
   // Restamp judges an explicit range (the lane before and after task done's rebase): { base, head } shas.
   const b = given ? { ref: given.base.slice(0, 8), base: given.base } : await changeBase(env);
   if (!b) return { ok: true, enforced: false, open: [], why: 'no base branch to compare with, so no commits to check' };
@@ -458,10 +671,13 @@ export async function checkHookStamps({ env = process.env, ignoreApprovals = fal
   const range = `${b.base}..${head}`;
   // Messages only (small); a list cut short would pass commits unchecked, so too big to read is an error (gitAll).
   const log = gitAll(['log', '--format=%x1e%H%x1f%T%x1f%P%x1f%B', range]);
-  const commits = log.stdout.split('\x1e').filter((s) => s.includes('\x1f')).map((s) => {
-    const [sha, tree, parents, msg] = s.split('\x1f');
-    return { sha: sha.trim(), tree, parents: parents.trim() ? parents.trim().split(' ') : [], msg: msg || '' };
-  });
+  const commits = log.stdout
+    .split('\x1e')
+    .filter((s) => s.includes('\x1f'))
+    .map((s) => {
+      const [sha, tree, parents, msg] = s.split('\x1f');
+      return { sha: sha.trim(), tree, parents: parents.trim() ? parents.trim().split(' ') : [], msg: msg || '' };
+    });
   const enforced = hooksEnforced(b.base, env);
   if (!commits.length) return { ok: true, enforced, open: [], checked: 0, base: b.ref, why: `no commits since ${b.ref}` };
 
@@ -482,16 +698,32 @@ export async function checkHookStamps({ env = process.env, ignoreApprovals = fal
   const g = readGrandfather(ROOT);
   const stamped = (c) => c.parents[0] && stamping.get(blobOf.get(c.parents[0]));
   const maybeOld = (c) => (g.shas.size || g.pids.size) && !parseStamps(c.msg).length && c.parents.length < 2;
-  if (g.pids.size) await pids.need(commits.filter((c) => stamped(c) && maybeOld(c) && !g.shas.has(c.sha)).map((c) => c.sha), 'p');
+  if (g.pids.size)
+    await pids.need(
+      commits.filter((c) => stamped(c) && maybeOld(c) && !g.shas.has(c.sha)).map((c) => c.sha),
+      'p',
+    );
   const judged = [];
   for (const c of commits) {
-    if (!stamped(c)) { exempt++; continue; }
-    if (maybeOld(c) && grandfathered(g, c.sha, pids.get(c.sha, 'p'))) { exempt++; continue; }
+    if (!stamped(c)) {
+      exempt++;
+      continue;
+    }
+    if (maybeOld(c) && grandfathered(g, c.sha, pids.get(c.sha, 'p'))) {
+      exempt++;
+      continue;
+    }
     // An unstamped merge commit is exempt only by its own sha on the list (grandfatherRange adds
     // a release's merges; a merge has no patch-id, so a re-made merge is a new commit and judged).
-    if (c.parents.length > 1 && g.shas.has(c.sha) && !parseStamps(c.msg).length) { exempt++; continue; }
+    if (c.parents.length > 1 && g.shas.has(c.sha) && !parseStamps(c.msg).length) {
+      exempt++;
+      continue;
+    }
     const kind = (c.msg.match(/^Studio-Harness:[ \t]*([\w-]+)/m) || [])[1];
-    if (harnessExempt(kind, c)) { exempt++; continue; }
+    if (harnessExempt(kind, c)) {
+      exempt++;
+      continue;
+    }
     judged.push({ c, kind, parentTree: parentTree(c) });
   }
   const verdicts = await pids.validate(judged);
@@ -499,7 +731,12 @@ export async function checkHookStamps({ env = process.env, ignoreApprovals = fal
     const v = verdicts[i];
     if (v.ok) return;
     const subject = c.msg.split('\n')[0].slice(0, 80);
-    open.push({ sha: c.sha, subject, why: kind ? `it says Studio-Harness: ${kind}, which isn't a commit the harness makes without hooks; ${v.why}` : v.why, merge: c.parents.length > 1 });
+    open.push({
+      sha: c.sha,
+      subject,
+      why: kind ? `it says Studio-Harness: ${kind}, which isn't a commit the harness makes without hooks; ${v.why}` : v.why,
+      merge: c.parents.length > 1,
+    });
   });
   // The declared harness ref's own commits, as its remote has them, are the harness's (asked only now).
   let harnessRef = null;
@@ -512,10 +749,17 @@ export async function checkHookStamps({ env = process.env, ignoreApprovals = fal
       exempt += harnessRef.exempt;
     }
   }
-  const refNote = !harnessRef?.declared ? '' : harnessRef.ok ? `; ${harnessRef.why}: ${harnessRef.exempt} harness commit(s) exempt` : `; ${harnessRef.why}`;
+  const refNote = !harnessRef?.declared
+    ? ''
+    : harnessRef.ok
+      ? `; ${harnessRef.why}: ${harnessRef.exempt} harness commit(s) exempt`
+      : `; ${harnessRef.why}`;
   const single = open.filter((o) => !o.merge).map((o) => o.sha);
   await pids.need(single, 'p');
-  await pids.need(single.filter((s) => !pids.get(s, 'p')), 's');
+  await pids.need(
+    single.filter((s) => !pids.get(s, 'p')),
+    's',
+  );
   for (const o of open) o.pid = o.merge ? null : pids.get(o.sha, 'p') || pids.get(o.sha, 's');
 
   let approved = [];
@@ -527,26 +771,44 @@ export async function checkHookStamps({ env = process.env, ignoreApprovals = fal
     // origin/main has no owner key, and the owner's `approve -- hooks` never verified.
     const key = keyFor(b, env);
     const pub = key.pub;
-    if (key.from === 'main') keyNote = `; the owner's approvals verified with ${key.ref}'s key (${b.ref} has none: this studio doesn't push there)`;
+    if (key.from === 'main')
+      keyNote = `; the owner's approvals verified with ${key.ref}'s key (${b.ref} has none: this studio doesn't push there)`;
     if (pub) {
       const signed = readApprovals().filter((a) => a.approval?.kind === 'hooks' && verifyApproval(a, pub));
-      const ok = new Set(signed.flatMap((a) => (a.approval.commits || []).flatMap((x) => [x.sha, x.pid && `pid:${x.pid}`]).filter(Boolean)));
+      const ok = new Set(
+        signed.flatMap((a) => (a.approval.commits || []).flatMap((x) => [x.sha, x.pid && `pid:${x.pid}`]).filter(Boolean)),
+      );
       approved = open.filter((o) => ok.has(o.sha) || (o.pid && ok.has(`pid:${o.pid}`)));
       left = open.filter((o) => !approved.includes(o));
     }
   }
   const why = left.length
-    ? `${left.length} commit(s) since ${b.ref} skipped the git hooks (no valid ${TRAILER} stamp)${enforced ? '' : '; not enforced here: the hooks aren\'t installed in this checkout and the base has no stamped commits (npm run hooks:install; STUDIO_HOOKS_CHECK=on enforces)'}${refNote}`
+    ? `${left.length} commit(s) since ${b.ref} skipped the git hooks (no valid ${TRAILER} stamp)${enforced ? '' : "; not enforced here: the hooks aren't installed in this checkout and the base has no stamped commits (npm run setup -- hooks; STUDIO_HOOKS_CHECK=on enforces)"}${refNote}`
     : `every one of ${commits.length} commit(s) since ${b.ref} passed the hooks${exempt ? ` (${exempt} exempt: made before the stamping hooks or already in this checkout when it took them, or by the harness)` : ''}${approved.length ? ` (${approved.length} approved by the owner${keyNote})` : ''}${refNote}`;
-  const hr = harnessRef?.declared ? { ref: harnessRef.ref, used: harnessRef.ok, sha: harnessRef.sha || null, exempt: harnessRef.exempt || 0, why: harnessRef.why } : null;
-  return { ok: !left.length || !enforced, enforced, base: b.ref, baseSha: b.base, checked: commits.length, open: left, approved, exempt, patchIds: pids.computed, harnessRef: hr, why };
+  const hr = harnessRef?.declared
+    ? { ref: harnessRef.ref, used: harnessRef.ok, sha: harnessRef.sha || null, exempt: harnessRef.exempt || 0, why: harnessRef.why }
+    : null;
+  return {
+    ok: !left.length || !enforced,
+    enforced,
+    base: b.ref,
+    baseSha: b.base,
+    checked: commits.length,
+    open: left,
+    approved,
+    exempt,
+    patchIds: pids.computed,
+    harnessRef: hr,
+    why,
+  };
 }
 
-// ---- a lane copy whose harness is older than the studio's branch ----
+// ---- a lane copy's commits, made again through the hooks ----
 
-/** Folders that hold the harness a lane copy runs (its gates, hooks and task done). */
-export const LANE_HARNESS_DIRS = ['harness', 'scripts'];
-const samePath = (a, b) => { const n = foldRealOf(realOrResolved); return n(a) === n(b); };
+const samePath = (a, b) => {
+  const n = foldRealOf(realOrResolved);
+  return n(a) === n(b);
+};
 
 /**
  * Is this checkout a lane copy (a git worktree of the main checkout: <main>/.lanes/<agent>, or STUDIO_MAIN_ROOT set to
@@ -555,15 +817,24 @@ const samePath = (a, b) => { const n = foldRealOf(realOrResolved); return n(a) =
 export function laneOf(root = ROOT, env = process.env) {
   // Inside a git hook, git exports GIT_DIR / GIT_INDEX_FILE for the checkout committing: never let them point a command
   // meant for another checkout (the main one) back at this one.
-  const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|PREFIX|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES)$/.test(k)));
+  const clean = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([k]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|COMMON_DIR|PREFIX|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES)$/.test(k),
+    ),
+  );
   const git = (args, { cwd }) => spawnSync('git', [...GIT_CFG, ...args], { windowsHide: true, cwd, encoding: 'utf8', env: clean });
   const gd = git(['rev-parse', '--absolute-git-dir'], { cwd: root }).stdout.trim();
   const cd = git(['rev-parse', '--git-common-dir'], { cwd: root }).stdout.trim();
   if (!gd || !cd) return null;
   const common = path.resolve(root, cd);
   if (samePath(gd, common)) return null; // the main checkout itself
-  const fromPath = String(root).replace(/\\/g, '/').match(/^(.*)\/\.lanes\/[^/]+\/?$/);
-  const candidates = [env.STUDIO_MAIN_ROOT, fromPath?.[1]].filter(Boolean).map((p) => path.resolve(p)).filter((p) => !samePath(p, root));
+  const fromPath = String(root)
+    .replace(/\\/g, '/')
+    .match(/^(.*)\/\.lanes\/[^/]+\/?$/);
+  const candidates = [env.STUDIO_MAIN_ROOT, fromPath?.[1]]
+    .filter(Boolean)
+    .map((p) => path.resolve(p))
+    .filter((p) => !samePath(p, root));
   for (const main of candidates) {
     const mc = git(['rev-parse', '--git-common-dir'], { cwd: main }).stdout.trim();
     if (!mc || !samePath(path.resolve(main, mc), common)) continue;
@@ -571,46 +842,6 @@ export function laneOf(root = ROOT, env = process.env) {
     if (branch) return { root, main, branch };
   }
   return null;
-}
-
-/**
- * The harness files the studio's branch changed since this lane copy branched from it (files the lane doesn't have):
- * { lane, branch, base, files } or null outside a lane copy (or when it can't tell). Files the lane changed itself
- * (a harness task) don't count: that is the lane's own work, judged by its own copy and then on landing.
- */
-export function laneHarnessDrift(root = ROOT, env = process.env) {
-  const lane = laneOf(root, env);
-  if (!lane) return null;
-  const tip = git(['rev-parse', '-q', '--verify', `refs/heads/${lane.branch}^{commit}`], { cwd: root }).stdout.trim();
-  const base = tip ? git(['merge-base', 'HEAD', tip], { cwd: root }).stdout.trim() : '';
-  if (!isSha(tip) || !isSha(base)) return null;
-  if (base === tip) return { lane, branch: lane.branch, base, tip, files: [] };
-  const d = git(['diff', '--name-only', '--no-renames', base, tip, '--', ...LANE_HARNESS_DIRS], { cwd: root });
-  if (d.status !== 0) return null;
-  return { lane, branch: lane.branch, base, tip, files: d.stdout.split('\n').map((s) => s.trim()).filter(Boolean) };
-}
-
-/** Is this a launched worker session (a builder, …), which may not refresh a lane or restamp? */
-export async function workerSession(env = process.env) {
-  const role = String(env.STUDIO_ROLE || '').trim();
-  const owner = String(env.STUDIO_LOCK_OWNER || '').trim();
-  if (!role && !owner) return false;
-  try {
-    const { DECIDER_ROLES, WORKER_NAME } = await import('./permission.mjs');
-    return Boolean((role && !DECIDER_ROLES.test(role)) || (owner && WORKER_NAME.test(owner)));
-  } catch { return Boolean(role); }
-}
-
-export const laneHarnessOwn = (env = process.env) => /^own$/i.test(String(env.STUDIO_LANE_HARNESS || ''));
-
-/** The refusal (or note) for a lane copy running an older harness than the studio's branch. */
-export function laneDriftText(d, { builder = false } = {}) {
-  const shown = d.files.slice(0, 6).join(', ') + (d.files.length > 6 ? ` and ${d.files.length - 6} more` : '');
-  const head = `this lane copy runs its own harness, and ${d.branch} has changed ${d.files.length} harness file(s) since the lane branched from it (${shown}), so its checks would judge with the old code.`;
-  // A launched worker may not rebase or restamp: the harness refreshes its lane (npm run verify does it, leaving
-  // the shared studio/ alone); failing that it hands the task back and the lane is refreshed for the next session.
-  if (builder) return `${head} The harness refreshes a lane copy itself when its verify runs (${d.branch} merged in, studio/ left alone, the hooks re-stamped as its own step); if that did not happen, hand the task back (npm run task -- pause <ID> --agent <you> --note "…"): the lane is refreshed for the next session. STUDIO_LANE_HARNESS=own runs this copy's harness anyway.`;
-  return `${head} Rebase on it: git rebase ${d.branch} (then npm run hooks -- restamp if the hooks gate lists commits), or npm run lanes -- refresh <task> --by <name>, which merges it in and leaves studio/ alone. STUDIO_LANE_HARNESS=own runs this copy's harness anyway.`;
 }
 
 // ---- re-stamp a lane's commits through the real hooks ----
@@ -621,18 +852,40 @@ export function laneDriftText(d, { builder = false } = {}) {
  * commit stops it and the lane goes back (old head: backup/<lane>-pre-restamp-<time>). Refuses in the main checkout,
  * with uncommitted changes, mid rebase/merge, over a merge commit. auto (task done): if stamps were valid.
  */
-export async function restamp({ cwd = ROOT, auto = false, all = false, base: givenBase = null, was = null, env = process.env, now = new Date() } = {}) {
+export async function restamp({
+  cwd = ROOT,
+  auto = false,
+  all = false,
+  base: givenBase = null,
+  was = null,
+  env = process.env,
+  now = new Date(),
+} = {}) {
   const g = (args, opts = {}) => git(args, { cwd, ...opts });
   if (g(['rev-parse', '--is-inside-work-tree']).stdout.trim() !== 'true') return { ok: false, why: 'not a git checkout' };
   const lane = laneOf(cwd, env);
   const gd = g(['rev-parse', '--absolute-git-dir']).stdout.trim();
   const common = path.resolve(cwd, g(['rev-parse', '--git-common-dir']).stdout.trim());
-  if (samePath(gd, common)) return { ok: false, why: 'this is the main checkout: restamp only runs in a lane copy (.lanes/<agent>), whose commits reach the studio by task done. On the main checkout the hooks gate says how to re-commit by hand.' };
+  if (samePath(gd, common))
+    return {
+      ok: false,
+      why: 'this is the main checkout: restamp only runs in a lane copy (.lanes/<agent>), whose commits reach the studio by task done. On the main checkout the hooks gate says how to re-commit by hand.',
+    };
   for (const f of ['rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD']) {
-    if (fs.existsSync(path.join(gd, f))) return { ok: false, why: `a ${f.replace(/_HEAD$|-\w+$/, '').toLowerCase()} is in progress here; finish or abort it first` };
+    if (fs.existsSync(path.join(gd, f)))
+      return { ok: false, why: `a ${f.replace(/_HEAD$|-\w+$/, '').toLowerCase()} is in progress here; finish or abort it first` };
   }
-  const dirty = g(['status', '--porcelain', '--untracked-files=no']).stdout.split('\n').filter((l) => l.length > 3);
-  if (dirty.length) return { ok: false, why: `uncommitted changes (${dirty.slice(0, 3).map((l) => l.slice(3)).join(', ')}${dirty.length > 3 ? ` +${dirty.length - 3}` : ''}): commit or set them aside first` };
+  const dirty = g(['status', '--porcelain', '--untracked-files=no'])
+    .stdout.split('\n')
+    .filter((l) => l.length > 3);
+  if (dirty.length)
+    return {
+      ok: false,
+      why: `uncommitted changes (${dirty
+        .slice(0, 3)
+        .map((l) => l.slice(3))
+        .join(', ')}${dirty.length > 3 ? ` +${dirty.length - 3}` : ''}): commit or set them aside first`,
+    };
   // The same base as the hooks check (changeBase: approve.mjs resolveBase, which in a lane copy is the main checkout's
   // local branch), so restamp and the check never disagree about which commits are in range.
   const cb = givenBase ? null : await changeBase(env);
@@ -642,42 +895,76 @@ export async function restamp({ cwd = ROOT, auto = false, all = false, base: giv
   const baseInfo = { baseRef: givenBase ? givenBase.slice(0, 8) : mainBranch, baseSha: base };
   const head = g(['rev-parse', 'HEAD']).stdout.trim();
   const branch = g(['symbolic-ref', '-q', '--short', 'HEAD']).stdout.trim();
-  if (!branch) return { ...baseInfo, ok: false, why: 'HEAD is detached: check out the lane\'s branch first' };
-  const list = g(['rev-list', '--reverse', '--topo-order', '--parents', `${base}..HEAD`]).stdout.split('\n').map((l) => l.trim().split(' ')).filter((a) => isSha(a[0]));
+  if (!branch) return { ...baseInfo, ok: false, why: "HEAD is detached: check out the lane's branch first" };
+  const list = g(['rev-list', '--reverse', '--topo-order', '--parents', `${base}..HEAD`])
+    .stdout.split('\n')
+    .map((l) => l.trim().split(' '))
+    .filter((a) => isSha(a[0]));
   if (!list.length) return { ...baseInfo, ok: true, replayed: 0, why: `no commits since ${mainBranch || base.slice(0, 8)}` };
   const judgeEnv = { ...env, STUDIO_HOOKS_CHECK: 'on' };
-  if (auto && !hooksEnforced(base, env)) return { ...baseInfo, ok: true, replayed: 0, skipped: true, why: 'the hooks gate is not enforced here' };
+  if (auto && !hooksEnforced(base, env))
+    return { ...baseInfo, ok: true, replayed: 0, skipped: true, why: 'the hooks gate is not enforced here' };
   const now0 = await checkHookStamps({ env: judgeEnv, range: { base, head } });
   if (auto) {
     if (!now0.open.length) return { ...baseInfo, ok: true, replayed: 0, why: 'every stamp still matches' };
-    if (!was || !isSha(was.base) || !isSha(was.head)) return { ...baseInfo, ok: true, replayed: 0, skipped: true, why: 'no record of the lane before the rebase' };
+    if (!was || !isSha(was.base) || !isSha(was.head))
+      return { ...baseInfo, ok: true, replayed: 0, skipped: true, why: 'no record of the lane before the rebase' };
     const before = await checkHookStamps({ env: judgeEnv, range: was });
-    if (before.open.length) return { ...baseInfo, ok: true, replayed: 0, skipped: true, why: `${before.open.length} commit(s) had no valid stamp before the rebase either; not re-committed (the hooks gate lists them)` };
+    if (before.open.length)
+      return {
+        ...baseInfo,
+        ok: true,
+        replayed: 0,
+        skipped: true,
+        why: `${before.open.length} commit(s) had no valid stamp before the rebase either; not re-committed (the hooks gate lists them)`,
+      };
   }
   const openSet = new Set(now0.open.map((o) => o.sha));
   const first = all ? 0 : list.findIndex(([sha]) => openSet.has(sha));
-  if (first < 0) return { ...baseInfo, ok: true, replayed: 0, why: 'every stamp matches its commit; nothing to re-stamp (--all re-commits them anyway)' };
+  if (first < 0)
+    return {
+      ...baseInfo,
+      ok: true,
+      replayed: 0,
+      why: 'every stamp matches its commit; nothing to re-stamp (--all re-commits them anyway)',
+    };
   const todo = list.slice(first);
   const merges = todo.filter((a) => a.length > 2);
-  if (merges.length) return { ...baseInfo, ok: false, why: `${merges[0][0].slice(0, 8)} is a merge commit: rebase on ${mainBranch || 'the studio\'s branch'} first (git rebase flattens merges), then restamp` };
+  if (merges.length)
+    return {
+      ...baseInfo,
+      ok: false,
+      why: `${merges[0][0].slice(0, 8)} is a merge commit: rebase on ${mainBranch || "the studio's branch"} first (git rebase flattens merges), then restamp`,
+    };
   const hooksDir = path.join(cwd, 'scripts', 'hooks');
   let commitMsgHook = '';
-  try { commitMsgHook = fs.readFileSync(path.join(hooksDir, 'commit-msg'), 'utf8'); } catch {}
-  if (!commitMsgHook.includes(MARKER)) return { ...baseInfo, ok: false, why: `scripts/hooks/commit-msg in this checkout doesn't stamp commits; nothing to re-stamp with` };
+  try {
+    commitMsgHook = fs.readFileSync(path.join(hooksDir, 'commit-msg'), 'utf8');
+  } catch {}
+  if (!commitMsgHook.includes(MARKER))
+    return { ...baseInfo, ok: false, why: `scripts/hooks/commit-msg in this checkout doesn't stamp commits; nothing to re-stamp with` };
   const laneName = (lane ? path.basename(cwd) : branch).replace(/[^\w.-]+/g, '-');
   const t = now.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
   let backup = `backup/${laneName}-pre-restamp-${t}`;
-  for (let i = 2; g(['rev-parse', '-q', '--verify', `refs/heads/${backup}`]).status === 0; i += 1) backup = `backup/${laneName}-pre-restamp-${t}-${i}`;
+  for (let i = 2; g(['rev-parse', '-q', '--verify', `refs/heads/${backup}`]).status === 0; i += 1)
+    backup = `backup/${laneName}-pre-restamp-${t}-${i}`;
   const mk = g(['branch', backup, head]);
   if (mk.status !== 0) return { ...baseInfo, ok: false, why: `could not keep the old head as ${backup}: ${(mk.stderr || '').trim()}` };
   const kept = auto ? null : backup; // task done's own run drops its backup again (success or not)
-  const ident = auto || !g(['config', 'user.email']).stdout.trim() ? ['-c', 'user.name=launcher', '-c', 'user.email=launcher@studio.local'] : [];
+  const ident =
+    auto || !g(['config', 'user.email']).stdout.trim() ? ['-c', 'user.name=launcher', '-c', 'user.email=launcher@studio.local'] : [];
   // Back to where the lane was (nothing of it changed).
-  const restore = () => { g(['reset', '-q', '--hard', head]); if (auto) g(['branch', '-D', backup]); };
+  const restore = () => {
+    g(['reset', '-q', '--hard', head]);
+    if (auto) g(['branch', '-D', backup]);
+  };
   const startAt = todo[0][1] || null;
-  if (!startAt) return { ...baseInfo, ok: false, why: 'the lane\'s first commit is a root commit; nothing to re-stamp onto' };
+  if (!startAt) return { ...baseInfo, ok: false, why: "the lane's first commit is a root commit; nothing to re-stamp onto" };
   const rs = g(['reset', '-q', '--hard', startAt]);
-  if (rs.status !== 0) { restore(); return { ...baseInfo, ok: false, backup: kept, why: `git reset failed: ${(rs.stderr || '').trim()}` }; }
+  if (rs.status !== 0) {
+    restore();
+    return { ...baseInfo, ok: false, backup: kept, why: `git reset failed: ${(rs.stderr || '').trim()}` };
+  }
   const treeOf = (rev) => g(['rev-parse', `${rev}^{tree}`]).stdout.trim();
   let n = 0;
   for (const [sha, parent] of todo) {
@@ -685,29 +972,76 @@ export async function restamp({ cwd = ROOT, auto = false, all = false, base: giv
     const rt = g(['read-tree', '-m', '-u', 'HEAD', sha]);
     if (rt.status !== 0 || g(['write-tree']).stdout.trim() !== want) {
       restore();
-      return { ...baseInfo, ok: false, backup: kept, why: `could not bring ${sha.slice(0, 8)}'s files back: ${(rt.stderr || '').trim().split('\n').pop() || 'its tree differs'}` };
+      return {
+        ...baseInfo,
+        ok: false,
+        backup: kept,
+        why: `could not bring ${sha.slice(0, 8)}'s files back: ${(rt.stderr || '').trim().split('\n').pop() || 'its tree differs'}`,
+      };
     }
     const empty = parent && treeOf(parent) === want;
     const prevHead = g(['rev-parse', 'HEAD']).stdout.trim();
     // The real hooks, from this checkout: pre-commit checks the change, commit-msg stamps it. Its output is shown.
-    const c = spawnSync('git', [...ident, '-c', `core.hooksPath=${hooksDir}`, 'commit', '-q', '-C', sha, ...(empty ? ['--allow-empty'] : [])], { windowsHide: true, cwd, encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 });
+    const c = spawnSync(
+      'git',
+      [...ident, '-c', `core.hooksPath=${hooksDir}`, 'commit', '-q', '-C', sha, ...(empty ? ['--allow-empty'] : [])],
+      { windowsHide: true, cwd, encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 },
+    );
     const after = commitInfo('HEAD', cwd);
     const out = `${c.stdout || ''}${c.stderr || ''}`.trim();
     if (c.status !== 0 || !after || after.sha === prevHead || after.parents[0] !== prevHead) {
       restore();
-      return { ...baseInfo, ok: false, backup: kept, why: `the hooks refused ${sha.slice(0, 8)} (${(commitInfo(sha, cwd)?.msg || '').split('\n')[0].slice(0, 60)}): ${out.split('\n').slice(-6).join(' | ') || `exit ${c.status}`}. The lane is back where it was; fix what they refuse and commit, or ask the owner.` };
+      return {
+        ...baseInfo,
+        ok: false,
+        backup: kept,
+        why: `the hooks refused ${sha.slice(0, 8)} (${(commitInfo(sha, cwd)?.msg || '').split('\n')[0].slice(0, 60)}): ${out.split('\n').slice(-6).join(' | ') || `exit ${c.status}`}. The lane is back where it was; fix what they refuse and commit, or ask the owner.`,
+      };
     }
     if (after.tree !== want || !parseStamps(after.msg).length) {
       restore();
-      return { ...baseInfo, ok: false, backup: kept, why: `${sha.slice(0, 8)} was re-committed but ${after.tree !== want ? 'its files differ' : `the hooks gave it no stamp (${out.split('\n').filter((l) => /commit-msg/.test(l)).pop() || 'see the commit-msg output'})`}; the lane is back where it was` };
+      return {
+        ...baseInfo,
+        ok: false,
+        backup: kept,
+        why: `${sha.slice(0, 8)} was re-committed but ${
+          after.tree !== want
+            ? 'its files differ'
+            : `the hooks gave it no stamp (${
+                out
+                  .split('\n')
+                  .filter((l) => /commit-msg/.test(l))
+                  .pop() || 'see the commit-msg output'
+              })`
+        }; the lane is back where it was`,
+      };
     }
     n += 1;
   }
-  if (treeOf('HEAD') !== treeOf(head)) { restore(); return { ...baseInfo, ok: false, backup: kept, why: 'the re-committed lane\'s files differ from before; the lane is back where it was' }; }
+  if (treeOf('HEAD') !== treeOf(head)) {
+    restore();
+    return { ...baseInfo, ok: false, backup: kept, why: "the re-committed lane's files differ from before; the lane is back where it was" };
+  }
   const check = await checkHookStamps({ env: judgeEnv, range: { base, head: g(['rev-parse', 'HEAD']).stdout.trim() } });
-  if (check.open.length) { restore(); return { ...baseInfo, ok: false, backup: kept, why: `after re-committing, ${check.open.length} commit(s) still have no valid stamp (${check.open[0].why}); the lane is back where it was` }; }
+  if (check.open.length) {
+    restore();
+    return {
+      ...baseInfo,
+      ok: false,
+      backup: kept,
+      why: `after re-committing, ${check.open.length} commit(s) still have no valid stamp (${check.open[0].why}); the lane is back where it was`,
+    };
+  }
   if (auto) g(['branch', '-D', backup]);
-  return { ...baseInfo, ok: true, replayed: n, backup: kept, head: g(['rev-parse', 'HEAD']).stdout.trim(), from: head, why: `${n} commit(s) re-committed through the hooks${auto ? '' : `; the old head is kept as ${backup}`}` };
+  return {
+    ...baseInfo,
+    ok: true,
+    replayed: n,
+    backup: kept,
+    head: g(['rev-parse', 'HEAD']).stdout.trim(),
+    from: head,
+    why: `${n} commit(s) re-committed through the hooks${auto ? '' : `; the old head is kept as ${backup}`}`,
+  };
 }
 
 /** How to fix it, in commands that work in cmd, PowerShell and bash. */
@@ -718,8 +1052,8 @@ export function fixText(open) {
     `  git reset --soft ${oldest.sha.slice(0, 12)}~1`,
     '  git commit -C ORIG_HEAD',
     '  (one commit with everything since; just the last commit: the same with HEAD~1)',
-    'In a lane copy (.lanes/<agent>): npm run hooks -- restamp re-commits every commit since the studio\'s branch through the hooks, the same files and messages, and keeps the old head as a backup/ branch.',
-    'Hooks not installed? npm run hooks:install first. A commit the owner accepts as it is: on the owner\'s own device (one no agent runs on), npm run approve -- hooks --note "why". No owner key yet? npm run approve -- show says how the owner makes one; an agent never runs keygen.',
+    "In a lane copy (.lanes/<agent>): npm run setup -- stamps restamp re-commits every commit since the studio's branch through the hooks, the same files and messages, and keeps the old head as a backup/ branch.",
+    'Hooks not installed? npm run setup -- hooks first. A commit the owner accepts as it is: on the owner\'s own device (one no agent runs on), npm run approve -- hooks --note "why". No owner key yet? npm run approve -- show says how the owner makes one; an agent never runs keygen.',
   ];
 }
 
@@ -732,41 +1066,38 @@ if (isMain(import.meta.url)) {
     } catch (e) {
       console.error(`[commit-msg] note: could not stamp this commit (${e.message}); the hooks gate will list it.`);
     }
-    // A note, never a refusal: the commit is the agent's work and must not be lost to a stale copy.
-    try { const d = laneHarnessOwn() ? null : laneHarnessDrift(process.cwd()); if (d?.files.length) console.error(`[commit-msg] note: ${laneDriftText(d, { builder: await workerSession() })}`); } catch {}
     process.exit(0);
   }
   if (cmd === 'check') {
-    // An older harness in a lane copy doesn't judge the lane's commits; the studio's branch has the fix.
-    if (!isOff(process.env.STUDIO_HOOKS_CHECK)) {
-      let d = null;
-      try { d = laneHarnessDrift(); } catch {}
-      if (d?.files.length && laneHarnessOwn()) console.error(`[hooks] note: STUDIO_LANE_HARNESS=own: judging with this lane copy's own harness, ${d.files.length} file(s) behind ${d.branch}`);
-      else if (d?.files.length) {
-        const why = laneDriftText(d, { builder: await workerSession() });
-        if (process.argv.includes('--json')) console.log(JSON.stringify({ ok: false, staleHarness: d.files, open: [], why }));
-        else console.error(`[hooks] FAIL ${why}`);
-        process.exit(1);
-      }
-    }
     let r;
-    try { r = await checkHookStamps(); } catch (e) {
-      if (process.argv.includes('--json')) console.log(JSON.stringify({ ok: false, error: e.message, open: [], why: `could not check the commits: ${e.message}` }));
+    try {
+      r = await checkHookStamps();
+    } catch (e) {
+      if (process.argv.includes('--json'))
+        console.log(JSON.stringify({ ok: false, error: e.message, open: [], why: `could not check the commits: ${e.message}` }));
       else console.error(`[hooks] FAIL could not check the commits since the base: ${e.message}`);
       process.exit(1);
     }
-    if (process.argv.includes('--json')) { console.log(JSON.stringify(r)); process.exit(r.ok ? 0 : 1); }
-    if (r.off) { console.log(`[hooks] ${r.why}`); process.exit(0); }
+    if (process.argv.includes('--json')) {
+      console.log(JSON.stringify(r));
+      process.exit(r.ok ? 0 : 1);
+    }
+    if (r.off) {
+      console.log(`[hooks] ${r.why}`);
+      process.exit(0);
+    }
     const list = r.open.map((o) => `  ${o.sha.slice(0, 8)} ${o.subject} — ${o.why}`);
     // Which base was judged from, the same line restamp prints.
     if (r.baseSha) (r.ok ? console.log : console.error)(`[hooks] base ${r.base} ${String(r.baseSha).slice(0, 8)}`);
     if (!r.ok) {
       console.error(`[hooks] FAIL ${r.why}:`);
       console.error(list.join('\n'));
-      // 2.85 (e): commits a harness release brought in through a plain `git merge` get the one command that lists them
+      // Commits a harness release brought in through a plain `git merge` get the one command that lists them
       // (harness/hooks-upgrade-hint.mjs), not the reset advice; last, so task done's 12-line tail keeps it. Exempts nothing.
       let hint = null;
-      try { hint = await (await import('./hooks-upgrade-hint.mjs')).upgradeMergeHint(r.open, { cwd: ROOT, base: r.baseSha }); } catch {}
+      try {
+        hint = await (await import('./hooks-upgrade-hint.mjs')).upgradeMergeHint(r.open, { cwd: ROOT, base: r.baseSha });
+      } catch {}
       console.error((hint ? hint.lines : fixText(r.open)).map((l) => `[hooks] ${l}`).join('\n'));
       process.exit(1);
     }
@@ -783,16 +1114,32 @@ if (isMain(import.meta.url)) {
       const ref = String(process.argv[refAt + 1] || '');
       const full = git(['rev-parse', '--symbolic-full-name', ref]).stdout.trim();
       const sha = git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).stdout.trim();
-      if (!/^refs\/remotes\//.test(full) || !sha) { console.error(`[hooks] FAIL --ref ${ref || '(none)'} isn't a remote-tracking ref (e.g. origin/main, after git fetch): only fetched update commits can be listed`); process.exit(1); }
+      if (!/^refs\/remotes\//.test(full) || !sha) {
+        console.error(
+          `[hooks] FAIL --ref ${ref || '(none)'} isn't a remote-tracking ref (e.g. origin/main, after git fetch): only fetched update commits can be listed`,
+        );
+        process.exit(1);
+      }
       const b = await changeBase();
       const r = await grandfatherRange(`${b?.base || 'HEAD'}..${sha}`);
-      if (!r.ok) { console.error(`[hooks] FAIL ${r.why}`); process.exit(1); }
-      console.log(`[hooks] PASS ${r.added} unstamped commit(s) of ${ref} (${sha.slice(0, 10)}) since ${b?.ref || 'HEAD'} added to the exempt list${r.merges ? ` (${r.merges} of them the update's own merge commits)` : ''} (${r.total} in all): ${r.file}`);
+      if (!r.ok) {
+        console.error(`[hooks] FAIL ${r.why}`);
+        process.exit(1);
+      }
+      console.log(
+        `[hooks] PASS ${r.added} unstamped commit(s) of ${ref} (${sha.slice(0, 10)}) since ${b?.ref || 'HEAD'} added to the exempt list${r.merges ? ` (${r.merges} of them the update's own merge commits)` : ''} (${r.total} in all): ${r.file}`,
+      );
       process.exit(0);
     }
     const r = await writeGrandfather();
-    if (process.argv.includes('--json')) { console.log(JSON.stringify(r)); process.exit(r.ok ? 0 : 1); }
-    if (!r.ok) { console.error(`[hooks] FAIL ${r.why}`); process.exit(1); }
+    if (process.argv.includes('--json')) {
+      console.log(JSON.stringify(r));
+      process.exit(r.ok ? 0 : 1);
+    }
+    if (!r.ok) {
+      console.error(`[hooks] FAIL ${r.why}`);
+      process.exit(1);
+    }
     console.log(`[hooks] PASS ${r.added} unstamped commit(s) on local branches added to the exempt list (${r.total} in all): ${r.file}`);
     process.exit(0);
   }
@@ -801,10 +1148,20 @@ if (isMain(import.meta.url)) {
     const auto = process.argv.includes('--auto');
     const was = flag('--was') && flag('--was-base') ? { head: flag('--was'), base: flag('--was-base') } : null;
     let r;
-    try { r = await restamp({ auto, all: process.argv.includes('--all'), base: flag('--base'), was }); } catch (e) { r = { ok: false, why: e.message }; }
-    if (process.argv.includes('--json')) { console.log(JSON.stringify(r)); process.exit(r.ok ? 0 : 1); }
+    try {
+      r = await restamp({ auto, all: process.argv.includes('--all'), base: flag('--base'), was });
+    } catch (e) {
+      r = { ok: false, why: e.message };
+    }
+    if (process.argv.includes('--json')) {
+      console.log(JSON.stringify(r));
+      process.exit(r.ok ? 0 : 1);
+    }
     if (r.baseSha) (r.ok ? console.log : console.error)(`[restamp] base ${r.baseRef} ${String(r.baseSha).slice(0, 8)}`);
-    if (!r.ok) { console.error(`[restamp] FAIL ${r.why}${r.backup ? ` (old head kept as ${r.backup})` : ''}`); process.exit(1); }
+    if (!r.ok) {
+      console.error(`[restamp] FAIL ${r.why}${r.backup ? ` (old head kept as ${r.backup})` : ''}`);
+      process.exit(1);
+    }
     console.log(`[restamp] ${r.replayed ? 'PASS' : 'nothing to do'}: ${r.why}`);
     process.exit(0);
   }

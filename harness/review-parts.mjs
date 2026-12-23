@@ -13,16 +13,29 @@ const TOLD = /^studio\/(reviews|handoffs|meetings|producer|memory|harness-notes|
 const BOARD = /^studio\/((NEXT|DONE|CURRENT_TASK|HARNESS-TASKS)\.md|(task-types|pending-review|task-holds)\.json)$/;
 const LOCK = /(^|\/)(package-lock|npm-shrinkwrap|packages-lock)\.json$|(^|\/)(pnpm-lock\.yaml|bun\.lockb|[^/]+\.lock)$/i;
 const GENERATED = /(^|\/)(dist|generated|__generated__)\/|\.min\.(js|css)$|\.map$|\.(generated|g|designer)\.\w+$/i;
-const BINARY = new RegExp(`\\.(${['png|jpe?g|webp|gif|ico|bmp|tga|psd|exr|hdr|tiff?|dds|ktx2?|ogg|wav|mp3|flac|mp4|webm|mov',
-  'glb|fbx|blend|bin|zip|gz|7z|pdf|ttf|otf|woff2?|dll|so|dylib|exe|wasm|pyc|uasset|umap|unitypackage|pck'].join('|')})$`, 'i');
-const CODE = new RegExp(`\\.(${['m?[jt]sx?|cjs|cts|mts|py|gd|cs|java|kts?|go|rs|rb|lua|c|cc|cpp|cxx|h|hpp|mm?|swift|php|scala|dart',
-  'shader|hlsl|cginc|glsl|vert|frag|wgsl|gdshader|compute|sh|ps1|bat|cmd|sql|html?|s?css|vue|svelte|uss|uxml'].join('|')})$`, 'i');
+const BINARY = new RegExp(
+  `\\.(${[
+    'png|jpe?g|webp|gif|ico|bmp|tga|psd|exr|hdr|tiff?|dds|ktx2?|ogg|wav|mp3|flac|mp4|webm|mov',
+    'glb|fbx|blend|bin|zip|gz|7z|pdf|ttf|otf|woff2?|dll|so|dylib|exe|wasm|pyc|uasset|umap|unitypackage|pck',
+  ].join('|')})$`,
+  'i',
+);
+const CODE = new RegExp(
+  `\\.(${[
+    'm?[jt]sx?|cjs|cts|mts|py|gd|cs|java|kts?|go|rs|rb|lua|c|cc|cpp|cxx|h|hpp|mm?|swift|php|scala|dart',
+    'shader|hlsl|cginc|glsl|vert|frag|wgsl|gdshader|compute|sh|ps1|bat|cmd|sql|html?|s?css|vue|svelte|uss|uxml',
+  ].join('|')})$`,
+  'i',
+);
 const SIM = /(^|\/)(sim|simulation|core|rules)\//i;
 const DATA_DIR = /(^|\/)(data|content|assets|levels|fixtures)\//i;
 /** The order files are sent in. */
 const SENT = ['sim', 'code', 'test', 'config', 'data'];
 
-const slash = (f) => String(f).replace(/\\/g, '/').replace(/^"(.*)"$/, '$1');
+const slash = (f) =>
+  String(f)
+    .replace(/\\/g, '/')
+    .replace(/^"(.*)"$/, '$1');
 const size = (s) => Buffer.byteLength(s, 'utf8') + 1; // and its line end
 const kbOf = (bytes) => Math.ceil(bytes / 1024);
 
@@ -56,18 +69,20 @@ function sections(diff) {
   const out = [];
   let cur = null;
   for (const l of String(diff || '').split('\n')) {
-    if (HEAD.test(l)) { cur = { name: '', lines: [l], hunks: [] }; out.push(cur); }
-    else if (cur && HUNK.test(l)) cur.hunks.push([l]);
+    if (HEAD.test(l)) {
+      cur = { name: '', lines: [l], hunks: [] };
+      out.push(cur);
+    } else if (cur && HUNK.test(l)) cur.hunks.push([l]);
     else if (cur) (cur.hunks.at(-1) || cur.lines).push(l);
   }
-  for (const s of out) { s.name = nameOf(s.lines); s.head = s.lines.join('\n').trimEnd(); }
+  for (const s of out) {
+    s.name = nameOf(s.lines);
+    s.head = s.lines.join('\n').trimEnd();
+  }
   return out;
 }
 
 const textOf = (sec) => [sec.head, ...sec.hunks.map((h) => h.join('\n'))].join('\n');
-/** The names of the files a patch changes. */
-export const namesIn = (diff) => [...new Set(sections(diff).map((s) => s.name))];
-
 /** The files of a patch, each once (its sections of every commit together): [{ file, kind, secs, bytes }]. */
 function filesOf(diff, clean) {
   const files = new Map();
@@ -85,7 +100,11 @@ function filesOf(diff, clean) {
 function makeBox(cap, maxParts) {
   const parts = [];
   const open = () => (parts.length >= maxParts ? null : (parts.push({ text: [], bytes: 0, files: new Set() }), parts.at(-1)));
-  const put = (p, file, text) => { p.text.push(text); p.bytes += size(text); p.files.add(file); };
+  const put = (p, file, text) => {
+    p.text.push(text);
+    p.bytes += size(text);
+    p.files.add(file);
+  };
   return { parts, cap, open, put, last: () => parts.at(-1) || open(), room: (p) => cap - p.bytes };
 }
 
@@ -99,13 +118,23 @@ function putLines(box, f, sec, hunk, on) {
     const lead = `${on.part === p ? '' : `${sec.head}\n`}${title}`;
     let room = box.room(p) - size(lead);
     const take = [];
-    for (; i < lines.length && size(lines[i]) <= room; i += 1) { take.push(lines[i]); room -= size(lines[i]); }
+    for (; i < lines.length && size(lines[i]) <= room; i += 1) {
+      take.push(lines[i]);
+      room -= size(lines[i]);
+    }
     if (i < lines.length && room >= LEAST && size(lines[i]) > box.cap - size(`${sec.head}\n${hunk[0]} (continued)`)) {
-      const some = Buffer.from(lines[i], 'utf8').subarray(0, room - 1).toString('utf8').replace(/\uFFFD$/, '');
+      const some = Buffer.from(lines[i], 'utf8')
+        .subarray(0, room - 1)
+        .toString('utf8')
+        .replace(/\uFFFD$/, '');
       take.push(some);
       lines[i] = `${lines[i][0]}${lines[i].slice(some.length)}`;
     }
-    if (take.length) { box.put(p, f.file, [lead, ...take].join('\n')); on.part = p; f.sent += size(take.join('\n')); }
+    if (take.length) {
+      box.put(p, f.file, [lead, ...take].join('\n'));
+      on.part = p;
+      f.sent += size(take.join('\n'));
+    }
     if (i >= lines.length) return true;
     if ((!take.length && !p.bytes) || !box.open()) return false;
     title = `${hunk[0]} (continued)`;
@@ -135,14 +164,21 @@ function putCut(box, f, tight) {
 /** Fill the requests: 'files' keeps a file whole where one request holds it, 'hunks' cuts at hunks, 'lines' anywhere. */
 function pack(files, { cap, maxParts, by }) {
   const box = makeBox(cap, maxParts);
-  const whole = (p, f) => { box.put(p, f.file, f.secs.map(textOf).join('\n')); f.sent = f.bytes; f.done = true; };
+  const whole = (p, f) => {
+    box.put(p, f.file, f.secs.map(textOf).join('\n'));
+    f.sent = f.bytes;
+    f.done = true;
+  };
   let full = false;
   for (const f of files) {
     f.sent = 0;
     let p = box.last();
     if (full) p = box.parts.find((x) => f.bytes <= box.room(x));
     else if (f.bytes > box.room(p) && by === 'files' && f.bytes <= cap) p = box.open();
-    if (p && f.bytes <= box.room(p)) { whole(p, f); continue; }
+    if (p && f.bytes <= box.room(p)) {
+      whole(p, f);
+      continue;
+    }
     f.done = Boolean(p) && !full && putCut(box, f, by === 'lines');
     if (!f.done) full = true;
   }
@@ -157,10 +193,15 @@ function pack(files, { cap, maxParts, by }) {
 export function planParts(diff, { cap, maxParts, files = [], clean = (t) => t }) {
   const all = filesOf(diff, clean);
   const have = new Set(all.map((f) => f.file));
-  const gone = toReview(files).filter((f) => !have.has(f)).map((file) => ({ file, kind: kindOf(file), bytes: 0 }));
+  const gone = toReview(files)
+    .filter((f) => !have.has(f))
+    .map((file) => ({ file, kind: kindOf(file), bytes: 0 }));
   const send = SENT.flatMap((k) => all.filter((f) => f.kind === k));
   let got = null;
-  for (const by of ['files', 'hunks', 'lines']) { got = pack(send, { cap, maxParts, by }); if (got.all) break; }
+  for (const by of ['files', 'hunks', 'lines']) {
+    got = pack(send, { cap, maxParts, by });
+    if (got.all) break;
+  }
   const left = [...send.filter((f) => !f.done).map(({ file, bytes }) => ({ file, bytes })), ...gone];
   const total = send.reduce((n, f) => n + f.bytes, 0);
   const sent = send.reduce((n, f) => n + (f.done ? f.bytes : Math.min(f.sent, f.bytes - 1)), 0);
@@ -169,8 +210,14 @@ export function planParts(diff, { cap, maxParts, files = [], clean = (t) => t })
     parts: parts.length ? parts : [{ text: '(no file to show: see the list above)', files: [] }],
     files: [...all.filter((f) => f.kind !== 'notes').map(({ file, kind, bytes }) => ({ file, kind, bytes })), ...gone],
     coverage: {
-      files: send.length + gone.length, seen: send.length - (left.length - gone.length), partial: left.length > 0, left,
-      kb: kbOf(total), kbSent: sent < total ? Math.floor(sent / 1024) : kbOf(total), cap, maxParts,
+      files: send.length + gone.length,
+      seen: send.length - (left.length - gone.length),
+      partial: left.length > 0,
+      left,
+      kb: kbOf(total),
+      kbSent: sent < total ? Math.floor(sent / 1024) : kbOf(total),
+      cap,
+      maxParts,
       listed: all.filter((f) => !SENT.includes(f.kind) && f.kind !== 'notes').map(({ file, kind, bytes }) => ({ file, kind, bytes })),
       notes: all.filter((f) => f.kind === 'notes').length,
     },
@@ -198,23 +245,31 @@ export function coverageOf(text) {
   return m ? { seen: Number(m[1]), files: Number(m[2]), kbSent: Number(m[3] ?? 0), kb: Number(m[4] ?? 0) } : null;
 }
 /** A model's answer without lines that look like the harness's own. */
-export const dropCoverage = (text) => String(text || '').replace(LINE, '').trim();
+export const dropCoverage = (text) =>
+  String(text || '')
+    .replace(LINE, '')
+    .trim();
 
 const REGRESSION = /^\s*\[( |x)\] Regression fails on the code before the fix(?::\s*(.*))?$/m;
 /** The done-check's rows as the harness's facts; for a bug, whether its regression fails on the code before the fix. */
 export function harnessFacts(summary, type = '') {
   const s = String(summary || '').trim();
   const m = s.match(REGRESSION);
-  const row = !m ? 'not known (the done-check has no such row)'
-    : m[1] === 'x' ? 'it fails there, as it should' : `NOT shown to fail there${m[2] ? ` (${m[2].slice(0, 300)})` : ''}`;
-  return ['From the harness (its own checks, run for this review; not the builder\'s words). The done-check\'s summary:',
+  const row = !m
+    ? 'not known (the done-check has no such row)'
+    : m[1] === 'x'
+      ? 'it fails there, as it should'
+      : `NOT shown to fail there${m[2] ? ` (${m[2].slice(0, 300)})` : ''}`;
+  return [
+    "From the harness (its own checks, run for this review; not the builder's words). The done-check's summary:",
     s.slice(-4000) || '(the done-check printed nothing)',
-    ...(type === 'bug' ? [`The bug's regression on the code before the fix: ${row}`] : [])].join('\n');
+    ...(type === 'bug' ? [`The bug's regression on the code before the fix: ${row}`] : []),
+  ].join('\n');
 }
 
 const SYSTEM = [
   'You review work for a small game studio. The game logic must be deterministic: seeded random numbers only, no clock, no browser objects inside the simulation, a fixed tick.',
-  ' Be strict about bugs, determinism, missing tests and unclear hand-offs; don\'t nitpick style. Answer in this exact shape:\n',
+  " Be strict about bugs, determinism, missing tests and unclear hand-offs; don't nitpick style. Answer in this exact shape:\n",
   'VERDICT: APPROVE or VERDICT: CHANGES\nWHY: two or three sentences.\nISSUES:\n- file and line or area: the problem, and the fix (or "- none")',
 ].join('');
 const NAMES_MOST = 300;
@@ -224,11 +279,20 @@ export function partMessages({ task, type, builder, spec = '', commits = 1, plan
   const part = parts[i];
   const named = (f) => `- ${f.file} (${SENT.includes(f.kind) ? '' : `${f.kind}, by name only, `}${kbOf(f.bytes)} KB)`;
   const names = `${files.slice(0, NAMES_MOST).map(named).join('\n') || '- none'}${more(files, NAMES_MOST)}`;
-  const cut = !c.partial ? '' : [` (the diff was cut at ${Math.round(c.cap / 102.4) / 10} KB a request, at most ${c.maxParts} requests`,
-    ` (review.maxParts in studio/game.json): ${c.left.length} of ${c.files} files are not shown whole;`,
-    ' say in WHY if what you see is not enough to judge)'].join('');
-  const of = parts.length === 1 ? '' : [`\nThis is part ${i + 1} of ${parts.length} of one diff: ${part.files.join(', ')}.`,
-    ' The other parts are reviewed on their own: judge this one, and say in WHY what it needs from another.'].join('');
+  const cut = !c.partial
+    ? ''
+    : [
+        ` (the diff was cut at ${Math.round(c.cap / 102.4) / 10} KB a request, at most ${c.maxParts} requests`,
+        ` (review.maxParts in studio/game.json): ${c.left.length} of ${c.files} files are not shown whole;`,
+        ' say in WHY if what you see is not enough to judge)',
+      ].join('');
+  const of =
+    parts.length === 1
+      ? ''
+      : [
+          `\nThis is part ${i + 1} of ${parts.length} of one diff: ${part.files.join(', ')}.`,
+          ' The other parts are reviewed on their own: judge this one, and say in WHY what it needs from another.',
+        ].join('');
   const user = [
     `Task ${task.id} (${type}): ${task.title}\nBuilt by: ${builder}`,
     ...(spec ? [`Spec:\n${spec}`] : []),
@@ -236,7 +300,10 @@ export function partMessages({ task, type, builder, spec = '', commits = 1, plan
     ...(facts ? [facts] : []),
     `Changes (${commits} commit${commits === 1 ? '' : 's'})${cut}:${of}\n${part.text}`,
   ];
-  return [{ role: 'system', content: SYSTEM }, { role: 'user', content: user.join('\n\n') }];
+  return [
+    { role: 'system', content: SYSTEM },
+    { role: 'user', content: user.join('\n\n') },
+  ];
 }
 
 const VERDICTS = ['changes', null, 'unsure', 'approve'];
@@ -248,7 +315,15 @@ export function joinAnswers(plan, answers) {
   const worst = worstVerdict(answers.map((a) => a.verdict));
   const say = { approve: 'OK', changes: 'asks for changes', unsure: 'unsure' };
   const by = (a) => (a.model ? ` (${a.model})` : '');
-  const body = answers.map((a, i) => [`### Part ${i + 1} of ${answers.length}${by(a)}: ${say[a.verdict] || 'no verdict'}`,
-    some(plan.parts[i].files, unId), '', dropCoverage(a.text).replace(/^[ \t>*_#-]*verdict\**\s*:.*$/gim, '').trim()].join('\n'));
+  const body = answers.map((a, i) =>
+    [
+      `### Part ${i + 1} of ${answers.length}${by(a)}: ${say[a.verdict] || 'no verdict'}`,
+      some(plan.parts[i].files, unId),
+      '',
+      dropCoverage(a.text)
+        .replace(/^[ \t>*_#-]*verdict\**\s*:.*$/gim, '')
+        .trim(),
+    ].join('\n'),
+  );
   return `${worst ? `VERDICT: ${worst}\n` : ''}${body.join('\n\n')}`;
 }

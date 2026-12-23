@@ -1,7 +1,7 @@
 /**
  * harness/pipelines/asset/catalog.mjs — the asset pipeline's catalog stage: every file under the engine project's Assets/Art
  * belongs to one entry of the ledger's `catalog` list (studio/assets/manifest.json), is in its place, has the bytes of its
- * stamp (studio/stamps/<assetId>.stamp.json, SHA-256 of the file alone), an owning system lane and two bound tests.
+ * stamp (studio/stamps/<assetId>.stamp.json, SHA-256 of the file alone), the system it belongs to and two bound tests.
  *   planned -> stamped (bytes, rights and budget: asset-catalog.mjs) -> verified (its tests are compiled and run)
  *   catalogOfChange(c)       what a task's change breaks, at task done (core.mjs)
  *   laneCatalog(lane)        the same for a lane's commit, read from git, before it lands
@@ -19,7 +19,7 @@ import { ENTRY_KEYS, entryProblems } from '../../config-schemas/asset-catalog.mj
 import { readJson, writeAtomic } from '../../fsafe.mjs';
 import { git, inside, listCut, mtimeMs, realOrResolved, relPosix, sha256Hex, slash, walkFiles } from '../../helpers.mjs';
 import { packageProblems } from '../../studio-packages.mjs';
-import { LANES_REL, projectDirOf } from '../lane-hardware/lifecycle.mjs';
+import { projectDirOf } from '../../engine-tracks.mjs';
 import { judgeAsset, resolveBudget } from './budgets.mjs';
 import { licenceFindings } from './evidence.mjs';
 import { findShared, sharedProblems } from './library.mjs';
@@ -158,18 +158,13 @@ export function compiledTests(root, dir) {
 export const TESTS = Object.freeze([['headlessIntake', 'EditMode', 'headless'], ['playthroughScene', 'PlayMode', 'playthrough']]);
 
 /** The bound tests of one entry: { problems, unknown, waits }. */
-function testFindings(e, { lanes, tests, release }) {
+function testFindings(e, { tests, release }) {
   const out = { problems: [], unknown: [], waits: [] };
-  for (const [key, mode, bucket] of TESTS) {
+  for (const [key, mode] of TESTS) {
     const name = String(e.boundTests?.[key] || '').trim();
     if (!name) { out.problems.push(`boundTests.${key} is empty: no test holds it`); continue; }
     if (!name.startsWith(`${mode}.`)) { out.problems.push(`boundTests.${key} "${name}" is not a ${mode} test`); continue; }
-    const buckets = list(lanes?.get(e.systemLane)?.testBuckets?.[bucket]);
     const done = e.status === 'verified';
-    if (buckets.length && !buckets.some((b) => name === b || name.startsWith(b.replace(/\*$/, '')))) {
-      const why = `${name} is in no ${bucket} bucket of lane "${e.systemLane}" (${buckets.join(', ')})`;
-      out[done || release ? 'problems' : 'waits'].push(why);
-    }
     if (!done) { out[release ? 'problems' : 'waits'].push(`${name}: the asset is ${e.status}, not verified`); continue; }
     if (tests.state !== 'ok') { out[release ? 'problems' : 'unknown'].push(`${name} cannot be checked: ${tests.why}`); continue; }
     const at = tests.runState(name);
@@ -181,9 +176,8 @@ function testFindings(e, { lanes, tests, release }) {
 const FIX = {
   drift: (e) => `if the change is meant, stamp it again: ${RUN} stamp ${e.canonicalPath}; else put the file back`,
   missing: (e) => `put the file back, or retire the asset: ${RUN} retire ${e.assetId}`,
-  orphan: () => `${RUN} stamp <file> --id <id> --lane <lane> --class <class>; a picture, model or sound needs its ledger row first`,
+  orphan: () => `${RUN} stamp <file> --id <id> --system <name> --class <class>; a picture, model or sound needs its ledger row first`,
   tests: (e) => `name its tests: ${RUN} stamp ${e.canonicalPath} --headless EditMode.<name> --playthrough PlayMode.<name>`,
-  lane: () => `name a lane of ${LANES_REL}: ${RUN} stamp <file> --lane <lane>`,
   meta: () => 'commit the .meta the engine wrote beside it',
   library: () => `${RUN} catalog writes it again`,
   stamp: (e) => `${RUN} stamp ${e.canonicalPath}`,
@@ -194,8 +188,6 @@ const FIX = {
 function entryFindings(e, v) {
   const out = [];
   const bad = (kind, why, file = e.canonicalPath) => out.push({ kind, id: e.assetId, path: file, why, fix: (FIX[kind] || FIX.stamp)(e) });
-  if (v.lanes === null) bad('lane', `lane "${e.systemLane}" cannot be checked: there is no ${LANES_REL}`);
-  else if (!v.lanes.has(e.systemLane)) bad('lane', `its systemLane "${e.systemLane}" is not a lane of ${LANES_REL}`);
   if (e.status === 'planned') return out;
   const home = folderOf(e.canonicalPath);
   if (!e.canonicalPath.startsWith(`${ART}/`) || path.posix.basename(home) !== e.assetId) {
@@ -259,12 +251,8 @@ function judge(v) {
   return { problems: problems.map((p) => ({ check: 'catalog', ...p, file: p.file || `${v.prefix}${p.path}` })), warnings };
 }
 
-const lanesOf = (root) => {
-  const doc = readJson(path.join(root, LANES_REL), null);
-  return Array.isArray(doc?.lanes) ? new Map(doc.lanes.map((l) => [l.laneId, l])) : null;
-};
 function viewOf(root, dir, more = {}) {
-  return { root, dir, cat: readCatalog(root), lanes: lanesOf(root), tests: compiledTests(root, dir), reader: diskReader(dir),
+  return { root, dir, cat: readCatalog(root), tests: compiledTests(root, dir), reader: diskReader(dir),
     prefix: `${relPosix(root, dir)}/`.replace(/^\/$/, ''), release: false, frames: true, ...more };
 }
 

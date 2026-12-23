@@ -1,7 +1,6 @@
 /**
  * harness/pipelines/unity-validation/core.mjs — the checks of one lane's project text that need no editor, for every lane
- * and with no setting (harness/lane-checks.mjs runLaneChecks calls it before the engine's own preLand and laneChecks).
- * The compile search, the rules check and the land run come after it in the train. Engine-agnostic: an adapter says
+ * and with no setting. The land run comes after it in the train. Engine-agnostic: an adapter says
  * which projects a lane touches and runs the checkers.
  *   validateLane({ repo, target, head, base, paths, task, root, scratch }, o)
  * Only what the lane changed blocks it: a problem in a file it changed, or one its merge base does not have. An older
@@ -9,7 +8,6 @@
  * -> { ok, why, warnings, record }, or { ok: true, skipped: why }, or { error } (a check could not run: nobody's red).
  */
 import { definePipeline, runPipelineSync } from '../run.mjs';
-import { groupsStage, withOutputs } from '../outputs.mjs';
 import { pipelineAdapters } from '../../engines/pipelines.mjs';
 
 /** Asked for when a lane is judged, not when this file loads: an adapter may be loading it. */
@@ -31,11 +29,11 @@ const stage = (id, check, applies = null) => ({ id, ...(applies ? { applies: (c)
 } });
 
 const pipeline = definePipeline({ domain: 'unity-validation', collect: true,
-  stages: withOutputs('unity-validation', [stage('static', 'staticStage'), stage('csharp', 'csharpText'),
-    stage('system-lanes', 'systemLanes'), groupsStage(), stage('art-catalog', 'artCatalog'), stage('sound', 'sounds'),
+  stages: [stage('static', 'staticStage'), stage('csharp', 'csharpText'),
+    stage('art-catalog', 'artCatalog'), stage('sound', 'sounds'),
     stage('play-statics', 'playStatics'), stage('text-assets', 'textAssets'),
     stage('saves', 'saves'), stage('l10n', 'l10n'), stage('release-text', 'releaseText'), stage('packages', 'packages'),
-    stage('editor', 'editorValidators', 'editorApplies')], (c) => c.paths) });
+    stage('editor', 'editorValidators', 'editorApplies')] });
 
 /** o: { by, emit, checkOnly (a run by hand: no record, no event) }. */
 export function validateLane(lane, { by = 'train', emit, checkOnly = false } = {}) {

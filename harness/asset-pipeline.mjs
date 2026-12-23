@@ -4,6 +4,7 @@
  * assets.sanitizer: false and assets.dedup: false in studio/game.json turn each step off. A sanitizer failure is
  * a note only (the gate judges the unchanged file); a duplicate is a problem line the gate adds to its failures.
  */
+import { assetFix } from './gate-fix.mjs';
 import path from 'node:path';
 import { sanitizeAssets } from './asset-sanitize.mjs';
 import { checkAssetDedup } from './asset-dedup.mjs';
@@ -22,7 +23,6 @@ export async function assetPipeline({ root, files = [], cfg = {}, log = () => {}
       const r = checkAssetDedup({ addedFiles: files, root, indexPath: path.join(root, '.studio', 'asset-hashes.json'),
         allowlist: cfg.dedup.allowlist, note: log });
       out.dups = r.dups;
-      const { assetFix } = await import('./gate-fix.mjs');
       for (const d of r.dups) {
         out.problems.push({ check: 'duplicate', file: d.file, fix: assetFix('duplicate', d.file),
           why: `the same bytes already exist at ${d.duplicateOf} (sha256 ${d.sha256.slice(0, 12)}): use that file, do not copy it` });

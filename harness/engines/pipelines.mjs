@@ -3,5 +3,5 @@ import { pipelines as unity } from './unity/pipelines.mjs';
 
 const ENGINES = Object.freeze({ unity });
 export const pipelineEngines = () => ENGINES;
-/** { <engine>: its adapter } for one kind: 'validation' | 'visual' | 'visualPaths'. */
+/** { <engine>: its adapter } for one kind: 'validation'. */
 export const pipelineAdapters = (kind) => Object.fromEntries(Object.entries(ENGINES).map(([name, e]) => [name, e[kind]]));

@@ -20,9 +20,9 @@ const JUDGES = ['harness', 'scripts', CHECK];
 /** What they read beside it: the owner's key, the approvals' rules, the type of the modules. */
 const WITH = [...JUDGES, 'studio', 'package.json'];
 /** On the shipped protected list (approve.mjs): what judges a Unity land, the agents' own rules, this repository's recorded games. */
-export const LAND_JUDGES = Object.freeze([...['land', 'land-stages', 'land-kept', 'land-direct', 'base-judge', 'engine-weakening',
-  'sim-gates', 'nunit', 'unity-run', 'holdout*', 'lane-judges', 'shell-reads'].map((n) => `harness/${n}.mjs`),
-  '.claude/**', 'engine/*/golden.json']);
+export const LAND_JUDGES = Object.freeze([...['land', 'land-stages', 'land-kept', 'base-judge', 'engine-weakening',
+  'sim-gates', 'nunit', 'holdout*', 'shell-reads'].map((n) => `harness/${n}.mjs`),
+  'harness/engines/unity/run.mjs', '.claude/**', 'engine/*/golden.json']);
 export const isJudge = (file) => /^(harness|scripts)\//.test(file) || file === CHECK;
 
 const git = (cwd, args, more = {}) => spawnSync('git', args, { cwd, windowsHide: true, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
@@ -85,11 +85,3 @@ export function safetyChecks(dir, { main, branch, start }) {
   return failed;
 }
 
-/** The train's gates run from the merged tree. When that brings its own checks, the main checkout's copy judges it first. */
-export function refuseFirst(sc, { id, tree, changed, log, seen }) {
-  const refused = changed.some(isJudge) ? protectedAtLand({ code: sc.root, dir: sc.dir, main: sc.root }) : '';
-  if (!refused) return;
-  log(`[train] ${id}: this checkout's own protected-files check refuses tree ${tree.slice(0, 8)}`);
-  seen.set(tree, { ok: false, rec: null, gates: ['protected'], detail: refused.split('\n').slice(0, 8), log: null,
-    why: 'failed: protected (judged by the main checkout\'s copy of the check)' });
-}

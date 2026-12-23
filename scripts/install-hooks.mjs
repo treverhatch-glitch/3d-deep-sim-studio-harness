@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * scripts/install-hooks.mjs — point git at scripts/hooks so the pre-commit check runs for everyone.
- *   npm run hooks:install      (also run by npm run setup)
- *   npm run hooks:install -- --check   exit 1 when the hooks are not installed
+ *   npm run setup -- hooks      (also run by npm run setup)
+ *   npm run setup -- hooks --check   exit 1 when the hooks are not installed
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -31,9 +31,11 @@ try {
 }
 if (process.argv.includes('--check')) {
   const ok = current === 'scripts/hooks';
-  console.log(ok ? '[hooks] installed (core.hooksPath=scripts/hooks)' : '[hooks] NOT installed. Run: npm run hooks:install');
+  console.log(ok ? '[hooks] installed (core.hooksPath=scripts/hooks)' : '[hooks] NOT installed. Run: npm run setup -- hooks');
   process.exit(ok ? 0 : 1);
 }
 for (const f of fs.readdirSync(path.join(root, 'scripts', 'hooks'))) fs.chmodSync(path.join(root, 'scripts', 'hooks', f), 0o755);
 git('config', 'core.hooksPath', 'scripts/hooks');
-console.log('[hooks] installed: git now runs scripts/hooks/pre-commit and commit-msg (Studio-Agent/Model/Task trailers). Set STUDIO_LOCK_OWNER to your agent name.');
+console.log(
+  '[hooks] installed: git now runs scripts/hooks/pre-commit and commit-msg (Studio-Agent/Model/Task trailers). Set STUDIO_LOCK_OWNER to your agent name.',
+);

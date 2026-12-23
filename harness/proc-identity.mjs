@@ -8,13 +8,11 @@
  * /proc; macOS ps; Windows PowerShell Get-CimInstance, with a timeout), sameProcess() compares within 3 s: same: kill;
  * clearly different: don't; unreadable: the caller's old rule. Test hooks:
  * STUDIO_PROC_IDENTITY_STUB=<file.json> ({ "<pid>": <start ms> | "error" | "gone" }),
- * STUDIO_PROC_IDENTITY_DELAY_MS=<ms>, STUDIO_PROC_IDENTITY_LOG=<file> (each readStarts appends a JSON line).
  */
 import fs from 'node:fs';
 import os from 'node:os';
-import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { pidAlive as pidExists, sleepMs } from './fsafe.mjs';
+import { pidAlive as pidExists } from './fsafe.mjs';
 
 const STUB = process.env.STUDIO_PROC_IDENTITY_STUB || '';
 // The cheap /proc checks at launch and in listings. Off under the stub, so a Linux run takes the Windows path.
@@ -27,7 +25,12 @@ const SELF_SLACK_MS = 10000;
 const READ_TIMEOUT_MS = 8000;
 const USER_HZ = 100; // /proc's clock ticks per second (sysconf(_SC_CLK_TCK); 100 on every mainstream Linux)
 
-const progName = (s) => String(s || '').trim().split(/[\\/]/).pop().slice(0, 80) || null;
+const progName = (s) =>
+  String(s || '')
+    .trim()
+    .split(/[\\/]/)
+    .pop()
+    .slice(0, 80) || null;
 
 let BOOT;
 function bootId() {
@@ -115,7 +118,7 @@ export function pidAlive(pid, recorded, { eperm = true } = {}) {
 const LIVE_AS_CACHE_MS = 60_000;
 const liveAsStarts = new Map();
 //
-// 2.84: `strict` is for a kill. Then only a CONFIRMED same process is true: a record without a start, and a start the OS
+// `strict` is for a kill. Then only a CONFIRMED same process is true: a record without a start, and a start the OS
 // would not give (PowerShell timed out or failed, access), are false, so an unconfirmed number is never killed (on
 // Windows the old rule killed a process that had only taken over the number, with its whole tree). `note`, when given,
 // gets { why } for an unconfirmed answer, for the caller's message.
@@ -131,7 +134,11 @@ export function liveAs(pid, recorded, { eperm = true, starts = readStarts, now =
   const hit = starts === readStarts ? liveAsStarts.get(key) : null;
   if (hit && now - hit.at < LIVE_AS_CACHE_MS) cur = hit.cur;
   else {
-    try { cur = starts([key]).get(key) || null; } catch (err) { cur = { error: String(err?.message || err).slice(0, 80) }; }
+    try {
+      cur = starts([key]).get(key) || null;
+    } catch (err) {
+      cur = { error: String(err?.message || err).slice(0, 80) };
+    }
     if (starts === readStarts && cur) liveAsStarts.set(key, { cur, at: now });
   }
   const same = sameProcess(recorded, cur);
@@ -167,7 +174,12 @@ function linuxStarts(pids) {
 }
 
 function macStarts(pids) {
-  const r = spawnSync('ps', ['-o', 'pid=', '-o', 'lstart=', '-o', 'comm=', '-p', pids.join(',')], { windowsHide: true, encoding: 'utf8', timeout: READ_TIMEOUT_MS, env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } });
+  const r = spawnSync('ps', ['-o', 'pid=', '-o', 'lstart=', '-o', 'comm=', '-p', pids.join(',')], {
+    windowsHide: true,
+    encoding: 'utf8',
+    timeout: READ_TIMEOUT_MS,
+    env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' },
+  });
   // ps exits 1 when one of the pids is gone, and still prints the others.
   if (r.error || (r.status !== 0 && r.status !== 1)) throw new Error(r.error?.code || `ps exit ${r.status}`);
   const out = new Map();
@@ -210,18 +222,34 @@ export function winStartsFrom(stdout, t0) {
 export function psEnv(env = process.env, platform = process.platform) {
   const e = { ...env };
   if (platform !== 'win32') return e;
-  const get = (k) => { const key = Object.keys(e).find((x) => x.toLowerCase() === k.toLowerCase()); return key ? e[key] : ''; };
+  const get = (k) => {
+    const key = Object.keys(e).find((x) => x.toLowerCase() === k.toLowerCase());
+    return key ? e[key] : '';
+  };
   const sysRoot = get('SystemRoot') || get('windir') || 'C:\\Windows';
   const drive = get('SystemDrive') || sysRoot.slice(0, 2);
   const prof = get('USERPROFILE');
   const pf = `${drive}\\Program Files`;
   const arch = { x64: 'AMD64', arm64: 'ARM64', ia32: 'x86' }[process.arch] || 'AMD64';
   const want = {
-    SystemRoot: sysRoot, windir: sysRoot, SystemDrive: drive, OS: 'Windows_NT', ComSpec: `${sysRoot}\\System32\\cmd.exe`, PATHEXT: '.COM;.EXE;.BAT;.CMD;.VBS;.JS;.WSF;.MSC',
-    ProgramFiles: pf, ProgramW6432: pf, 'ProgramFiles(x86)': `${drive}\\Program Files (x86)`, CommonProgramFiles: `${pf}\\Common Files`, CommonProgramW6432: `${pf}\\Common Files`,
-    ProgramData: `${drive}\\ProgramData`, ALLUSERSPROFILE: `${drive}\\ProgramData`, PUBLIC: `${drive}\\Users\\Public`,
+    SystemRoot: sysRoot,
+    windir: sysRoot,
+    SystemDrive: drive,
+    OS: 'Windows_NT',
+    ComSpec: `${sysRoot}\\System32\\cmd.exe`,
+    PATHEXT: '.COM;.EXE;.BAT;.CMD;.VBS;.JS;.WSF;.MSC',
+    ProgramFiles: pf,
+    ProgramW6432: pf,
+    'ProgramFiles(x86)': `${drive}\\Program Files (x86)`,
+    CommonProgramFiles: `${pf}\\Common Files`,
+    CommonProgramW6432: `${pf}\\Common Files`,
+    ProgramData: `${drive}\\ProgramData`,
+    ALLUSERSPROFILE: `${drive}\\ProgramData`,
+    PUBLIC: `${drive}\\Users\\Public`,
     PSModulePath: `${pf}\\WindowsPowerShell\\Modules;${sysRoot}\\System32\\WindowsPowerShell\\v1.0\\Modules`,
-    COMPUTERNAME: os.hostname().toUpperCase(), NUMBER_OF_PROCESSORS: String(Math.max(1, os.cpus().length)), PROCESSOR_ARCHITECTURE: arch,
+    COMPUTERNAME: os.hostname().toUpperCase(),
+    NUMBER_OF_PROCESSORS: String(Math.max(1, os.cpus().length)),
+    PROCESSOR_ARCHITECTURE: arch,
     ...(get('TEMP') ? { TMP: get('TEMP') } : {}),
     ...(prof ? { APPDATA: `${prof}\\AppData\\Roaming`, LOCALAPPDATA: `${prof}\\AppData\\Local` } : {}),
   };
@@ -230,7 +258,15 @@ export function psEnv(env = process.env, platform = process.platform) {
 }
 
 /** Why a PowerShell read failed: the error code, else the exit status and the first line of its stderr. */
-const psFailure = (r) => r.error?.code || `powershell exit ${r.status}${String(r.stderr || '').trim().split(/\r?\n/)[0] ? `: ${String(r.stderr).trim().split(/\r?\n/)[0].slice(0, 160)}` : ''}`;
+const psFailure = (r) =>
+  r.error?.code ||
+  `powershell exit ${r.status}${
+    String(r.stderr || '')
+      .trim()
+      .split(/\r?\n/)[0]
+      ? `: ${String(r.stderr).trim().split(/\r?\n/)[0].slice(0, 160)}`
+      : ''
+  }`;
 
 function winStarts(pids) {
   // No double quotes anywhere in the script: Node escapes them on the command line in a way powershell.exe 5.1 reads
@@ -238,7 +274,12 @@ function winStarts(pids) {
   const filter = pids.map((p) => `ProcessId=${Number(p)}`).join(' OR ');
   const script = `'self|' + $PID; Get-CimInstance Win32_Process -Filter ('${filter} OR ProcessId=' + $PID) | ForEach-Object { if ($_.CreationDate) { '{0}|{1}|{2}' -f $_.ProcessId, ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds(), $_.Name } else { '{0}||{1}' -f $_.ProcessId, $_.Name } }`;
   const t0 = Date.now();
-  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { env: psEnv(), encoding: 'utf8', timeout: READ_TIMEOUT_MS * 2, windowsHide: true });
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+    env: psEnv(),
+    encoding: 'utf8',
+    timeout: READ_TIMEOUT_MS * 2,
+    windowsHide: true,
+  });
   if (r.error || r.status !== 0) throw new Error(psFailure(r));
   const out = winStartsFrom(r.stdout, t0);
   const self = Number((String(r.stdout).match(/^self\|(\d+)/m) || [])[1]);
@@ -261,12 +302,6 @@ export function readStarts(pids) {
   const want = [...new Set((pids || []).map(Number).filter((p) => Number.isInteger(p) && p > 0))];
   const out = new Map();
   if (!want.length) return out;
-  if (process.env.STUDIO_PROC_IDENTITY_LOG) {
-    try {
-      fs.appendFileSync(process.env.STUDIO_PROC_IDENTITY_LOG, `${JSON.stringify({ at: new Date().toISOString(), pids: want, by: [path.basename(process.argv[1] || ''), process.argv[2] || ''].join(' ').trim() })}\n`);
-    } catch {}
-  }
-  sleepMs(Number(process.env.STUDIO_PROC_IDENTITY_DELAY_MS) || 0);
   let rest = want;
   if (STUB) {
     let map = null;
@@ -331,18 +366,6 @@ function linuxStat(pid) {
 }
 
 /**
- * The process group a pid leads or belongs to (POSIX), or null (Windows has none; unreadable). Linux reads /proc;
- * macOS asks ps once.
- */
-export function processGroup(pid = process.pid) {
-  if (process.platform === 'win32') return null;
-  if (process.platform === 'linux') return linuxStat(pid)?.pgid ?? null;
-  const r = spawnSync('ps', ['-o', 'pgid=', '-p', String(pid)], { windowsHide: true, encoding: 'utf8', timeout: READ_TIMEOUT_MS });
-  const g = Number(String(r.stdout || '').trim());
-  return Number.isInteger(g) && g > 0 ? g : null;
-}
-
-/**
  * Windows: the lines of one Get-CimInstance Win32_Process listing ("pid|ppid|creation ms|name", plus "self|<pid>"),
  * as [{ pid, ppid, start, cmd }], with the same time-zone shift correction as winStartsFrom.
  */
@@ -375,59 +398,63 @@ export function listProcesses() {
   if (stub) return JSON.parse(fs.readFileSync(stub, 'utf8'));
   if (process.platform === 'linux') {
     let up = null;
-    try { up = Number(fs.readFileSync('/proc/uptime', 'utf8').split(' ')[0]); } catch {}
+    try {
+      up = Number(fs.readFileSync('/proc/uptime', 'utf8').split(' ')[0]);
+    } catch {}
     const out = [];
     for (const name of fs.readdirSync('/proc')) {
       if (!/^\d+$/.test(name)) continue;
       const s = linuxStat(name);
       if (!s) continue;
       let cmd = null;
-      try { cmd = progName(fs.readFileSync(`/proc/${name}/cmdline`, 'utf8').split('\0')[0]); } catch {}
-      out.push({ pid: Number(name), ppid: s.ppid, pgid: s.pgid, start: Number.isFinite(up) ? Math.round(Date.now() - (up - s.ticks / USER_HZ) * 1000) : null, proc: procTag(s.ticks), cmd, ...(s.state === 'Z' ? { zombie: true } : {}) });
+      try {
+        cmd = progName(fs.readFileSync(`/proc/${name}/cmdline`, 'utf8').split('\0')[0]);
+      } catch {}
+      out.push({
+        pid: Number(name),
+        ppid: s.ppid,
+        pgid: s.pgid,
+        start: Number.isFinite(up) ? Math.round(Date.now() - (up - s.ticks / USER_HZ) * 1000) : null,
+        proc: procTag(s.ticks),
+        cmd,
+        ...(s.state === 'Z' ? { zombie: true } : {}),
+      });
     }
     return out;
   }
   if (process.platform === 'win32') {
     const script = `'self|' + $PID; Get-CimInstance Win32_Process | ForEach-Object { $ms = ''; if ($_.CreationDate) { $ms = ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }; '{0}|{1}|{2}|{3}' -f $_.ProcessId, $_.ParentProcessId, $ms, $_.Name }`;
     const t0 = Date.now();
-    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { env: psEnv(), encoding: 'utf8', timeout: READ_TIMEOUT_MS * 2, windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      env: psEnv(),
+      encoding: 'utf8',
+      timeout: READ_TIMEOUT_MS * 2,
+      windowsHide: true,
+      maxBuffer: 16 * 1024 * 1024,
+    });
     if (r.error || r.status !== 0) throw new Error(psFailure(r));
     return winProcsFrom(r.stdout, t0);
   }
-  const r = spawnSync('ps', ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'pgid=', '-o', 'stat=', '-o', 'lstart=', '-o', 'comm='], { windowsHide: true, encoding: 'utf8', timeout: READ_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } });
+  const r = spawnSync('ps', ['-A', '-o', 'pid=', '-o', 'ppid=', '-o', 'pgid=', '-o', 'stat=', '-o', 'lstart=', '-o', 'comm='], {
+    windowsHide: true,
+    encoding: 'utf8',
+    timeout: READ_TIMEOUT_MS,
+    maxBuffer: 16 * 1024 * 1024,
+    env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' },
+  });
   if (r.error || r.status !== 0) throw new Error(r.error?.code || `ps exit ${r.status}`);
   const out = [];
   for (const line of String(r.stdout || '').split('\n')) {
     const m = line.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+\w{3}\s+(\w{3})\s+(\d{1,2})\s+(\d{1,2}:\d{2}:\d{2})\s+(\d{4})\s?(.*)$/);
-    if (m) out.push({ pid: Number(m[1]), ppid: Number(m[2]), pgid: Number(m[3]), start: Date.parse(`${m[5]} ${m[6]}, ${m[8]} ${m[7]} UTC`), cmd: progName(m[9]), ...(m[4].startsWith('Z') ? { zombie: true } : {}) });
+    if (m)
+      out.push({
+        pid: Number(m[1]),
+        ppid: Number(m[2]),
+        pgid: Number(m[3]),
+        start: Date.parse(`${m[5]} ${m[6]}, ${m[8]} ${m[7]} UTC`),
+        cmd: progName(m[9]),
+        ...(m[4].startsWith('Z') ? { zombie: true } : {}),
+      });
   }
-  return out;
-}
-
-/**
- * 2.65.3 (B-44): the full command lines of a few processes, { [pid]: 'args' }; a pid whose command line can't be read
- * is left out (so the caller keeps counting it). Procs given with an `args` field (a test's stub) are used as they are.
- * Linux reads /proc/<pid>/cmdline; Windows asks Win32_Process for just these pids; macOS uses ps -o args=. Never throws.
- */
-export function processArgs(pids, { procs = null } = {}) {
-  const want = [...new Set((pids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
-  const out = {};
-  if (!want.length) return out;
-  if (procs) { for (const p of procs) if (want.includes(Number(p.pid)) && typeof p.args === 'string') out[Number(p.pid)] = p.args; return out; }
-  try {
-    if (process.platform === 'linux') {
-      for (const pid of want) { try { out[pid] = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean).join(' '); } catch {} }
-      return out;
-    }
-    if (process.platform === 'win32') {
-      const filter = want.map((p) => `ProcessId=${p}`).join(' or ');
-      const script = `Get-CimInstance Win32_Process -Filter '${filter}' | ForEach-Object { '{0}|{1}' -f $_.ProcessId, $_.CommandLine }`;
-      const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { env: psEnv(), encoding: 'utf8', timeout: READ_TIMEOUT_MS * 2, windowsHide: true, maxBuffer: 4 * 1024 * 1024 });
-      for (const line of String(r.stdout || '').split(/\r?\n/)) { const m = line.match(/^(\d+)\|(.*)$/); if (m && m[2].trim()) out[Number(m[1])] = m[2].trim(); }
-      return out;
-    }
-    const r = spawnSync('ps', ['-o', 'pid=', '-o', 'args=', '-p', want.join(',')], { windowsHide: true, encoding: 'utf8', timeout: READ_TIMEOUT_MS });
-    for (const line of String(r.stdout || '').split('\n')) { const m = line.match(/^\s*(\d+)\s+(.*)$/); if (m) out[Number(m[1])] = m[2].trim(); }
-  } catch {}
   return out;
 }

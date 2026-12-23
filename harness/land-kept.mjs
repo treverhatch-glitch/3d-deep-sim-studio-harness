@@ -61,28 +61,6 @@ export function goldenEdits(at) {
     .map(([seed, a, b]) => `${GOLDEN} seed ${seed}: ${a} -> ${b}`);
 }
 
-// ---- "the rules are green": for one tree and no other ----
-
-const greenFile = (root, engine) => path.join(root, '.studio', 'land', `${engine}-rules-green.json`);
-
-/** The train says for which tree its rules check was green. STUDIO_RULES_GREEN=1 alone is not enough for harness/land.mjs. */
-export function tellRulesGreen(root, engine, repo, commitOf) {
-  let tree = '';
-  try {
-    const commit = commitOf();
-    if (commit) tree = gitOut(repo, 'rev-parse', '--verify', '--quiet', `${commit}^{tree}`);
-  } catch { /* no tree: the land runs its rules */ }
-  writeJson(greenFile(root, engine), { tree, at: new Date().toISOString() });
-}
-
-/** '' when the rules may be skipped on this commit; else why they run. told: the hint, "1" or the tree's own hash. */
-export function rulesNotGreen(at, told) {
-  const tree = gitOut(at.dir, 'rev-parse', 'HEAD^{tree}');
-  if (!/^[0-9a-f]{40,64}$/.test(tree)) return 'this tree has no name';
-  const green = told === '1' ? readJson(greenFile(at.root, at.engine))?.tree : told;
-  return green === tree ? '' : `the hint is for tree ${String(green || '(none)').slice(0, 12)}, and this one is ${tree.slice(0, 12)}`;
-}
-
 const countsFile = (at) => path.join(at.root, '.studio', 'land', `${at.engine}-tests.json`);
 
 /** Writes down how many tests ran and skipped on the commit that landed, for the next land to compare with. */

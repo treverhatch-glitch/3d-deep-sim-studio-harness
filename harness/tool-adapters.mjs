@@ -1,12 +1,12 @@
 /**
- * harness/tool-adapters.mjs — the one place that knows how each agent program is started. A new program is a case here, or an
- * entry of the owner's studio/tools.json (harness/tool-registry.mjs) that needs no code.
+ * harness/tool-adapters.mjs — the one place that knows how each agent program is started. A new program is a case here; one of your
+ * own needs no code (STUDIO_AGENT_TOOL=custom and STUDIO_AGENT_CMD).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { REPO_ROOT, STUDIO_STATE_DIR } from './event.mjs';
 import { allowedToolsList, deniedToolsList } from './allowlist.mjs';
-import { sessionLimits } from './session-cap.mjs';
+import { num } from './helpers.mjs';
 import { BUNDLED_SKILLS, leanArgs } from './session-tools.mjs';
 import { roleSettingsArgs } from './session-load.mjs';
 import { agentClean, cleanMcp } from './agent-env.mjs';
@@ -34,7 +34,7 @@ export function toolCommand(tool, { model, prompt, effort, addDirs = [], engineD
       // An engine pass may git add and commit in its own worktree; a role gets only its studio entries.
       const allowed = allowedToolsList({ engineDir, role });
       const denied = deniedToolsList({ engineDir });
-      const ceiling = sessionLimits().ceilingTurns;
+      const ceiling = num(process.env.STUDIO_SESSION_MAX_TURNS, 0);
       const lean = agentClean() ? leanArgs({ role }) : []; // only the role's tools, the project's servers, no user plugin
       const servers = agentClean() ? cleanMcp({ root: REPO_ROOT, stateDir: STUDIO_STATE_DIR, role }).file : '';
       const mcp = servers ? ['--strict-mcp-config', '--mcp-config', servers, ...lean] : [];

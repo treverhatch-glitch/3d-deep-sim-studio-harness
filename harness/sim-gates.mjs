@@ -17,7 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { isMain } from './is-main.mjs';
 import { readJson } from './fsafe.mjs';
 import { git, realOrResolved } from './helpers.mjs';
-import { mainRoot } from './worktree.mjs';
+import { mainRoot } from './main-root.mjs';
 
 const SEEDS = Object.freeze({ golden: '1,2,3,1337', playtest: '1,2,3,4,5,6,7,8', soak: '11,12,13' });
 const TICKS = Object.freeze({ golden: 600, playtest: 600, soak: 3000 });
@@ -90,14 +90,6 @@ export function play(project, { seeds, ticks, idle = false, env = process.env } 
 
 const broke = (g) => g.findings.map((f) => `seed ${g.seed}, tick ${g.tick}: ${f}`);
 
-/** What a rules gate that had no game to judge here adds to its row: not run, which is never a pass. */
-export const simNotRun = (r) => {
-  const why = r.status === 0 && /^\[sim-gate\] NOT RUN \S+ (.*)$/m.exec(`${r.stdout || ''}${r.stderr || ''}`)?.[1];
-  return why ? { notRun: true, why } : {};
-};
-
-export const wordOf = (row) => (row.notRun ? 'NOT RUN' : row.ok ? 'PASS' : row.required === false ? 'WARN' : 'FAIL');
-
 export const JUDGES = Object.freeze({
   golden(games, project, { update }) {
     const file = path.join(project, GOLDEN);
@@ -133,7 +125,7 @@ if (isMain(import.meta.url)) {
     if (at.why || (update && at.temporary)) {
       console.error(`[sim-gate] NOT RUN ${gate}: ${at.why || `--update would write into a checkout that is thrown away (${at.from})`}`);
       at.done?.();
-      process.exitCode = at.apart && !update ? 0 : 1; // game-gates.mjs writes it down as not run, never as a pass
+      process.exitCode = at.apart && !update ? 0 : 1; // run-gates.mjs writes it down as not run, never as a pass
       return;
     }
     try {

@@ -12,55 +12,75 @@ import { cut, isObj } from '../helpers.mjs';
 
 const HARNESS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const no = (message) => ({ ok: false, message });
-const said = (r) => ({ ok: r.ok === true, message: String(r.message || r.next || r.why
-  || (r.ok ? 'Done.' : 'It was refused, and did not say why.')) });
+const said = (r) => ({
+  ok: r.ok === true,
+  message: String(r.message || r.next || r.why || (r.ok ? 'Done.' : 'It was refused, and did not say why.')),
+});
 const NOTE_MAX = 1000;
 
 /** The last lines a command said. */
-const tail = (text) => cut(text.trim().split('\n').filter((l) => l.trim()).slice(-3).join(' '), 500);
+const tail = (text) =>
+  cut(
+    text
+      .trim()
+      .split('\n')
+      .filter((l) => l.trim())
+      .slice(-3)
+      .join(' '),
+    500,
+  );
 
 /** A command of the studio, as a person types it. The server answers others while it runs. */
 function command(file, args, { root }) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [path.join(HARNESS, file), ...args], { cwd: root, windowsHide: true, timeout: 120000 });
-    let out = ''; let err = '';
-    child.stdout.on('data', (d) => { out += d; });
-    child.stderr.on('data', (d) => { err += d; });
+    let out = '';
+    let err = '';
+    child.stdout.on('data', (d) => {
+      out += d;
+    });
+    child.stderr.on('data', (d) => {
+      err += d;
+    });
     child.on('error', (e) => resolve(no(cut(e.message, 500))));
     child.on('close', (status) => resolve({ ok: status === 0, message: tail(`${out}\n${err}`) || `it ended with exit ${status}` }));
   });
 }
 
 const HANDLERS = {
-  async ask(id, { verb, note, value }, { by, ask }) {
-    const words = { approve: 'yes', reject: 'no', option: value, change: note }[verb];
-    if (!words) return no('Say your answer.');
-    const { answer, runAskAction } = ask || await import('../ask.mjs');
-    const r = answer(id, words, by);
-    if (!r.ok) return said(r);
-    const next = await runAskAction(r.ask, by);
-    return { ok: true, message: next?.next || `${id} is answered: ${words}` };
+  idea(id, { verb, note }, { by, root, run }) {
+    if (verb === 'approve') return run('task.mjs', ['yes', id, '--by', by], { root });
+    return verb === 'reject' ? run('task.mjs', ['drop', id, '--by', by, '--why', note || 'not now'], { root }) : null;
+  },
+  async parked(id, { verb, note }, { by, root, run }) {
+    if (verb === 'reject')
+      return note ? run('task.mjs', ['drop', id, '--by', by, '--why', note], { root }) : no('Say why: it is written on the task.');
+    if (verb === 'change') {
+      const n = note ? await run('task.mjs', ['note', id, note, '--by', by], { root }) : no('Say what the next agent should know.');
+      if (!n.ok) return n;
+    }
+    return ['approve', 'change'].includes(verb) ? run('task.mjs', ['unpark', id, '--by', by], { root }) : null;
   },
   async design(id, { verb, note }, { by, art }) {
-    const a = art || await import('../art.mjs');
+    const a = art || (await import('../art.mjs'));
     if (verb === 'approve') return said(await a.approve(id, by, note));
     if (verb === 'change') return note ? said(await a.changes(id, note, by)) : no('Say what to change.');
     return verb === 'reject' ? said(await a.reject(id, note, by)) : null;
   },
   held(id, { verb, note }, { by, root, run }) {
     if (verb === 'approve') return run('task.mjs', ['unhold', id, '--by', by], { root });
-    if (verb === 'reject') return note ? run('task.mjs', ['drop', id, '--by', by, '--why', note], { root })
-      : no('Say why: it is written on the task.');
+    if (verb === 'reject')
+      return note ? run('task.mjs', ['drop', id, '--by', by, '--why', note], { root }) : no('Say why: it is written on the task.');
     return null;
   },
   forced(id, { verb, note }, { by, root, run }) {
-    if (verb === 'approve') return run('task.mjs', ['review', id, '--close', '--by', by, ...(note ? ['--note', note] : [])], { root });
-    if (verb === 'change') return note ? run('task.mjs', ['review', id, '--reopen', '--by', by, '--note', note], { root })
-      : no('Say what is missing.');
+    if (verb === 'approve') return run('task.mjs', ['pending', id, '--close', '--by', by, ...(note ? ['--note', note] : [])], { root });
+    if (verb === 'change')
+      return note ? run('task.mjs', ['pending', id, '--reopen', '--by', by, '--note', note], { root }) : no('Say what is missing.');
     return null;
   },
   async take(id, { verb, value }, { by, root, takes }) {
-    const t = takes || await import('../takes.mjs');
+    const t = takes || (await import('../takes.mjs'));
     if (verb === 'pick') {
       const r = t.pickTake(id, String(value), { by, root });
       if (!r.ok) return no(r.why);
@@ -72,12 +92,12 @@ const HANDLERS = {
   },
   async takes(_id, { verb, note, value }, { by, root, takes }) {
     if (verb !== 'start') return null;
-    const t = takes || await import('../takes.mjs');
+    const t = takes || (await import('../takes.mjs'));
     const r = t.startTakes({ prompt: note, count: value, by }, { root });
     return r.ok ? { ok: true, message: `${r.set.id}: ${r.set.takes.length} sessions are at work.` } : no(r.why);
   },
   async tune(id, { verb, value }, { by, root, tuning, run }) {
-    const t = tuning || await import('../live-tuning.mjs');
+    const t = tuning || (await import('../live-tuning.mjs'));
     if (id === 'game' && verb === 'open') return run('live-tuning.mjs', ['open'], { root, wait: false });
     if (id === 'game' && verb === 'close') return run('live-tuning.mjs', ['close'], { root });
     if (id === 'game' && verb === 'keep') return kept(t, { root, by });
@@ -94,7 +114,8 @@ async function kept(t, { root, by }) {
   const pick = (f) => Object.fromEntries(live.knobs.map((k) => [k.id, k[f]]));
   const r = t.keep({ root, values: pick('value'), defaults: pick('default'), ranges: t.rangesOf?.(live.knobs), by });
   if (r.error) return no(r.error);
-  return r.same ? { ok: true, message: 'The game plays with these values already.' }
+  return r.same
+    ? { ok: true, message: 'The game plays with these values already.' }
     : { ok: true, message: `Kept on the branch ${r.branch}. ${r.notes.join(' ')}`.trim(), diff: r.diff };
 }
 
@@ -106,13 +127,23 @@ function start(file, args, { root }) {
   const log = path.join(root, '.studio', 'console-start.log');
   fs.mkdirSync(path.dirname(log), { recursive: true });
   const fd = fs.openSync(log, 'w');
-  const child = spawn(process.execPath, [path.join(HARNESS, file), ...args], { cwd: root, detached: true, stdio: ['ignore', fd, fd],
-    windowsHide: true });
+  const child = spawn(process.execPath, [path.join(HARNESS, file), ...args], {
+    cwd: root,
+    detached: true,
+    stdio: ['ignore', fd, fd],
+    windowsHide: true,
+  });
   fs.closeSync(fd);
   return new Promise((resolve) => {
     const later = () => resolve({ ok: true, message: 'The game is starting. Its sliders show here when it is up.' });
-    const timer = setTimeout(() => { child.unref(); later(); }, START_WATCH_MS);
-    child.on('error', (e) => { clearTimeout(timer); resolve(no(cut(e.message, 500))); });
+    const timer = setTimeout(() => {
+      child.unref();
+      later();
+    }, START_WATCH_MS);
+    child.on('error', (e) => {
+      clearTimeout(timer);
+      resolve(no(cut(e.message, 500)));
+    });
     child.on('exit', (status) => {
       clearTimeout(timer);
       if (status === 0) later();
@@ -128,7 +159,11 @@ export async function runAction(want, { by, root, deps = {} }) {
   const note = typeof want.note === 'string' ? want.note.trim().slice(0, NOTE_MAX) : '';
   const run = deps.run || ((file, args, o) => (o.wait === false ? start(file, args, o) : command(file, args, o)));
   try {
-    return await HANDLERS[kind](id, { verb: want.verb, note, value: want.value }, { by, root, ...deps, run })
-      || no(`${kind} has no action ${cut(want.verb, 40)}.`);
-  } catch (e) { return no(cut(e.message, 400)); }
+    return (
+      (await HANDLERS[kind](id, { verb: want.verb, note, value: want.value }, { by, root, ...deps, run })) ||
+      no(`${kind} has no action ${cut(want.verb, 40)}.`)
+    );
+  } catch (e) {
+    return no(cut(e.message, 400));
+  }
 }

@@ -33,7 +33,7 @@ export function newGameConfig({ root, name, engine = '', now = () => new Date(),
   if (registry.error) return { config: null, error: registry.error };
   const starterFile = engine ? path.join(root, 'studio', 'templates', `game.${engine}-starter.json`) : null;
   const starter = starterFile && fs.existsSync(starterFile) ? dropComments(readJson(starterFile)) : {};
-  const own = { game: name, since: now().toISOString(), roles: { shadow: false } };
+  const own = { game: name, since: now().toISOString() };
   return { config: deepMerge(deepMerge(registry.defaults || {}, starter), own), error: null };
 }
 

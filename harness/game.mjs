@@ -35,20 +35,12 @@ export function activeGame() {
   return { name: null, from: null };
 }
 
-/** Set the game, keeping whatever else studio/game.json holds. */
-export function setActiveGame(name) {
-  const g = { ...readGameFile(), game: name };
-  fs.mkdirSync(path.dirname(GAME_FILE), { recursive: true });
-  fs.writeFileSync(GAME_FILE, `${JSON.stringify(g, null, 2)}\n`);
-  return g;
-}
-
 /** No game yet, or one of the template's own (a folder that starts with _ or .). */
 export const isTemplateGame = (name) => !name || /^[_.]/.test(name);
 
-/** The folder of the studio's own game with checks of its own (game/<name>/ or web/<name>/, with a studio.gates.json), or null. */
+/** The folder of the studio's own game with checks of its own (game/<name>/, with a studio.gates.json), or null. */
 export function gameFolder(root = REPO_ROOT, env = process.env) {
   const name = String(env.STUDIO_GAME || readGameFile(path.join(root, 'studio', 'game.json')).game || '').trim();
   if (!name || !/^[\w.-]+$/.test(name)) return null;
-  return [`game/${name}`, `web/${name}`].find((d) => fs.existsSync(path.join(root, d, 'studio.gates.json'))) || null;
+  return [`game/${name}`].find((d) => fs.existsSync(path.join(root, d, 'studio.gates.json'))) || null;
 }

@@ -2,7 +2,7 @@
  * harness/engines/unity/craft.mjs — what a Unity project must hold before an editor opens it, read as text (no .NET, no editor):
  * one render pipeline, Linear color, packages that ship with the pinned editor, a 2D or 3D renderer to match the game's
  * dimension with the rules of that dimension, a boot scene at build index 0, a mixer a built player can load, and the
- * look-dev ceilings (pipelines/unity-validation/adapters/unity-2d.mjs, unity-lookdev.mjs). unityStaticStage runs all on one
+ * look-dev ceilings (checks/2d.mjs, checks/lookdev.mjs). unityStaticStage runs all on one
  * folder (the shipped template or a game's own project); scripts/check-engine.mjs and check-unity-template.mjs call it.
  */
 import fs from 'node:fs';
@@ -272,7 +272,7 @@ export function checkUnityManifestAndColorSpace(unityDir, { expectedPipeline = n
 
 /**
  * Every static check on one Unity project: { ok, problems, warnings, notes }. root is the studio whose game.json and
- * captured sounds count; the shipped template passes config itself. refs: unity-level.mjs commitRefs, when the folder has
+ * captured sounds count; the shipped template passes config itself. refs: checks/level.mjs commitRefs, when the folder has
  * only a commit's text. Text only, so it runs with neither .NET nor an editor.
  */
 export function unityStaticStage(unityDir, { root = null, config = null, refs = null } = {}) {

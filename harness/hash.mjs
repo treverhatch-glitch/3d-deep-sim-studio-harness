@@ -28,9 +28,12 @@ export function canonicalJson(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? JSON.stringify(Object.is(value, -0) ? 0 : value) : 'null';
   if (typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value);
   if (typeof value.toJSON === 'function') return canonicalJson(value.toJSON());
-  if (Array.isArray(value)) return `[${value.map((v) => (v === undefined || typeof v === 'function' ? 'null' : canonicalJson(v))).join(',')}]`;
+  if (Array.isArray(value))
+    return `[${value.map((v) => (v === undefined || typeof v === 'function' ? 'null' : canonicalJson(v))).join(',')}]`;
   if (typeof value === 'object') {
-    const keys = Object.keys(value).filter((k) => value[k] !== undefined && typeof value[k] !== 'function').sort(compareKeys);
+    const keys = Object.keys(value)
+      .filter((k) => value[k] !== undefined && typeof value[k] !== 'function')
+      .sort(compareKeys);
     return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(',')}}`;
   }
   return 'null';
@@ -71,5 +74,3 @@ export function sha256(state) {
   if (!crypto) throw new Error('sha256() needs Node 22.3 or newer (node:crypto); use hash64() for display in a browser.');
   return crypto.createHash('sha256').update(canonicalBytes(state)).digest('hex');
 }
-
-export const isSha256 = (value) => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);

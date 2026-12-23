@@ -1,26 +1,27 @@
 #!/usr/bin/env node
 /**
- * scripts/check-docs.mjs — docs only name commands that exist.
- *
- * Scans the Markdown that agents read for `npm run <script>`, `node <file>` and `bash <file>`, and
- * fails when the script isn't in package.json or the file isn't in the repo. Plans for future
- * commands (docs/ROADMAP.md), the changelog and dated notes are skipped.
- * 2.66.0 (d): also fails when a STUDIO_* setting used in the code is neither documented in docs/ nor in the frozen
- * baseline (scripts/settings-map.mjs --check).
+ * scripts/check-docs.mjs — a document only names what is there: every `npm run <command>`, `node <file>` and `bash <file>` in the Markdown that
+ * agents read, every setting (scripts/settings.mjs), and the files every agent starts from. It also holds the limit on always-loaded text.
+ * What people and agents write freely (logs, reviews, notes, the changelog) is not judged.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DOCS_SKIP_DIRS, DOCS_SKIP_FILES, DOCS_SKIP_PREFIXES } from '../harness/check-reads.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// Free text people and agents write (test #2: a Producer note ending "npm run verify:" turned the docs gate red).
-// 2.78.2 (c): agent-written logs, reviews, handoffs and notes are free text too: a gating check never reads them (a log
-// commit on main restarted a verified train because this check counted a line in one as red).
-// 2.78.2 (g): the lists live in harness/check-reads.mjs, which the merge train asks too (what no check reads).
-const SKIP_DIRS = new Set(DOCS_SKIP_DIRS);
-const SKIP_FILES = new Set(DOCS_SKIP_FILES);
-const SKIP_PREFIXES = DOCS_SKIP_PREFIXES;
+const SKIP_DIRS = new Set(['node_modules', '.git', '.studio', '.lanes', 'dist', 'reviews', 'research', 'handoffs', 'Library']);
+const SKIP_FILES = new Set(['CHANGELOG.md', 'docs/ROADMAP-STATE.md', 'studio/PITFALLS.md', 'studio/PITFALLS-ARCHIVE.md']);
+const SKIP_PREFIXES = ['studio/producer/'];
+/** Where every agent starts. */
+const REQUIRED = [
+  'AGENTS.md',
+  'AGENTS.lite.md',
+  'CLAUDE.md',
+  'studio/CURRENT_TASK.md',
+  'studio/NEXT.md',
+  'studio/PLAN.md',
+  'studio/memory/failures.md',
+];
 const scripts = new Set(Object.keys(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts || {}));
 
 const files = [];
@@ -29,28 +30,39 @@ const files = [];
     if (SKIP_DIRS.has(e.name)) continue;
     const full = path.join(dir, e.name);
     if (e.isDirectory()) walk(full);
-    else if (e.name.endsWith('.md')) { const rel = path.relative(root, full).split(path.sep).join('/'); if (!SKIP_PREFIXES.some((p) => rel.startsWith(p))) files.push(rel); }
+    else if (e.name.endsWith('.md')) {
+      const rel = path.relative(root, full).split(path.sep).join('/');
+      if (!SKIP_PREFIXES.some((p) => rel.startsWith(p))) files.push(rel);
+    }
   }
 })(root);
 
-const problems = [];
-// 2.44.0: a Markdown file inside a folder with its own package.json (an adopted game under game/<slug>/) names
-// that package's scripts and files, not the studio's: a real game's docs failed here for `npm run lint`, which
-// its own package.json has. What is still missing there is the game's own doc rot: a note, not a failure.
+const problems = REQUIRED.filter((f) => !fs.existsSync(path.join(root, f))).map((f) => `${f} is missing: every agent starts there`);
+
+// A folder with a package.json of its own names its own commands and files; what is missing there is a note.
 const notes = [];
 const pkgDirCache = new Map();
 const pkgDirFor = (rel) => {
   let d = path.posix.dirname(rel);
   while (d && d !== '.') {
     if (pkgDirCache.has(d)) return pkgDirCache.get(d);
-    if (fs.existsSync(path.join(root, d, 'package.json'))) { pkgDirCache.set(d, d); return d; }
+    if (fs.existsSync(path.join(root, d, 'package.json'))) {
+      pkgDirCache.set(d, d);
+      return d;
+    }
     d = path.posix.dirname(d);
   }
   return '';
 };
 const scriptCache = new Map();
 const scriptsIn = (dir) => {
-  if (!scriptCache.has(dir)) { try { scriptCache.set(dir, new Set(Object.keys(JSON.parse(fs.readFileSync(path.join(root, dir, 'package.json'), 'utf8')).scripts || {}))); } catch { scriptCache.set(dir, new Set()); } }
+  if (!scriptCache.has(dir)) {
+    try {
+      scriptCache.set(dir, new Set(Object.keys(JSON.parse(fs.readFileSync(path.join(root, dir, 'package.json'), 'utf8')).scripts || {})));
+    } catch {
+      scriptCache.set(dir, new Set());
+    }
+  }
   return scriptCache.get(dir);
 };
 for (const rel of files.filter((f) => !SKIP_FILES.has(f))) {
@@ -66,11 +78,12 @@ for (const rel of files.filter((f) => !SKIP_FILES.has(f))) {
       if (!known) sink.push(`${rel}:${i + 1} npm run ${m[1]} (no such script in ${own ? `${pkg}/` : ''}package.json)`);
     }
     for (const m of line.matchAll(/\b(?:node|bash)\s+((?:\.\/)?(?:harness|scripts|qa|hub|tools)\/[\w./-]+\.(?:mjs|js|sh|py))/g)) {
-      if (!fs.existsSync(path.join(root, own ? pkg : '', m[1]))) sink.push(`${rel}:${i + 1} ${m[0]} (no such file${own ? ` in ${pkg}/` : ''})`);
+      if (!fs.existsSync(path.join(root, own ? pkg : '', m[1])))
+        sink.push(`${rel}:${i + 1} ${m[0]} (no such file${own ? ` in ${pkg}/` : ''})`);
     }
   });
 }
-// 2.79.0: validate system specs in studio/bible/systems/ (must name task ID, have handoff section >= 80 words, sig-b7099be3)
+// Validate system specs in studio/bible/systems/ (must name task ID, have handoff section >= 80 words, sig-b7099be3)
 const systemsDir = path.join(root, 'studio', 'bible', 'systems');
 if (fs.existsSync(systemsDir)) {
   for (const f of fs.readdirSync(systemsDir)) {
@@ -89,18 +102,16 @@ if (fs.existsSync(systemsDir)) {
     }
   }
 }
-if (notes.length) console.log(`[docs] note: ${notes.length} command(s) in a game's own docs that its package.json or folder doesn't have (its doc rot, not the studio's):\n${notes.slice(0, 10).map((n) => `  ${n}`).join('\n')}${notes.length > 10 ? `\n  … and ${notes.length - 10} more` : ''}`);
-// 2.66.0 (d): every STUDIO_* setting the code reads is documented in docs/ or frozen in docs/settings-baseline.json
-// (scripts/settings-map.mjs --check), so the old debt stays put and a new undocumented setting fails here.
-const settings = (await import('./settings-map.mjs')).checkSettings(root);
-if (!settings.ok) for (const l of (await import('./settings-map.mjs')).checkLines(settings)) console.log(l);
-if (problems.length) {
-  console.log(`[docs] FAIL ${problems.length} command(s) in the docs don't exist:`);
-  console.log(problems.map((p) => `  ${p}`).join('\n'));
-  process.exit(1);
-}
-if (!settings.ok) process.exit(1);
-// STUDIO_BRIEF_CEILINGS=on: the always-loaded text is under its recorded ceilings (scripts/check-brief-ceilings.mjs); off prints nothing.
-const ceilings = await (await import('./check-brief-ceilings.mjs')).ceilingProblems();
-if (ceilings.length) { console.log(`[docs] FAIL always-loaded text over its ceiling:\n${ceilings.map((c) => `  ${c}`).join('\n')}`); process.exit(1); }
-console.log(`[docs] PASS — ${files.filter((f) => !SKIP_FILES.has(f)).length} Markdown file(s), every command exists; ${settings.names} STUDIO_* settings each documented or in the frozen baseline${settings.stale ? ' (note: docs/SETTINGS.md is out of date: node scripts/settings-map.mjs)' : ''}`);
+if (notes.length)
+  console.log(
+    `[docs] note: ${notes.length} command(s) in a game's own docs that its package.json or folder doesn't have (its doc rot, not the studio's):\n${notes
+      .slice(0, 10)
+      .map((n) => `  ${n}`)
+      .join('\n')}${notes.length > 10 ? `\n  … and ${notes.length - 10} more` : ''}`,
+  );
+problems.push(...(await import('./commands.mjs')).problems(root));
+for (const x of (await import('./settings.mjs')).problems(root)) problems.push(`settings: ${x}`);
+for (const x of (await import('./check-brief-ceilings.mjs')).ceilingProblems()) problems.push(`always-loaded text: ${x}`);
+if (problems.length) console.log(`[docs] FAIL ${problems.length}:\n${problems.map((p) => `  ${p}`).join('\n')}`);
+else console.log(`[docs] PASS ${files.filter((f) => !SKIP_FILES.has(f)).length} Markdown files: every command and file they name exists`);
+process.exitCode = problems.length ? 1 : 0;

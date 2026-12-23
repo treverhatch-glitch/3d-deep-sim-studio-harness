@@ -1,6 +1,6 @@
 /**
  * harness/engines/unity/modularity.mjs — Unity .asmdef graph, recursive sim purity, and lane read-set derivation (PR-07).
- * Reads a git ref (asmdefsAt, asmGraph; harness/play-gaps.mjs uses them too) and mirrors the same resolution on
+ * Reads a git ref (asmdefsAt, asmGraph) and mirrors the same resolution on
  * working trees: parses .asmdef + .asmdef.meta GUIDs, rejects cycles, computes transitive closure per test assembly,
  * maps owning-folder globs with nested-asmdef exclusions, unions studio/game.json#shards dataReads[], and fails closed
  * to a full-tree glob with a warning when unresolved.
@@ -75,7 +75,7 @@ function parseAsmNode(unityDir, file) {
   };
 }
 
-/** Scan all .asmdef files under <unityDir>/Assets (or git ref via play-gaps.mjs). */
+/** Scan all .asmdef files under <unityDir>/Assets (or at a git ref). */
 export function scanAsmdefs(unityDir, { repo = null, ref = null, cache = new Map() } = {}) {
   if (repo && ref) {
     const files = asmdefsAt(repo, ref, cache);

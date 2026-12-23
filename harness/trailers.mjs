@@ -1,5 +1,5 @@
 /**
- * harness/trailers.mjs — 2.79.1: does git read a commit's "Golden-Reason:" line as a trailer?
+ * harness/trailers.mjs — does git read a commit's "Golden-Reason:" line as a trailer?
  *
  * The merge train (harness/train.mjs) reads trailers the way git does (%(trailers)). A "Golden-Reason: why" line right
  * under the subject, or in the middle of the body, is not a trailer to git, so the train handed T-322 back three times
@@ -13,14 +13,22 @@ const git = (cwd, args, input) => spawnSync('git', args, { windowsHide: true, cw
 
 /**
  * Commits in base..head whose message has a `key:` line that git does not parse as a trailer: [{ sha, subject }].
- * 2.85 (B-138): `only({ sha, subject, tasks, agents })` keeps the commits to judge (tasks and agents: the commit's
+ * `only({ sha, subject, tasks, agents })` keeps the commits to judge (tasks and agents: the commit's
  * Studio-Task and Studio-Agent trailers); without it every commit in the range is judged.
  */
 export function misplacedTrailers(cwd, base, head = 'HEAD', key = 'Golden-Reason', { only = null } = {}) {
-  const log = git(cwd, ['log', '--format=%H%x1f%(trailers:key=Studio-Task,valueonly,separator=%x2C)%x1f%(trailers:key=Studio-Agent,valueonly,separator=%x2C)%x1f%B%x1e', `${base}..${head}`]);
+  const log = git(cwd, [
+    'log',
+    '--format=%H%x1f%(trailers:key=Studio-Task,valueonly,separator=%x2C)%x1f%(trailers:key=Studio-Agent,valueonly,separator=%x2C)%x1f%B%x1e',
+    `${base}..${head}`,
+  ]);
   if (log.status !== 0) return [];
   const lineRe = new RegExp(`^${key}:[ \\t]*\\S`, 'im');
-  const list = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const list = (v) =>
+    String(v || '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean);
   const out = [];
   for (const rec of String(log.stdout).split('\x1e')) {
     const [sha, tasks, agents, ...rest] = rec.replace(/^\s+/, '').split('\x1f');
@@ -35,7 +43,7 @@ export function misplacedTrailers(cwd, base, head = 'HEAD', key = 'Golden-Reason
 }
 
 /**
- * 2.85 (B-138): which commits are a task's own, for a check run from the main checkout (where base..HEAD holds every
+ * Which commits are a task's own, for a check run from the main checkout (where base..HEAD holds every
  * commit that landed since the task started, other roles' board commits too): a commit whose Studio-Task trailer names the
  * task, else (no Studio-Task) one by an agent that claimed the task (its Studio-Agent trailer) or whose subject starts with
  * the task's id. A commit that can't be tied to the task is not judged.
@@ -48,8 +56,11 @@ export const ownCommitOf = (taskId, owners = []) => {
 
 /** The refusal text for those commits: where the line must go and the exact fix, in one sentence. */
 export function misplacedTrailerText(found, key = 'Golden-Reason') {
-  const list = found.slice(0, 3).map((f) => `${f.sha.slice(0, 8)} "${f.subject}"`).join(', ');
-  // 2.85: one sentence an agent can act on: which commit, and the message shape git reads as a trailer.
+  const list = found
+    .slice(0, 3)
+    .map((f) => `${f.sha.slice(0, 8)} "${f.subject}"`)
+    .join(', ');
+  // One sentence an agent can act on: which commit, and the message shape git reads as a trailer.
   return `${found.length === 1 ? 'Commit' : 'Commits'} ${list} ${found.length === 1 ? 'has' : 'have'} a "${key}:" line git does not read as a trailer, so the merge train would not see it: fix it with git commit --amend (an older commit: git rebase -i, reword) so the message ends with a blank line, then ${key}: <why> as the last paragraph of the commit message, on one line with no text after it.`;
 }
 
@@ -59,7 +70,11 @@ export function misplacedTrailerText(found, key = 'Golden-Reason') {
  * unindented wrapped lines, up to a blank line or another "Key:" line) and moved to the end, after a blank line,
  * before the other trailers. Returns the message, unchanged when nothing is misplaced.
  */
-export function fixTrailerBlock(message, key = 'Golden-Reason', { parse = (m) => git(process.cwd(), ['interpret-trailers', '--parse'], m) } = {}) {
+export function fixTrailerBlock(
+  message,
+  key = 'Golden-Reason',
+  { parse = (m) => git(process.cwd(), ['interpret-trailers', '--parse'], m) } = {},
+) {
   const msg = String(message || '').replace(/\r\n?/g, '\n');
   const lines = msg.split('\n');
   const lineRe = new RegExp(`^${key}:[ \\t]*\\S`, 'i');
@@ -70,14 +85,23 @@ export function fixTrailerBlock(message, key = 'Golden-Reason', { parse = (m) =>
   const taken = [];
   const rest = [];
   for (let i = 0; i < lines.length; i += 1) {
-    if (!lineRe.test(lines[i]) || lines[i].startsWith('#')) { rest.push(lines[i]); continue; }
+    if (!lineRe.test(lines[i]) || lines[i].startsWith('#')) {
+      rest.push(lines[i]);
+      continue;
+    }
     let one = lines[i].trim();
-    while (i + 1 < lines.length && lines[i + 1].trim() && !/^[A-Za-z][\w-]*:\s/.test(lines[i + 1]) && !lines[i + 1].startsWith('#')) { i += 1; one += ` ${lines[i].trim()}`; }
+    while (i + 1 < lines.length && lines[i + 1].trim() && !/^[A-Za-z][\w-]*:\s/.test(lines[i + 1]) && !lines[i + 1].startsWith('#')) {
+      i += 1;
+      one += ` ${lines[i].trim()}`;
+    }
     taken.push(one);
   }
   // The message's own text (comments, which git drops, stay at the end) and its last paragraph.
   const comments = [];
-  while (rest.length && (rest[rest.length - 1].startsWith('#') || !rest[rest.length - 1].trim())) { const l = rest.pop(); if (l.startsWith('#')) comments.unshift(l); }
+  while (rest.length && (rest[rest.length - 1].startsWith('#') || !rest[rest.length - 1].trim())) {
+    const l = rest.pop();
+    if (l.startsWith('#')) comments.unshift(l);
+  }
   let start = rest.length;
   while (start > 0 && rest[start - 1].trim()) start -= 1;
   const last = rest.slice(start);
@@ -94,6 +118,13 @@ if (process.argv[1] && /trailers\.mjs$/.test(process.argv[1].replace(/\\/g, '/')
     const f = process.argv[3];
     const before = fs.readFileSync(f, 'utf8');
     const after = fixTrailerBlock(before);
-    if (after !== before) { fs.writeFileSync(f, after); process.stderr.write('[commit-msg] note: moved the Golden-Reason line into the trailer block (the last paragraph), where git reads it\n'); }
-  } catch { /* the train still judges the trailers */ }
+    if (after !== before) {
+      fs.writeFileSync(f, after);
+      process.stderr.write(
+        '[commit-msg] note: moved the Golden-Reason line into the trailer block (the last paragraph), where git reads it\n',
+      );
+    }
+  } catch {
+    /* the train still judges the trailers */
+  }
 }

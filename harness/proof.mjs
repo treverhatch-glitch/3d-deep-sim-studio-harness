@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * harness/proof.mjs — screenshot proof for work players see (tasks with --part renderer or both).
- *   npm run proof -- add T-012 <screenshot> "<what it shows, in one line>" [--by <agent>]
- *   npm run proof -- check T-012 --by <name> --verdict matches|wrong [--note "…"]
- *   npm run proof -- show T-012
+ *   npm run task -- proof add T-012 <screenshot> "<what it shows, in one line>" [--by <agent>]
+ *   npm run task -- proof check T-012 --by <name> --verdict matches|wrong [--note "…"]
+ *   npm run task -- proof show T-012
  * A renderer task isn't done on "verify is green": the builder adds screenshots of the change (the browser play gate
  * saves shots in qa/reports/) with one line each saying what the image shows. Then someone other than the builder (a
  * person, or a reviewer agent) opens the images next to the description and the approved art reference and records
@@ -25,7 +25,12 @@ export function readProof(id) {
     return { task: id, shots: [], checks: [] };
   }
 }
-export const implementerOf = (id) => (readRecentEvents(20000).filter((e) => e.type === 'task.start' && e.task === id).pop() || {}).agent || null;
+export const implementerOf = (id) =>
+  (
+    readRecentEvents(20000)
+      .filter((e) => e.type === 'task.start' && e.task === id)
+      .pop() || {}
+  ).agent || null;
 
 function save(p) {
   fs.mkdirSync(PROOF_DIR, { recursive: true });
@@ -36,21 +41,41 @@ function save(p) {
   } catch {
     // no Bible
   }
-  const L = [`# Proof for ${p.task}`, '', '> Written by `npm run proof`. Open each image and check the line under it says what it shows.', ''];
+  const L = [
+    `# Proof for ${p.task}`,
+    '',
+    '> Written by `npm run task -- proof`. Open each image and check the line under it says what it shows.',
+    '',
+  ];
   if (ref) L.push(`Art reference: \`${ref.file}\` (approved by ${ref.approvedBy}).`, '');
   for (const s of p.shots) L.push(`- \`${s.file}\`: ${s.says} _(by ${s.by})_`);
-  if (p.checks.length) L.push('', '## Checked', ...p.checks.map((c) => `- ${c.by}, ${c.at.slice(0, 16).replace('T', ' ')}: **${c.verdict}**${c.note ? `: ${c.note}` : ''}`));
+  if (p.checks.length)
+    L.push(
+      '',
+      '## Checked',
+      ...p.checks.map((c) => `- ${c.by}, ${c.at.slice(0, 16).replace('T', ' ')}: **${c.verdict}**${c.note ? `: ${c.note}` : ''}`),
+    );
   fs.writeFileSync(path.join(PROOF_DIR, `${p.task}.md`), `${L.join('\n')}\n`);
   return p;
 }
 
 export function addShot(id, shot, says, by = process.env.STUDIO_LOCK_OWNER || 'builder') {
-  if (!/^T-\d+$/.test(id || '')) return { ok: false, message: 'Name the task: npm run proof -- add T-012 <screenshot> "<what it shows>"' };
-  const rel = path.relative(REPO_ROOT, path.resolve(REPO_ROOT, String(shot || ''))).split(path.sep).join('/');
-  if (!shot || rel.startsWith('..') || !fs.existsSync(path.join(REPO_ROOT, rel))) return { ok: false, message: `No screenshot at ${shot}. Play the build (docs/PLAYTHROUGH.md): its frames are in the run's folder.` };
+  if (!/^T-\d+$/.test(id || ''))
+    return { ok: false, message: 'Name the task: npm run task -- proof add T-012 <screenshot> "<what it shows>"' };
+  const rel = path
+    .relative(REPO_ROOT, path.resolve(REPO_ROOT, String(shot || '')))
+    .split(path.sep)
+    .join('/');
+  if (!shot || rel.startsWith('..') || !fs.existsSync(path.join(REPO_ROOT, rel)))
+    return { ok: false, message: `No screenshot at ${shot}. Play the build (docs/PLAYTHROUGH.md): its frames are in the run's folder.` };
   if (!/\.(png|jpe?g|webp)$/i.test(rel)) return { ok: false, message: 'A screenshot is a .png, .jpg or .webp.' };
   const words = (String(says || '').match(/[A-Za-z0-9]{2,}/g) || []).length;
-  if (words < 6) return { ok: false, message: 'Say what the image shows in one line of at least six words, specific enough that someone could tell if it didn\'t ("three green units drive right; the HUD reads 5839 credits").' };
+  if (words < 6)
+    return {
+      ok: false,
+      message:
+        'Say what the image shows in one line of at least six words, specific enough that someone could tell if it didn\'t ("three green units drive right; the HUD reads 5839 credits").',
+    };
   // Keep a copy with the proof, so it travels with the commit (qa/reports/ isn't committed).
   const kept = `studio/proof/${id}/${path.basename(rel)}`;
   if (rel !== kept) {
@@ -58,22 +83,36 @@ export function addShot(id, shot, says, by = process.env.STUDIO_LOCK_OWNER || 'b
     fs.copyFileSync(path.join(REPO_ROOT, rel), path.join(REPO_ROOT, kept));
   }
   const p = readProof(id);
-  p.shots = [...p.shots.filter((s) => s.file !== kept), { file: kept, from: rel, says: String(says).replace(/\s+/g, ' ').slice(0, 300), by, at: now() }];
+  p.shots = [
+    ...p.shots.filter((s) => s.file !== kept),
+    { file: kept, from: rel, says: String(says).replace(/\s+/g, ' ').slice(0, 300), by, at: now() },
+  ];
   save(p);
   emitEvent({ type: 'proof.shot', agent: by, task: id, msg: `${rel}: ${says}` });
   return { ok: true, proof: p };
 }
 
 export function checkProof(id, { by, verdict, note = '' }) {
-  if (!['matches', 'wrong'].includes(verdict)) return { ok: false, message: '--verdict matches (every line says what its image shows) or wrong (say which with --note).' };
+  if (!['matches', 'wrong'].includes(verdict))
+    return { ok: false, message: '--verdict matches (every line says what its image shows) or wrong (say which with --note).' };
   if (verdict === 'wrong' && !String(note).trim()) return { ok: false, message: 'Say what is wrong: --note "…".' };
   const p = readProof(id);
   if (!p.shots.length) return { ok: false, message: `${id} has no screenshots to check yet.` };
   const impl = implementerOf(id);
-  if (!by || by === impl || p.shots.every((s) => s.by === by)) return { ok: false, message: `Someone other than the builder${impl ? ` (${impl})` : ''} checks the proof: --by <your name>.` };
+  if (!by || by === impl || p.shots.every((s) => s.by === by))
+    return { ok: false, message: `Someone other than the builder${impl ? ` (${impl})` : ''} checks the proof: --by <your name>.` };
   p.checks.push({ by, verdict, note: String(note).slice(0, 500), at: now() });
   save(p);
-  emitEvent({ type: verdict === 'matches' ? 'proof.checked' : 'proof.wrong', agent: by, task: id, to: impl || 'producer', msg: verdict === 'matches' ? `${by} checked the screenshots for ${id}: they show what they say` : `${by}: the screenshots for ${id} don't show what they say: ${note}` });
+  emitEvent({
+    type: verdict === 'matches' ? 'proof.checked' : 'proof.wrong',
+    agent: by,
+    task: id,
+    to: impl || 'producer',
+    msg:
+      verdict === 'matches'
+        ? `${by} checked the screenshots for ${id}: they show what they say`
+        : `${by}: the screenshots for ${id} don't show what they say: ${note}`,
+  });
   return { ok: true, proof: p };
 }
 
@@ -96,12 +135,27 @@ if (isMain(import.meta.url)) {
   const flag = flagValueOf(argv);
   const pos = positionalOf(argv);
   const [cmd, id, a, b] = pos;
-  if (cmd === 'add') out(addShot(id, a, b, flag('by') || undefined), (r) => `${id}: ${r.proof.shots.length} screenshot(s). Someone other than the builder checks them: npm run proof -- check ${id} --by <name> --verdict matches|wrong`);
-  if (cmd === 'check') out(checkProof(id, { by: flag('by'), verdict: flag('verdict'), note: flag('note') || '' }), (r) => `${id}: ${r.proof.checks[r.proof.checks.length - 1].verdict}. See studio/proof/${id}.md`);
+  if (cmd === 'add')
+    out(
+      addShot(id, a, b, flag('by') || undefined),
+      (r) =>
+        `${id}: ${r.proof.shots.length} screenshot(s). Someone other than the builder checks them: npm run task -- proof check ${id} --by <name> --verdict matches|wrong`,
+    );
+  if (cmd === 'check')
+    out(
+      checkProof(id, { by: flag('by'), verdict: flag('verdict'), note: flag('note') || '' }),
+      (r) => `${id}: ${r.proof.checks[r.proof.checks.length - 1].verdict}. See studio/proof/${id}.md`,
+    );
   if (cmd === 'show' && id) {
     const p = readProof(id);
-    console.log(fs.existsSync(path.join(PROOF_DIR, `${id}.md`)) ? fs.readFileSync(path.join(PROOF_DIR, `${id}.md`), 'utf8') : `${id} has no proof yet.`);
+    console.log(
+      fs.existsSync(path.join(PROOF_DIR, `${id}.md`))
+        ? fs.readFileSync(path.join(PROOF_DIR, `${id}.md`), 'utf8')
+        : `${id} has no proof yet.`,
+    );
     process.exit(p.shots.length ? 0 : 1);
   }
-  console.log('npm run proof -- add T-012 <screenshot> "<what it shows>" | check T-012 --by <name> --verdict matches|wrong [--note "…"] | show T-012');
+  console.log(
+    'npm run task -- proof add T-012 <screenshot> "<what it shows>" | check T-012 --by <name> --verdict matches|wrong [--note "…"] | show T-012',
+  );
 }

@@ -7,9 +7,6 @@ export const MAX_PARTS_DEFAULT = 4;
 const MOST = 12;
 const good = (v) => Number.isInteger(v) && v >= 1 && v <= MOST;
 
-/** The setting in `game` (the parsed studio/game.json), or the default when it is unset or not a whole number in range. */
-export const reviewMaxParts = (game) => (good(game?.review?.maxParts) ? game.review.maxParts : MAX_PARTS_DEFAULT);
-
 export default {
   id: 'review',
   keys: ['review.maxParts'],

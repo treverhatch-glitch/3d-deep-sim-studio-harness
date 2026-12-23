@@ -6,31 +6,58 @@
  * harness/done-check.mjs <ID>` list what is missing): (1) fixed-camera before/after screenshots in
  * .studio/proof/<T>/visual/ (harness/visual-proof.mjs); (2) per real-thing asset, a side-by-side with a local
  * reference photo (a link is refused); (3) the builder `looked` at its shots; (4) a review by someone other than the
- * builder: only "real" passes. Nothing scores a picture. The owner gets a path line (harness/report-post.mjs
- * queueNotice); page: .studio/visual-checks/<T>/side-by-side.html.
- * npm run visual -- shots <T> --before a.png --after a.png | asset <T> --name "<thing>" --shot <png> --ref <photo>
- * npm run visual -- looked <T> --by <builder> --note "…" | review <T> --by <who> --score real|toyish --notes "why"
+ * builder: only "real" passes. Nothing scores a picture. Page: .studio/visual-checks/<T>/side-by-side.html.
+ * npm run task -- visual shots <T> --before a.png --after a.png | asset <T> --name "<thing>" --shot <png> --ref <photo>
+ * npm run task -- visual looked <T> --by <builder> --note "…" | review <T> --by <who> --score real|toyish --notes "why"
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent, readRecentEvents } from './event.mjs';
-import { mainRoot } from './worktree.mjs';
+import { mainRoot } from './main-root.mjs';
 import { spawnSync } from 'node:child_process';
 
 // Not imported from harness/visual-proof.mjs: its CLI awaits modules that import done-check, which imports this file,
 // so a static import here deadlocks `visual-proof.mjs check` (an unsettled top-level await). The same folder, and the
 // pixel check through its own CLI (a sub-second child).
 function checkVisualProof(task, root) {
-  const r = spawnSync(process.execPath, [path.join(root, 'harness', 'visual-proof.mjs'), 'check', task, '--json'], { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 120000 });
-  try { return JSON.parse(String(r.stdout || '').trim().split('\n').pop()); } catch { return { ok: false, why: `the visual proof's pixel check didn't report (${String(r.stderr || '').trim().split('\n').pop() || `exit ${r.status}`})` }; }
+  const r = spawnSync(process.execPath, [path.join(root, 'harness', 'visual-proof.mjs'), 'check', task, '--json'], {
+    cwd: root,
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 120000,
+  });
+  try {
+    return JSON.parse(
+      String(r.stdout || '')
+        .trim()
+        .split('\n')
+        .pop(),
+    );
+  } catch {
+    return {
+      ok: false,
+      why: `the visual proof's pixel check didn't report (${
+        String(r.stderr || '')
+          .trim()
+          .split('\n')
+          .pop() || `exit ${r.status}`
+      })`,
+    };
+  }
 }
 import { engineTask, engineTarget } from './engine-tracks.mjs';
-import { proofDir } from './visual-capture.mjs';
+import { proofDir } from './visual-proof.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { flagOf, relPosix as rel, sha256File, sha256Hex } from './helpers.mjs';
 
-const sha = (f) => { try { return sha256File(f); } catch { return null; } };
+const sha = (f) => {
+  try {
+    return sha256File(f);
+  } catch {
+    return null;
+  }
+};
 const IMG = /\.(png|jpe?g|webp)$/i;
 const isLink = (s) => /^[a-z][a-z0-9+.-]*:\/\//i.test(String(s || '').trim());
 export const SCORES = ['real', 'toyish'];
@@ -46,10 +73,13 @@ const saveCheck = (task, rec, root) => writeJson(recFile(task, root), { ...rec, 
 /** Does this task need the visual check? { required, refs, engine } (its engine record, else its task.added meta). */
 export function visualRequired(task, { root = mainRoot(), events = null } = {}) {
   let r = null;
-  try { r = engineTask(task, { root, events }); } catch {}
+  try {
+    r = engineTask(task, { root, events });
+  } catch {}
   if (r?.visual?.required) return { required: true, refs: r.visual.refs || [], engine: r.engine };
   const added = (events || readRecentEvents(20000)).filter((e) => e.type === 'task.added' && e.task === task).pop();
-  if (added?.meta?.visualCheck || added?.meta?.refs?.length) return { required: true, refs: added.meta.refs || [], engine: r?.engine || null };
+  if (added?.meta?.visualCheck || added?.meta?.refs?.length)
+    return { required: true, refs: added.meta.refs || [], engine: r?.engine || null };
   return { required: false, refs: [], engine: r?.engine || null };
 }
 
@@ -62,7 +92,10 @@ export function refsFolder(engine, root = mainRoot()) {
 /** A reference photo's file: { file } or { error }. A link is refused (the harness never downloads); a bare name is looked up in the reference folder. */
 export function resolveRef(ref, { engine = null, root = mainRoot() } = {}) {
   if (!ref || typeof ref !== 'string') return { error: 'no reference photo given (--ref <photo>)' };
-  if (isLink(ref)) return { error: `"${ref.slice(0, 80)}" is a link: the harness never downloads photos. Save the photo under ${rel(root, refsFolder(engine, root))}/ (or anywhere in the studio) and pass its path` };
+  if (isLink(ref))
+    return {
+      error: `"${ref.slice(0, 80)}" is a link: the harness never downloads photos. Save the photo under ${rel(root, refsFolder(engine, root))}/ (or anywhere in the studio) and pass its path`,
+    };
   const cands = [path.resolve(root, ref), path.resolve(refsFolder(engine, root), ref)];
   const f = cands.find((c) => fs.existsSync(c) && fs.statSync(c).isFile());
   if (!f) return { error: `no reference photo at ${ref} (looked in the studio and ${rel(root, refsFolder(engine, root))}/)` };
@@ -73,7 +106,17 @@ export function resolveRef(ref, { engine = null, root = mainRoot() } = {}) {
 /** The shots on file now: { before: [{ camera, file, sha }], after: [...] }, and one key for the whole set. */
 export function currentShots(task, root = mainRoot()) {
   const dir = proofDir(task);
-  const side = (s) => { try { return fs.readdirSync(path.join(dir, s)).filter((n) => /\.png$/i.test(n)).sort().map((n) => ({ camera: n.replace(/\.png$/i, ''), file: rel(root, path.join(dir, s, n)), sha: sha(path.join(dir, s, n)) })); } catch { return []; } };
+  const side = (s) => {
+    try {
+      return fs
+        .readdirSync(path.join(dir, s))
+        .filter((n) => /\.png$/i.test(n))
+        .sort()
+        .map((n) => ({ camera: n.replace(/\.png$/i, ''), file: rel(root, path.join(dir, s, n)), sha: sha(path.join(dir, s, n)) }));
+    } catch {
+      return [];
+    }
+  };
   const before = side('before');
   const after = side('after');
   const rec = readCheck(task, root);
@@ -85,7 +128,9 @@ export function currentShots(task, root = mainRoot()) {
 /** Who built the task: every agent that started it, recorded its shots or assets, or said it looked. */
 export function buildersOf(task, { root = mainRoot(), events = null } = {}) {
   const evs = events || readRecentEvents(20000);
-  const out = new Set(evs.filter((e) => e.task === task && (e.type === 'task.start' || e.type === 'agent.session.start') && e.agent).map((e) => e.agent));
+  const out = new Set(
+    evs.filter((e) => e.task === task && (e.type === 'task.start' || e.type === 'agent.session.start') && e.agent).map((e) => e.agent),
+  );
   const rec = readCheck(task, root);
   for (const x of [rec.shotsBy, rec.looked?.by, ...(rec.assets || []).map((a) => a.by)]) if (x) out.add(x);
   return out;
@@ -95,8 +140,12 @@ function writePage(task, root) {
   const rec = readCheck(task, root);
   const dir = checkDir(task, root);
   fs.mkdirSync(dir, { recursive: true });
-  const src = (f) => { const abs = path.resolve(root, f); const r = path.relative(dir, abs).split(path.sep).join('/'); return r.startsWith('..') && path.isAbsolute(f) && !abs.startsWith(root) ? `file://${abs.split(path.sep).join('/')}` : r; };
-  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const src = (f) => {
+    const abs = path.resolve(root, f);
+    const r = path.relative(dir, abs).split(path.sep).join('/');
+    return r.startsWith('..') && path.isAbsolute(f) && !abs.startsWith(root) ? `file://${abs.split(path.sep).join('/')}` : r;
+  };
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const sh = currentShots(task, root);
   const cams = [...new Set([...sh.before, ...sh.after].map((x) => x.camera))];
   const last = (rec.reviews || []).filter((r) => r.key === sh.key).pop();
@@ -105,7 +154,13 @@ function writePage(task, root) {
 <h1>${esc(task)}: visual check</h1>
 <p>${last ? `Reviewed by ${esc(last.by)}: <b>looks ${esc(last.score)}</b>. ${esc(last.notes)}` : 'Not reviewed yet.'}${rec.looked ? ` The builder (${esc(rec.looked.by)}) looked: ${esc(rec.looked.note)}` : ''}</p>
 <h2>Fixed cameras: before | after</h2>
-${cams.map((c) => { const b = sh.before.find((x) => x.camera === c); const a = sh.after.find((x) => x.camera === c); return `<h3>${esc(c)}</h3><div class="row"><div>${b ? `<img src="${esc(src(b.file))}" alt="before ${esc(c)}">` : 'no before'}</div><div>${a ? `<img src="${esc(src(a.file))}" alt="after ${esc(c)}">` : 'no after'}</div></div>`; }).join('\n')}
+${cams
+  .map((c) => {
+    const b = sh.before.find((x) => x.camera === c);
+    const a = sh.after.find((x) => x.camera === c);
+    return `<h3>${esc(c)}</h3><div class="row"><div>${b ? `<img src="${esc(src(b.file))}" alt="before ${esc(c)}">` : 'no before'}</div><div>${a ? `<img src="${esc(src(a.file))}" alt="after ${esc(c)}">` : 'no after'}</div></div>`;
+  })
+  .join('\n')}
 <h2>Real-thing assets: shot | reference photo</h2>
 ${(rec.assets || []).map((x) => `<h3>${esc(x.name)}</h3><div class="row"><div><img src="${esc(src(x.shot))}" alt="${esc(x.name)} in the game"></div><div><img src="${esc(src(x.ref))}" alt="${esc(x.name)} reference photo"></div></div>`).join('\n') || '<p>No asset compared yet.</p>'}
 `;
@@ -117,7 +172,10 @@ ${(rec.assets || []).map((x) => `<h3>${esc(x.name)}</h3><div class="row"><div><i
 export function recordShots(task, { before = [], after = [], by = null, root = mainRoot() } = {}) {
   const dir = proofDir(task);
   const copied = [];
-  for (const [side, list] of [['before', before], ['after', after]]) {
+  for (const [side, list] of [
+    ['before', before],
+    ['after', after],
+  ]) {
     for (const f of list) {
       const abs = path.resolve(root, f);
       if (!fs.existsSync(abs) || !/\.png$/i.test(abs)) return { ok: false, why: `${f} is not a PNG screenshot here` };
@@ -137,16 +195,31 @@ export function recordAsset(task, { name, shot, ref, by = null, root = mainRoot(
   if (!name || !String(name).trim()) return { ok: false, why: 'name the real thing (--name "<what it is>")' };
   const v = visualRequired(task, { root });
   const shotAbs = shot ? path.resolve(root, shot) : null;
-  if (!shotAbs || !fs.existsSync(shotAbs) || !IMG.test(shotAbs)) return { ok: false, why: `--shot ${shot || '(none)'} is not a screenshot here` };
+  if (!shotAbs || !fs.existsSync(shotAbs) || !IMG.test(shotAbs))
+    return { ok: false, why: `--shot ${shot || '(none)'} is not a screenshot here` };
   const r = resolveRef(ref, { engine: v.engine, root });
   if (r.error) return { ok: false, why: r.error };
   const rec = readCheck(task, root);
   const keep = path.join(checkDir(task, root), 'assets');
   fs.mkdirSync(keep, { recursive: true });
-  const slug = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'asset';
+  const slug =
+    String(name)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 40) || 'asset';
   const shotCopy = path.join(keep, `${slug}${path.extname(shotAbs).toLowerCase()}`);
   fs.copyFileSync(shotAbs, shotCopy);
-  const entry = { name: String(name).trim(), shot: rel(root, shotCopy), shotSha: sha(shotCopy), ref: path.isAbsolute(ref) && !r.file.startsWith(root) ? r.file : rel(root, r.file), refSha: sha(r.file), refGiven: ref, by, at: new Date().toISOString() };
+  const entry = {
+    name: String(name).trim(),
+    shot: rel(root, shotCopy),
+    shotSha: sha(shotCopy),
+    ref: path.isAbsolute(ref) && !r.file.startsWith(root) ? r.file : rel(root, r.file),
+    refSha: sha(r.file),
+    refGiven: ref,
+    by,
+    at: new Date().toISOString(),
+  };
   const assets = (rec.assets || []).filter((a) => a.name !== entry.name);
   assets.push(entry);
   saveCheck(task, { ...rec, assets }, root);
@@ -157,9 +230,11 @@ export function recordAsset(task, { name, shot, ref, by = null, root = mainRoot(
 /** The builder says it looked at its own shots (on the current set). */
 export function recordLooked(task, { by, note = '', root = mainRoot() } = {}) {
   if (!by) return { ok: false, why: '--by <you> (the builder)' };
-  if (String(note).trim().length < 15) return { ok: false, why: 'say what you saw in your own shots (--note, 15+ characters): proportions, materials, scale, anything off' };
+  if (String(note).trim().length < 15)
+    return { ok: false, why: 'say what you saw in your own shots (--note, 15+ characters): proportions, materials, scale, anything off' };
   const sh = currentShots(task, root);
-  if (!sh.after.length) return { ok: false, why: `there are no after shots for ${task} yet: record them first (npm run visual -- shots ${task} ...)` };
+  if (!sh.after.length)
+    return { ok: false, why: `there are no after shots for ${task} yet: record them first (npm run task -- visual shots ${task} ...)` };
   const rec = readCheck(task, root);
   saveCheck(task, { ...rec, looked: { by, note: String(note).trim().slice(0, 600), key: sh.key, at: new Date().toISOString() } }, root);
   writePage(task, root);
@@ -169,37 +244,59 @@ export function recordLooked(task, { by, note = '', root = mainRoot() } = {}) {
 /** A review: "looks real" or "looks toyish", with notes, by someone who is not the builder. */
 export function recordReview(task, { by, score, notes = '', asset = null, root = mainRoot(), events = null } = {}) {
   if (!by) return { ok: false, why: '--by <reviewer>' };
-  if (!SCORES.includes(String(score))) return { ok: false, why: `--score is real or toyish (the reviewer's own judgement; nothing scores it automatically)` };
-  if (String(notes).trim().length < 15) return { ok: false, why: 'say why (--notes, 15+ characters): what looks real or toyish, against the reference photos' };
+  if (!SCORES.includes(String(score)))
+    return { ok: false, why: `--score is real or toyish (the reviewer's own judgement; nothing scores it automatically)` };
+  if (String(notes).trim().length < 15)
+    return { ok: false, why: 'say why (--notes, 15+ characters): what looks real or toyish, against the reference photos' };
   const builders = buildersOf(task, { root, events });
-  if (builders.has(by)) return { ok: false, why: `${by} built ${task} (started it, recorded its shots or said it looked): the builder can't grade its own pass. A person or a reviewer agent reviews it` };
+  if (builders.has(by))
+    return {
+      ok: false,
+      why: `${by} built ${task} (started it, recorded its shots or said it looked): the builder can't grade its own pass. A person or a reviewer agent reviews it`,
+    };
   const sh = currentShots(task, root);
   if (!sh.after.length) return { ok: false, why: `there are no after shots for ${task} to review` };
   const rec = readCheck(task, root);
-  const review = { by, score: String(score), notes: String(notes).trim().slice(0, 800), ...(asset ? { asset: String(asset) } : {}), key: sh.key, at: new Date().toISOString() };
+  const review = {
+    by,
+    score: String(score),
+    notes: String(notes).trim().slice(0, 800),
+    ...(asset ? { asset: String(asset) } : {}),
+    key: sh.key,
+    at: new Date().toISOString(),
+  };
   saveCheck(task, { ...rec, reviews: [...(rec.reviews || []), review].slice(-30) }, root);
   const page = writePage(task, root);
-  try { emitEvent({ type: 'visual.reviewed', agent: by, task, to: 'producer', status: review.score === 'real' ? 'ok' : 'warn', msg: `${task} visual check: looks ${review.score} (${by}): ${review.notes}`.slice(0, 400), meta: { score: review.score, page } }); } catch {}
+  try {
+    emitEvent({
+      type: 'visual.reviewed',
+      agent: by,
+      task,
+      to: 'producer',
+      status: review.score === 'real' ? 'ok' : 'warn',
+      msg: `${task} visual check: looks ${review.score} (${by}): ${review.notes}`.slice(0, 400),
+      meta: { score: review.score, page },
+    });
+  } catch {}
   const sent = postShots(task, { root, why: `reviewed by ${by}: looks ${review.score}` });
-  return { ok: true, review, page, sent, why: `${task}: looks ${review.score} (by ${by}); the page ${page} goes to the owner${sent.ok ? '' : ` (not queued: ${sent.why})`}` };
+  return {
+    ok: true,
+    review,
+    page,
+    sent,
+    why: `${task}: looks ${review.score} (by ${by}); the page ${page} goes to the owner${sent.ok ? '' : ` (not queued: ${sent.why})`}`,
+  };
 }
 
-/** The path line to the owner, through the report webhook (posted in its next pass, tagging nobody). */
+/** Tell the owner where the shots are: an event for a person, which the loop sends on (digest.mjs). */
 export function postShots(task, { root = mainRoot(), why = '' } = {}) {
   const page = writePage(task, root);
-  const sh = currentShots(task, root);
   const rec = readCheck(task, root);
-  const last = (rec.reviews || []).filter((r) => r.key === sh.key).pop();
-  const text = `Shots for ${task}${why ? ` (${why})` : last ? ` (looks ${last.score}, by ${last.by})` : ' (not reviewed yet)'}: ${page}${sh.after.length ? `; after: ${sh.after.map((x) => x.file).join(', ')}` : ''}${rec.assets?.length ? `; ${rec.assets.length} asset(s) beside reference photos` : ''}`;
-  try {
-    // A small file harness/report-post.mjs reads (studio-facts.mjs pendingNotices); no import cycle, nothing secret.
-    const f = path.join(root, '.studio', 'comm', 'notices.jsonl');
-    fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.appendFileSync(f, `${JSON.stringify({ key: `visual:${task}:${sh.key}:${last?.at || 'unreviewed'}`, kind: 'visual', task, text, at: new Date().toISOString() })}\n`);
-    saveCheck(task, { ...rec, posted: { at: new Date().toISOString(), text } }, root);
-    try { emitEvent({ type: 'visual.shots_sent', agent: 'visual-check', task, to: 'human', msg: text.slice(0, 400), meta: { page } }); } catch {}
-    return { ok: true, text, page };
-  } catch (e) { return { ok: false, why: e.message }; }
+  const last = (rec.reviews || []).filter((r) => r.key === currentShots(task, root).key).pop();
+  const text = `Shots for ${task}${why ? ` (${why})` : last ? ` (looks ${last.score}, by ${last.by})` : ' (not reviewed yet)'}: ${page}`;
+  saveCheck(task, { ...rec, posted: { at: new Date().toISOString(), text } }, root);
+  emitEvent({ type: 'visual.shots_sent', agent: 'visual-check', task, to: 'human', msg: text, meta: { page } });
+  return { ok: true, text, page };
 }
 
 /**
@@ -212,16 +309,40 @@ export function visualCheckRows(task, { root = mainRoot(), events = null } = {})
   const row = (label, ok, why) => rows.push({ label, ok: Boolean(ok), why: ok ? null : why });
   const sh = currentShots(task, root);
   const px = sh.before.length && sh.after.length ? checkVisualProof(task, REPO_ROOT) : { ok: false, why: '' };
-  row('Fixed-camera before/after screenshots (the same cameras, not blank, not near-identical)', sh.before.length && sh.after.length && px.ok, !sh.after.length || !sh.before.length ? `no ${!sh.before.length ? 'before' : 'after'} shots: npm run visual -- capture ${task} before|after, or npm run visual -- shots ${task} --before <png> --after <png> (one PNG per fixed camera, same names)` : px.why);
+  row(
+    'Fixed-camera before/after screenshots (the same cameras, not blank, not near-identical)',
+    sh.before.length && sh.after.length && px.ok,
+    !sh.after.length || !sh.before.length
+      ? `no ${!sh.before.length ? 'before' : 'after'} shots: npm run task -- visual capture ${task} before|after, or npm run task -- visual shots ${task} --before <png> --after <png> (one PNG per fixed camera, same names)`
+      : px.why,
+  );
   const rec = readCheck(task, root);
   const used = new Set((rec.assets || []).map((a) => a.refGiven).concat((rec.assets || []).map((a) => a.ref)));
   const missing = (v.refs || []).filter((r) => !used.has(r) && !(rec.assets || []).some((a) => path.basename(a.ref) === path.basename(r)));
-  row('Each real-thing asset beside its reference photo', (rec.assets || []).length > 0 && !missing.length, (rec.assets || []).length ? `no asset compared with ${missing.join(', ')}: npm run visual -- asset ${task} --name "<the real thing>" --shot <png> --ref <photo>` : `no real-thing asset compared with a reference photo: npm run visual -- asset ${task} --name "<the real thing>" --shot <png> --ref <photo> (a photo the studio provides${v.refs?.length ? `: ${v.refs.join(', ')}` : ''})`);
+  row(
+    'Each real-thing asset beside its reference photo',
+    (rec.assets || []).length > 0 && !missing.length,
+    (rec.assets || []).length
+      ? `no asset compared with ${missing.join(', ')}: npm run task -- visual asset ${task} --name "<the real thing>" --shot <png> --ref <photo>`
+      : `no real-thing asset compared with a reference photo: npm run task -- visual asset ${task} --name "<the real thing>" --shot <png> --ref <photo> (a photo the studio provides${v.refs?.length ? `: ${v.refs.join(', ')}` : ''})`,
+  );
   const looked = rec.looked && rec.looked.key === sh.key;
-  row('The builder looked at its own shots (after the last one changed)', looked, rec.looked ? `the shots changed since ${rec.looked.by} looked: look again (npm run visual -- looked ${task} --by <you> --note "what you saw")` : `the builder hasn't said it looked: npm run visual -- looked ${task} --by <you> --note "what you saw in your own shots"`);
+  row(
+    'The builder looked at its own shots (after the last one changed)',
+    looked,
+    rec.looked
+      ? `the shots changed since ${rec.looked.by} looked: look again (npm run task -- visual looked ${task} --by <you> --note "what you saw")`
+      : `the builder hasn't said it looked: npm run task -- visual looked ${task} --by <you> --note "what you saw in your own shots"`,
+  );
   const reviews = (rec.reviews || []).filter((r) => r.key === sh.key);
   const last = reviews.pop();
-  row('Reviewed by someone else: looks real', last && last.score === 'real', last ? `${last.by} says it looks ${last.score}: ${last.notes}. Rework it, take new shots, and ask for a new review` : `no review on the current shots: a person or a reviewer agent (not the builder) runs npm run visual -- review ${task} --by <name> --score real|toyish --notes "…" (page: ${rel(root, path.join(checkDir(task, root), 'side-by-side.html'))})`);
+  row(
+    'Reviewed by someone else: looks real',
+    last && last.score === 'real',
+    last
+      ? `${last.by} says it looks ${last.score}: ${last.notes}. Rework it, take new shots, and ask for a new review`
+      : `no review on the current shots: a person or a reviewer agent (not the builder) runs npm run task -- visual review ${task} --by <name> --score real|toyish --notes "…" (page: ${rel(root, path.join(checkDir(task, root), 'side-by-side.html'))})`,
+  );
   return rows;
 }
 
@@ -229,16 +350,27 @@ export function statusLines(task, root = mainRoot()) {
   const v = visualRequired(task, { root });
   const rows = visualCheckRows(task, { root });
   const rec = readCheck(task, root);
-  return [`${task}: visual check ${v.required ? 'required' : 'not required (add --visual-check or --refs to the task)'}${v.refs?.length ? `; reference photos: ${v.refs.join(', ')}` : ''}`, ...rows.map((r) => `  [${r.ok ? 'x' : ' '}] ${r.label}${r.ok ? '' : `: ${r.why}`}`), ...(rec.posted ? [`  sent to the owner ${String(rec.posted.at).slice(0, 16)}: ${rec.posted.text}`] : [])];
+  return [
+    `${task}: visual check ${v.required ? 'required' : 'not required (add --visual-check or --refs to the task)'}${v.refs?.length ? `; reference photos: ${v.refs.join(', ')}` : ''}`,
+    ...rows.map((r) => `  [${r.ok ? 'x' : ' '}] ${r.label}${r.ok ? '' : `: ${r.why}`}`),
+    ...(rec.posted ? [`  sent to the owner ${String(rec.posted.at).slice(0, 16)}: ${rec.posted.text}`] : []),
+  ];
 }
 
-/** The CLI (npm run visual -- shots|asset|looked|review|send|status; harness/visual-proof.mjs forwards these). */
+/** The CLI (npm run task -- visual shots|asset|looked|review|send|status; harness/visual-proof.mjs forwards these). */
 export async function cli(argv) {
   const [cmd, task] = argv;
   const opt = flagOf(argv);
-  const list = (k) => String(opt(k) || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const list = (k) =>
+    String(opt(k) || '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean);
   const by = opt('by') || process.env.STUDIO_LOCK_OWNER || null;
-  if (!task || !/^[A-Z]+-\d+$/.test(task)) { console.error('Usage: npm run visual -- shots|asset|looked|review|send|status <T-ID> …'); return 2; }
+  if (!task || !/^[A-Z]+-\d+$/.test(task)) {
+    console.error('Usage: npm run task -- visual shots|asset|looked|review|send|status <T-ID> …');
+    return 2;
+  }
   let r;
   if (cmd === 'shots') r = recordShots(task, { before: list('before'), after: list('after'), by });
   else if (cmd === 'asset') r = recordAsset(task, { name: opt('name'), shot: opt('shot'), ref: opt('ref'), by });
@@ -246,10 +378,14 @@ export async function cli(argv) {
   else if (cmd === 'review') r = recordReview(task, { by, score: opt('score'), notes: opt('notes') || '', asset: opt('asset') });
   else if (cmd === 'send') r = postShots(task, {});
   else if (cmd === 'status') {
-    if (argv.includes('--json')) console.log(JSON.stringify({ task, required: visualRequired(task), rows: visualCheckRows(task), record: readCheck(task) }, null, 2));
+    if (argv.includes('--json'))
+      console.log(JSON.stringify({ task, required: visualRequired(task), rows: visualCheckRows(task), record: readCheck(task) }, null, 2));
     else console.log(statusLines(task).join('\n'));
     return 0;
-  } else { console.error('Usage: npm run visual -- shots|asset|looked|review|send|status <T-ID> …'); return 2; }
+  } else {
+    console.error('Usage: npm run task -- visual shots|asset|looked|review|send|status <T-ID> …');
+    return 2;
+  }
   (r.ok ? console.log : console.error)(`[visual] ${r.ok ? '' : 'not recorded: '}${r.why || r.text}`);
   return r.ok ? 0 : 1;
 }

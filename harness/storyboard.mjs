@@ -6,15 +6,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { boardRoot } from './event.mjs';
 import { readJson, withFileLock, writeJson } from './fsafe.mjs';
-import { isAgent } from './ask.mjs';
+import { agentLikeName } from './agent-env.mjs';
 import { parseProposal, proposalRel } from './config-proposal.mjs';
 import { createImageAdapter, sha256 } from './image-gen-adapter.mjs';
 import { briefFor, briefLines, dnaHash, readStyleDna } from './style-dna.mjs';
 
 export const PREPROD_STORYBOARDS_REL = 'assets/preprod/storyboards';
 export const STYLE_LOCK_REL = 'assets/approved/style-lock';
-export const VISUAL_TAGS = new Set(['art', 'visual', 'scene', 'renderer']);
-
 export const STORYBOARD_SHOTS = Object.freeze([
   { id: 'core-gameplay-view', label: 'Core gameplay view' },
   { id: 'hero-closeup', label: 'Hero asset close-up' },
@@ -71,7 +69,7 @@ export function storyboardReview({ root, round = 'round-1' } = {}) {
 
 /** Mark one shot (or "all") approved or rejected in a storyboard round. Human reviewer required. */
 export function storyboardDecide({ root, round = 'round-1', shot = 'all', status = 'approved', by = '', note = '' } = {}) {
-  if (!by || isAgent(by)) return { ok: false, message: 'A person must approve or reject storyboards: --by <your name>.' };
+  if (!by || agentLikeName(by)) return { ok: false, message: 'A person must approve or reject storyboards: --by <your name>.' };
   const m = readJson(manifestFile(root, round), null);
   if (!m || !Array.isArray(m.frames)) return { ok: false, message: `No storyboard manifest for ${round}` };
   const targets = shot === 'all' ? m.frames : m.frames.filter((f) => f.shotId === shot);
@@ -120,7 +118,7 @@ function setVisual(root, set, { task, dryRun = false }) {
 
 /** Lock the approved frames into assets/approved/style-lock/ and set visual.lookRubricId and visual.styleLock (setVisual). */
 export function storyboardLock({ root, round = 'round-1', by = '', task = null } = {}) {
-  if (!by || isAgent(by)) return { ok: false, message: 'A person must lock the style frames: --by <your name>.' };
+  if (!by || agentLikeName(by)) return { ok: false, message: 'A person must lock the style frames: --by <your name>.' };
   const m = readJson(manifestFile(root, round), null);
   if (!m || !Array.isArray(m.frames) || !m.frames.length) {
     return { ok: false, message: `No storyboard frames found for ${round}` };
@@ -181,42 +179,7 @@ export function readStyleLock(root) {
   return { lookRubricId, frames, missingFiles, valid: Boolean(lookRubricId && frames.length && !missingFiles.length) };
 }
 
-/** True when a task/role touches art, visual, scene, or renderer work that waits for the style lock. */
-export function isVisualProductionTask(task, role = '') {
-  // Intake queues the style sheet itself as preproduction: it cannot wait for the lock it leads to.
-  if (task?.preproduction === true) return false;
-  const r = String(role || task?.role || '').toLowerCase();
-  if (r === 'art' || r === 'artist') return true;
-  if (String(task?.part || '').toLowerCase() === 'renderer') return true;
-  const tags = [
-    ...(Array.isArray(task?.tags) ? task.tags : []),
-    task?.tag, task?.type,
-  ].filter(Boolean).map((x) => String(x).toLowerCase());
-  if (tags.includes('storyboard') || tags.includes('preproduction') || tags.includes('preprod')) return false;
-  return tags.some((t) => VISUAL_TAGS.has(t));
-}
-
-/**
- * The start gate's style lock: denies art/visual/scene/renderer tasks when visual.lookRubricId is null
- * or points to missing files. Backward compatible: enforces when visual.lookRubricId key is configured, kickoff v2
- * is active, preprod storyboards exist, or `enforce: true` is passed.
- */
-export function styleLockGateCheck({ root = null, task = null, role = '', enforce = false } = {}) {
-  if (!isVisualProductionTask(task, role)) return { ok: true, reason: 'not_visual_task' };
-  const cfg = root ? readJson(path.join(root, 'studio', 'game.json'), null) : null;
-  const hasVisualKey = Boolean(cfg && cfg.visual && typeof cfg.visual === 'object' && 'lookRubricId' in cfg.visual);
-  const optedIn = Boolean(enforce || hasVisualKey || cfg?.kickoff?.requireSignedV2 === true
-    || (root && fs.existsSync(path.join(root, PREPROD_STORYBOARDS_REL))));
-  if (!optedIn) return { ok: true, reason: 'legacy_exempt' };
-  const sl = readStyleLock(root);
-  if (sl.valid) return { ok: true, reason: 'style_locked', lookRubricId: sl.lookRubricId };
-  const why = !sl.lookRubricId
-    ? 'style_lock_missing: visual.lookRubricId is null (lock approved storyboards via npm run art -- storyboard lock --by <name>)'
-    : `style_lock_missing: locked reference file(s) missing (${sl.missingFiles.slice(0, 4).join(', ') || 'none listed'})`;
-  return { ok: false, reason: 'style_lock_missing', why, missingFiles: sl.missingFiles };
-}
-
-/** CLI handler for `npm run art -- storyboard generate|review|approve|reject|lock`. */
+/** CLI handler for `npm run asset -- art storyboard generate|review|approve|reject|lock`. */
 export async function runStoryboardCli({ sub, args = [], flag = () => null, root = process.cwd() } = {}) {
   const round = flag('round') || 'round-1';
   const by = flag('by') || '';
@@ -230,5 +193,5 @@ export async function runStoryboardCli({ sub, args = [], flag = () => null, root
   if (sub === 'approve') return storyboardDecide({ root, round, shot, status: 'approved', by, note });
   if (sub === 'reject') return storyboardDecide({ root, round, shot, status: 'rejected', by, note });
   if (sub === 'lock') return storyboardLock({ root, round, by, task: flag('task') });
-  return { ok: false, message: 'Usage: npm run art -- storyboard generate|review|approve|reject|lock [--round round-1]' };
+  return { ok: false, message: 'Usage: npm run asset -- art storyboard generate|review|approve|reject|lock [--round round-1]' };
 }

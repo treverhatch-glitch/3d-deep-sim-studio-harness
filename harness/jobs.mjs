@@ -1,212 +1,24 @@
-#!/usr/bin/env node
-/**
- * harness/jobs.mjs — one completion event for every long job, and a way to wait for it.
- * Every job ends with ONE event: { type: 'job.done', status: 'ok'|'warn'|'error', task?, durationMs, meta: { kind, id,
- *   code, result, ms, tail, log } }. kind: verify, train, game-gates, heavy, unity-gate, unity-test/-build, session;
- *   code: exit code or null; result: pass | fail | busy; tail: at most 600 characters.
- *   npm run events -- wait --type job.done [--match k=v] [--since <iso>|last|now] [--timeout <min>] [--cursor <n>]
- *       prints the first matching event of .studio/events.jsonl as one JSON line (exit 0), or {"timeout":true,...} and
- *       exit 2 after --timeout minutes (60). --type takes a trailing * (job.*). --match key=value (meta, else the
- *       event's own field. --since: now (default) | last (after this --cursor's last; default STUDIO_LOCK_OWNER or
- *       "default"; kept in .studio/events-wait/<cursor>.json). Polls every STUDIO_EVENTS_WAIT_POLL_MS (1000).
- *   npm run events -- tail [--type <t>] [--n 20]      the newest events, one JSON line each
- */
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { isMain } from './is-main.mjs';
-import { emitEvent, getEventPaths, rolledEventFiles, readRecentEvents, STUDIO_STATE_DIR } from './event.mjs';
-import { argAfterOf, isOff, fileSafe } from './helpers.mjs';
+/** harness/jobs.mjs — one event for every long job that ends (a verify, a train, an editor run), in one shape, so whoever waits for "a job" need not know which. */
+import { emitEvent } from './event.mjs';
 
-export const JOB_KINDS = ['verify', 'train', 'game-gates', 'heavy', 'unity-gate', 'unity-test', 'unity-build', 'session'];
-
-const secs = (ms) => (ms >= 120000 ? `${Math.round(ms / 60000)} min` : `${Math.round(ms / 1000)} s`);
-
-/**
- * Record that a job ended. Never throws (the event log is a help, never a blocker). result: words (pass, fail, busy,
- * refused, ...); without one, code 0 is pass and anything else fail. Returns the event, or null.
- */
-export function jobDone({ kind, id = null, code = null, result = null, ms = null, tail = '', log = null, task = null, agent = null, extra = {} } = {}) {
-  try {
-    const res = String(result || (code === 0 ? 'pass' : code === null || code === undefined ? 'done' : 'fail'));
-    const status = /^(pass|ok|done|landed|skipped)$/i.test(res) ? 'ok' : /^(busy|refused|nothing|held|stopped)$/i.test(res) ? 'warn' : 'error';
-    const t = String(tail || '').trim();
-    // 2.68.0: after a train or verify job, the temp-file janitor runs on its own (harness/janitor.mjs; throttled).
-    janitorAfterJob(kind);
-    return emitEvent({
-      type: 'job.done',
-      agent: agent || process.env.STUDIO_LOCK_OWNER || kind,
-      task: task || null,
-      status,
-      durationMs: Number.isFinite(ms) ? ms : null,
-      msg: `${kind}${id ? ` ${id}` : ''}: ${res}${code !== null && code !== undefined ? ` (exit ${code})` : ''}${Number.isFinite(ms) ? ` after ${secs(ms)}` : ''}`.slice(0, 300),
-      meta: { kind, id: id === null || id === undefined ? null : String(id).slice(0, 120), code: code ?? null, result: res, ms: Number.isFinite(ms) ? ms : null, tail: t.length > 600 ? t.slice(-600) : t, log: log || null, ...extra },
-    });
-  } catch {
-    return null;
-  }
-}
-
-/**
- * 2.68.0: after a train or verify job, the temp-file janitor (harness/janitor.mjs --yes --auto: the harness's own temp
- * files only, never lanes) runs on its own, at most every 30 minutes; STUDIO_JANITOR=off: never.
- * Spawned, not imported: janitor.mjs's CLI awaits modules that import this one.
- */
-export function janitorAfterJob(kind, { env = process.env } = {}) {
-  try {
-    if (!['train', 'verify'].includes(kind) || isOff(env.STUDIO_JANITOR)) return false;
-    const every = 30 * 60000;
-    const root = env.STUDIO_MAIN_ROOT ? path.resolve(env.STUDIO_MAIN_ROOT) : path.resolve(STUDIO_STATE_DIR, '..').replace(/[\\/]\.lanes[\\/][^\\/]+$/, '');
-    const stamp = path.join(root, '.studio', 'janitor-last.json');
-    let last = 0;
-    try { last = Date.parse(JSON.parse(fs.readFileSync(stamp, 'utf8')).at) || 0; } catch {}
-    if (Date.now() - last < every) return false;
-    fs.mkdirSync(path.dirname(stamp), { recursive: true });
-    fs.writeFileSync(stamp, `${JSON.stringify({ at: new Date().toISOString(), after: kind })}\n`);
-    // cwd outside the studio, so a folder being removed (Windows) is never held by it.
-    const child = spawn(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'janitor.mjs'), '--yes', '--auto', '--root', root], { cwd: os.tmpdir(), detached: true, stdio: 'ignore', windowsHide: true, env: { ...env, STUDIO_MAIN_ROOT: root } });
-    child.on('error', () => {});
-    child.unref();
-    return true;
-  } catch { return false; }
-}
-
-// ---- matching -------------------------------------------------------------------------------------
-
-const getPath = (o, p) => String(p).split('.').reduce((x, k) => (x && typeof x === 'object' ? x[k] : undefined), o);
-/**
- * A --match value: the event's meta field first (kind=train, id=<train id>: job.done keeps its own id there, the event's
- * top-level id is the log's), else the event's own field (task=T-012, agent=...), or a dotted path (meta.code=0).
- */
-export function fieldOf(e, key) {
-  if (key.includes('.')) return getPath(e, key);
-  if (e?.meta && e.meta[key] !== undefined && e.meta[key] !== null) return e.meta[key];
-  return e ? e[key] : undefined;
-}
-/** Parse "key=value" strings into [{ key, values }]. */
-export function parseMatches(list = []) {
-  return list.map((m) => { const i = String(m).indexOf('='); return i > 0 ? { key: String(m).slice(0, i).trim(), values: String(m).slice(i + 1).split('|') } : null; }).filter(Boolean);
-}
-export function typeMatches(type, want) {
-  if (!want) return true;
-  const w = String(want);
-  return w.endsWith('*') ? String(type || '').startsWith(w.slice(0, -1)) : type === w;
-}
-/** Does an event match { type, matches, after (ms) }? */
-export function eventMatches(e, { type = null, matches = [], after = 0 } = {}) {
-  if (!e || typeof e !== 'object') return false;
-  if (after && !((Date.parse(e.ts) || 0) > after)) return false;
-  if (!typeMatches(e.type, type)) return false;
-  return matches.every((m) => { const v = fieldOf(e, m.key); return v !== undefined && v !== null && m.values.includes(String(v)); });
-}
-
-// ---- cursors --------------------------------------------------------------------------------------
-
-const cursorFile = (name) => path.join(STUDIO_STATE_DIR, 'events-wait', `${fileSafe(name || 'default')}.json`);
-export function readCursor(name) {
-  try { return JSON.parse(fs.readFileSync(cursorFile(name), 'utf8')); } catch { return null; }
-}
-function writeCursor(name, e) {
-  try {
-    const f = cursorFile(name);
-    fs.mkdirSync(path.dirname(f), { recursive: true });
-    fs.writeFileSync(f, `${JSON.stringify({ ts: e.ts, id: e.id || null, type: e.type, at: new Date().toISOString() })}\n`);
-  } catch {}
-}
-/** --since as a time in ms (exclusive). now: the moment the wait starts; last: the cursor's last event. */
-export function sinceMs(since, { cursor = 'default', now = Date.now() } = {}) {
-  const s = String(since || 'now').trim();
-  if (/^now$/i.test(s)) return { ms: now, why: 'new events only' };
-  if (/^last$/i.test(s)) {
-    const c = readCursor(cursor);
-    const t = Date.parse(c?.ts);
-    return Number.isFinite(t) ? { ms: t, id: c.id || null, why: `after the last event cursor "${cursor}" returned (${c.ts})` } : { ms: now, why: `cursor "${cursor}" has no last event yet: new events only` };
-  }
-  const t = Date.parse(s);
-  return Number.isFinite(t) ? { ms: t, why: `after ${s}` } : { ms: now, error: `--since wants an ISO time, last or now; got "${s}"` };
-}
-
-// ---- reading only what is new ---------------------------------------------------------------------
-
-function readFrom(file, offset) {
-  let fd;
-  try { fd = fs.openSync(file, 'r'); } catch { return { lines: [], size: offset }; }
-  try {
-    const size = fs.fstatSync(fd).size;
-    if (size <= offset) return { lines: [], size };
-    const buf = Buffer.allocUnsafe(size - offset);
-    let got = 0;
-    while (got < buf.length) { const n = fs.readSync(fd, buf, got, buf.length - got, offset + got); if (n <= 0) break; got += n; }
-    const text = buf.toString('utf8', 0, got);
-    const end = text.lastIndexOf('\n');
-    if (end < 0) return { lines: [], size: offset }; // a line still being written: read it next time
-    return { lines: text.slice(0, end).split('\n').filter((l) => l.trim()), size: offset + Buffer.byteLength(text.slice(0, end + 1)) };
-  } finally {
-    fs.closeSync(fd);
-  }
-}
-const parse = (l) => { try { const e = JSON.parse(l); return e && typeof e === 'object' && !Array.isArray(e) ? e : null; } catch { return null; } };
-
-/**
- * Wait for the first event matching { type, matches } written after `since` (ms). Resolves { ok: true, event } or
- * { ok: false, timeout: true }. Events already in the log after `since` count (the newest 20,000 are looked at first).
- */
-export async function waitForEvent({ type = null, matches = [], since = Date.now(), skipId = null, timeoutMs = 60 * 60000, pollMs = Number(process.env.STUDIO_EVENTS_WAIT_POLL_MS) > 0 ? Number(process.env.STUDIO_EVENTS_WAIT_POLL_MS) : 1000, file = getEventPaths().primary } = {}) {
-  const want = { type, matches, after: since };
-  const hit = (e) => e && (!skipId || e.id !== skipId) && eventMatches(e, want);
-  let offset = 0;
-  try { offset = fs.statSync(file).size; } catch { offset = 0; }
-  if (since < Date.now()) {
-    const found = readRecentEvents(20000).filter(hit);
-    if (found.length) return { ok: true, event: found[0] };
-  }
-  const end = Date.now() + Math.max(0, timeoutMs);
-  for (;;) {
-    let size = 0;
-    try { size = fs.statSync(file).size; } catch { size = 0; }
-    if (size < offset) {
-      // Rolled over: the rest of the old log is now the newest rolled file.
-      const rolled = rolledEventFiles(file)[0];
-      if (rolled) { const r = readFrom(rolled, offset); const e = r.lines.map(parse).find(hit); if (e) return { ok: true, event: e }; }
-      offset = 0;
-    }
-    const r = readFrom(file, offset);
-    offset = r.size;
-    const e = r.lines.map(parse).find(hit);
-    if (e) return { ok: true, event: e };
-    if (Date.now() >= end) return { ok: false, timeout: true };
-    await new Promise((res) => setTimeout(res, Math.min(pollMs, Math.max(10, end - Date.now()))));
-  }
-}
-
-if (isMain(import.meta.url)) {
-  const argv = process.argv.slice(2);
-  const opt = argAfterOf(argv);
-  const all = (k) => argv.flatMap((a, i) => (a === k && argv[i + 1] !== undefined ? [argv[i + 1]] : []));
-  const cmd = argv[0];
-  if (cmd === 'wait') {
-    const cursor = opt('--cursor') || process.env.STUDIO_LOCK_OWNER || 'default';
-    const s = sinceMs(opt('--since') || 'now', { cursor });
-    if (s.error) { console.error(`[events] ${s.error}`); process.exit(1); }
-    const min = opt('--timeout') !== null ? Number(opt('--timeout')) : 60;
-    if (!(min >= 0)) { console.error('[events] --timeout wants minutes (a number)'); process.exit(1); }
-    const matches = parseMatches(all('--match'));
-    const type = opt('--type');
-    if (!type && !matches.length) { console.error('Usage: npm run events -- wait --type <type> [--match key=value] [--since <iso>|last|now] [--timeout <min>] [--cursor <name>]'); process.exit(1); }
-    const r = await waitForEvent({ type, matches, since: s.ms, skipId: s.id || null, timeoutMs: min * 60000 });
-    if (!r.ok) { console.log(JSON.stringify({ timeout: true, type, match: all('--match'), since: new Date(s.ms).toISOString(), minutes: min })); process.exit(2); }
-    writeCursor(cursor, r.event);
-    console.log(JSON.stringify(r.event));
-    process.exit(0);
-  }
-  if (cmd === 'tail') {
-    const n = Number(opt('--n')) > 0 ? Number(opt('--n')) : 20;
-    const type = opt('--type');
-    for (const e of readRecentEvents(type ? 20000 : n).filter((x) => typeMatches(x.type, type)).slice(-n)) console.log(JSON.stringify(e));
-    process.exit(0);
-  }
-  console.log('Usage: npm run events -- wait --type <type> [--match key=value]... [--since <iso>|last|now] [--timeout <min>] [--cursor <name>]\n       npm run events -- tail [--type <type>] [--n 20]\njob.done kinds: ' + JOB_KINDS.join(', '));
-  process.exit(cmd ? 1 : 0);
-}
+export const jobDone = ({
+  kind,
+  id = null,
+  code = null,
+  result = null,
+  ms = null,
+  tail = '',
+  log = null,
+  task = null,
+  agent = null,
+  extra = {},
+}) =>
+  emitEvent({
+    type: 'job.done',
+    agent: agent || process.env.STUDIO_LOCK_OWNER || 'studio',
+    task: task || undefined,
+    status: code === 0 ? 'ok' : 'warn',
+    durationMs: ms,
+    msg: `${kind}${id ? ` ${id}` : ''}: ${result ?? `exit ${code}`}${tail ? `: ${String(tail).trim().split('\n').slice(-3).join(' ').slice(0, 400)}` : ''}`,
+    meta: { ...extra, kind, id, code, result, ms, log },
+  });

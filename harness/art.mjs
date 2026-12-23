@@ -2,12 +2,12 @@
 /**
  * harness/art.mjs — the Asset studio: art makes assets in rounds, the game dev approves or asks for changes, the
  * Producer steps in when the dev is away.
- *    npm run art -- propose <file> --title "…" [--kind asset|style|concept] [--task T-012] [--pack props]
+ *    npm run asset -- art propose <file> --title "…" [--kind asset|style|concept] [--task T-012] [--pack props]
  *       [--licence "…"] [--source "<url or tool>"] [--author "…"] [--thumb <png>]
  *       [--generated "<tool>:<model>" --prompt <file> --terms "…"] [--round-of 4 | --replaces D-007] --by <agent>
- *    npm run art -- approve 4 | changes 4 "<what>" | say "#4 is clunky" | ref <file> --label "…" --kind look|use
+ *    npm run asset -- art approve 4 | changes 4 "<what>" | say "#4 is clunky" | ref <file> --label "…" --kind look|use
  *       (each with --by <person>)
- * `npm run art` lists every asset. Assets keep their number (no # on a command line). Work lives in assets/staging/;
+ * `npm run asset -- art` lists every asset. Assets keep their number (no # on a command line). Work lives in assets/staging/;
  * approval moves it to assets/approved/; game code loads assets/approved/ only. A design waiting past the pace
  * (precise 24 h, fast 8 h, extreme 4 h) is approved provisionally by the Producer; the style sheet waits.
  */
@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent } from './event.mjs';
-import { isAgent } from './ask.mjs';
+import { agentLikeName as isAgent } from './agent-env.mjs';
 import { doneExit as done, flagValueOf, nowIso as now, positionalOf, relPosix, sha256File } from './helpers.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { runStoryboardCli } from './storyboard.mjs';
@@ -45,7 +45,22 @@ export function findDesign(ref, list = readDesigns()) {
 
 export const readArtRefs = () => readJson(ART_REFS)?.references || [];
 
-export function propose({ file, title, kind = 'asset', task = null, licence = '', source = '', author = '', generated = null, thumb = null, pack = '', roundOf = null, replaces = null, search = null, by = process.env.STUDIO_LOCK_OWNER || 'art' }) {
+export function propose({
+  file,
+  title,
+  kind = 'asset',
+  task = null,
+  licence = '',
+  source = '',
+  author = '',
+  generated = null,
+  thumb = null,
+  pack = '',
+  roundOf = null,
+  replaces = null,
+  search = null,
+  by = process.env.STUDIO_LOCK_OWNER || 'art',
+}) {
   if (!KINDS.includes(kind)) return { ok: false, message: `--kind is one of ${KINDS.join(', ')}` };
   const list = readDesigns();
   const prev = roundOf || replaces ? findDesign(roundOf || replaces, list) : null;
@@ -54,11 +69,18 @@ export function propose({ file, title, kind = 'asset', task = null, licence = ''
   if (!t) return { ok: false, message: 'A design needs --title, in words the game dev would use ("Yellow gun").' };
   let abs = path.resolve(REPO_ROOT, String(file || ''));
   let r = rel(abs);
-  if (!file || r.startsWith('..') || !fs.existsSync(abs) || !fs.statSync(abs).isFile()) return { ok: false, message: `No file at ${file} inside the project. Save it first: assets/staging/<pack>/ for game files, studio/art/ for sheets and concepts.` };
-  if (/^references\//.test(r)) return { ok: false, message: `${r} is in the reference library: references are to design from, never to ship. Make our own version.` };
+  if (!file || r.startsWith('..') || !fs.existsSync(abs) || !fs.statSync(abs).isFile())
+    return {
+      ok: false,
+      message: `No file at ${file} inside the project. Save it first: assets/staging/<pack>/ for game files, studio/art/ for sheets and concepts.`,
+    };
+  if (/^references\//.test(r))
+    return { ok: false, message: `${r} is in the reference library: references are to design from, never to ship. Make our own version.` };
   // Game files are work in progress until approved: they live in assets/staging/.
   if (kind === 'asset' && !/^assets\/(staging|approved)\//.test(r)) {
-    const sub = r.startsWith('assets/') ? r.slice('assets/'.length) : `${String(pack || prev?.pack || 'art').replace(/[^a-z0-9/_-]/gi, '-')}/${path.basename(abs)}`;
+    const sub = r.startsWith('assets/')
+      ? r.slice('assets/'.length)
+      : `${String(pack || prev?.pack || 'art').replace(/[^a-z0-9/_-]/gi, '-')}/${path.basename(abs)}`;
     const dest = path.join(REPO_ROOT, 'assets', 'staging', sub);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     if (r.startsWith('assets/')) fs.renameSync(abs, dest);
@@ -95,7 +117,9 @@ export function propose({ file, title, kind = 'asset', task = null, licence = ''
     model: MODEL.test(r),
     thumb: thumbRel,
     task,
-    licence: String(generated ? `generated (${generated.tool})` : licence || (kind === 'asset' ? 'own work (made in this studio)' : '')).slice(0, 120),
+    licence: String(
+      generated ? `generated (${generated.tool})` : licence || (kind === 'asset' ? 'own work (made in this studio)' : ''),
+    ).slice(0, 120),
     source: String(source).slice(0, 300),
     author: String(author).slice(0, 120) || null,
     generated,
@@ -108,7 +132,13 @@ export function propose({ file, title, kind = 'asset', task = null, licence = ''
   };
   list.push(d);
   writeDesigns(list);
-  emitEvent({ type: 'art.proposed', agent: by, to: 'human', task, msg: `#${numberOf(d)} ${d.title}${d.round > 1 ? ` round ${d.round}` : ''} is in the Asset studio (${r})` });
+  emitEvent({
+    type: 'art.proposed',
+    agent: by,
+    to: 'human',
+    task,
+    msg: `#${numberOf(d)} ${d.title}${d.round > 1 ? ` round ${d.round}` : ''} is in the Asset studio (${r})`,
+  });
   return { ok: true, design: d };
 }
 
@@ -118,10 +148,17 @@ async function decide(ref, status, by, note = '', { provisional = false, why = '
   const d = findDesign(ref, list);
   if (!d) return { ok: false, message: `No asset ${ref}` };
   const reopen = status === 'changes' && d.status === 'approved';
-  if (d.status !== 'proposed' && !reopen) return { ok: false, message: `#${numberOf(d)} is ${d.status}; the art department's next round comes back here.` };
-  if (!provisional && (!by || isAgent(by))) return { ok: false, message: 'The game dev decides on designs: --by <your name>. Agents propose them.' };
+  if (d.status !== 'proposed' && !reopen)
+    return { ok: false, message: `#${numberOf(d)} is ${d.status}; the art department's next round comes back here.` };
+  if (!provisional && (!by || isAgent(by)))
+    return { ok: false, message: 'The game dev decides on designs: --by <your name>. Agents propose them.' };
   if (status === 'changes' && !note.trim()) return { ok: false, message: 'Say what to change, in your words.' };
-  Object.assign(d, { status, decidedBy: by, decidedAt: now(), provisional: status === 'approved' ? provisional : d.provisional && reopen ? false : d.provisional });
+  Object.assign(d, {
+    status,
+    decidedBy: by,
+    decidedAt: now(),
+    provisional: status === 'approved' ? provisional : d.provisional && reopen ? false : d.provisional,
+  });
   if (note.trim()) d.feedback = [...(d.feedback || []), { by, at: now(), text: note.slice(0, 1000), round: d.round }];
   d.history.push({ status, by, at: now(), note: note.slice(0, 1000), provisional });
   const out = { ok: true, design: d, next: '' };
@@ -149,16 +186,35 @@ async function decide(ref, status, by, note = '', { provisional = false, why = '
       d.file = target;
     }
     const { recordApproved } = await import('./assets.mjs');
-    const r = recordApproved({ file: d.file, by, licence: d.licence, source: d.source, design: d.id, maker: d.by, author: d.author, generated: d.generated, provisional, stagedAs: d.stagedAs });
+    const r = recordApproved({
+      file: d.file,
+      by,
+      licence: d.licence,
+      source: d.source,
+      design: d.id,
+      maker: d.by,
+      author: d.author,
+      generated: d.generated,
+      provisional,
+      stagedAs: d.stagedAs,
+    });
     out.asset = r.ok ? r.asset.id : null;
     const { parseNextQueue, addTask } = await import('./task.mjs');
     const q = parseNextQueue();
     const tag = `asset #${numberOf(d)}`;
     if (![...q.inProgress, ...q.backlog].some((t) => t.title.includes(tag))) {
-      const t = addTask({ title: `Import: wire ${tag} ${d.title} (${d.file}) into the game`.slice(0, 180), role: 'builder', priority: 'P2', agent: by, meta: { part: 'renderer', design: d.id, infra: true } });
+      const t = addTask({
+        title: `Import: wire ${tag} ${d.title} (${d.file}) into the game`.slice(0, 180),
+        role: 'builder',
+        priority: 'P2',
+        agent: by,
+        meta: { part: 'renderer', design: d.id, infra: true },
+      });
       out.importTask = t.id || null;
     }
-    out.next = r.ok ? `#${numberOf(d)} is in ${d.file} and the asset ledger (${r.asset.id})${provisional ? ', approved provisionally' : ''}.${out.importTask ? ` A builder has ${out.importTask} to wire it in.` : ''}` : r.message;
+    out.next = r.ok
+      ? `#${numberOf(d)} is in ${d.file} and the asset ledger (${r.asset.id})${provisional ? ', approved provisionally' : ''}.${out.importTask ? ` A builder has ${out.importTask} to wire it in.` : ''}`
+      : r.message;
   }
   if (status === 'approved' && !out.next) out.next = `#${numberOf(d)} approved. The art department builds on it.`;
   writeDesigns(list);
@@ -169,19 +225,43 @@ async function decide(ref, status, by, note = '', { provisional = false, why = '
     const q = parseNextQueue();
     if (![...q.inProgress, ...q.backlog].some((t) => t.role === 'art' && /^Art: next round/.test(t.title))) {
       const approvedN = list.filter((x) => x.status === 'approved').length;
-      const t = addTask({ title: `Art: next round of designs (${approvedN} approved so far, latest #${numberOf(d)} ${d.title}): propose the next pieces the game needs`.slice(0, 180), role: 'art', priority: 'P2', agent: by, meta: { design: d.id } });
+      const t = addTask({
+        title:
+          `Art: next round of designs (${approvedN} approved so far, latest #${numberOf(d)} ${d.title}): propose the next pieces the game needs`.slice(
+            0,
+            180,
+          ),
+        role: 'art',
+        priority: 'P2',
+        agent: by,
+        meta: { design: d.id },
+      });
       out.task = t.id || null;
       if (out.task) out.next = `${out.next} Nothing is left waiting, so the art department has ${out.task} for the next round.`;
     }
   }
   if (status === 'changes') {
     const { addTask } = await import('./task.mjs');
-    const t = addTask({ title: `Art: round ${(d.round || 1) + 1} of #${numberOf(d)} ${d.title}: ${note.replace(/\s+/g, ' ')}`.slice(0, 180), role: 'art', priority: 'P1', agent: by, meta: { design: d.id } });
+    const t = addTask({
+      title: `Art: round ${(d.round || 1) + 1} of #${numberOf(d)} ${d.title}: ${note.replace(/\s+/g, ' ')}`.slice(0, 180),
+      role: 'art',
+      priority: 'P1',
+      agent: by,
+      meta: { design: d.id },
+    });
     out.task = t.id;
     out.next = `The art department has ${t.id} with your words; round ${(d.round || 1) + 1} of #${numberOf(d)} comes back to the Asset studio.`;
   }
-  emitEvent({ type: status === 'approved' ? (provisional ? 'decision.timeout' : 'art.approved') : `art.${status}`, agent: by, to: status === 'approved' && provisional ? 'human' : 'art', task: out.task || d.task, msg: status === 'approved' ? `${provisional ? `${by} approved #${numberOf(d)} ${d.title} provisionally (${why})` : `${by} approved #${numberOf(d)} ${d.title}`}`
-    : `${by} ${status === 'rejected' ? 'rejected' : 'asked for changes to'} #${numberOf(d)} ${d.title}${note ? `: ${note}` : ''}` });
+  emitEvent({
+    type: status === 'approved' ? (provisional ? 'decision.timeout' : 'art.approved') : `art.${status}`,
+    agent: by,
+    to: status === 'approved' && provisional ? 'human' : 'art',
+    task: out.task || d.task,
+    msg:
+      status === 'approved'
+        ? `${provisional ? `${by} approved #${numberOf(d)} ${d.title} provisionally (${why})` : `${by} approved #${numberOf(d)} ${d.title}`}`
+        : `${by} ${status === 'rejected' ? 'rejected' : 'asked for changes to'} #${numberOf(d)} ${d.title}${note ? `: ${note}` : ''}`,
+  });
   return out;
 }
 export const approve = (ref, by, note = '') => decide(ref, 'approved', by, note);
@@ -206,7 +286,15 @@ export async function feedback(text, by) {
       const { parseNextQueue, addTask } = await import('./task.mjs');
       const q = parseNextQueue();
       const open = [...q.inProgress, ...q.backlog].find((x) => x.title.includes(` of #${n} `));
-      const task = open?.id || addTask({ title: `Art: round ${(d.round || 1) + 1} of #${n} ${d.title}: ${t.replace(/\s+/g, ' ')}`.slice(0, 180), role: 'art', priority: 'P1', agent: by, meta: { design: d.id } }).id;
+      const task =
+        open?.id ||
+        addTask({
+          title: `Art: round ${(d.round || 1) + 1} of #${n} ${d.title}: ${t.replace(/\s+/g, ' ')}`.slice(0, 180),
+          role: 'art',
+          priority: 'P1',
+          agent: by,
+          meta: { design: d.id },
+        }).id;
       emitEvent({ type: 'art.changes', agent: by, to: 'art', task, msg: `${by} on #${n} ${d.title}: ${t.slice(0, 200)}` });
       done.push({ asset: `#${n}`, task, added: Boolean(open) });
       continue;
@@ -216,11 +304,25 @@ export async function feedback(text, by) {
   }
   if (!nums.length) {
     const { addTask } = await import('./task.mjs');
-    const task = addTask({ title: `Art: note from ${by}: ${t.replace(/\s+/g, ' ')}`.slice(0, 180), role: 'art', priority: 'P1', agent: by });
+    const task = addTask({
+      title: `Art: note from ${by}: ${t.replace(/\s+/g, ' ')}`.slice(0, 180),
+      role: 'art',
+      priority: 'P1',
+      agent: by,
+    });
     emitEvent({ type: 'art.note', agent: by, to: 'art', task: task.id, msg: t.slice(0, 300) });
-    return { ok: true, done: [], task: task.id, next: `No asset number in it, so the art department has it as a note (${task.id}). Name an asset with #4 to send words to that one.` };
+    return {
+      ok: true,
+      done: [],
+      task: task.id,
+      next: `No asset number in it, so the art department has it as a note (${task.id}). Name an asset with #4 to send words to that one.`,
+    };
   }
-  return { ok: true, done, next: `Sent: ${done.map((x) => (x.task ? `${x.asset} → ${x.task}${x.added ? ' (added to its open round)' : ''}` : `${x.asset}: ${x.error}`)).join('; ')}.` };
+  return {
+    ok: true,
+    done,
+    next: `Sent: ${done.map((x) => (x.task ? `${x.asset} → ${x.task}${x.added ? ' (added to its open round)' : ''}` : `${x.asset}: ${x.error}`)).join('; ')}.`,
+  };
 }
 
 /** How long the Producer waits for the dev before approving provisionally, from the pace. */
@@ -241,8 +343,13 @@ export async function expireDesigns(nowMs = Date.now()) {
     const r = await decide(d.id, 'approved', producer, '', { provisional: true, why });
     if (!r.ok) continue;
     fs.mkdirSync(path.dirname(LOG), { recursive: true });
-    const head = fs.existsSync(LOG) ? '' : '# Decided without you\n\nThings that waited past their deadline. Reverse any of them from the War Room.\n';
-    fs.appendFileSync(LOG, `${head}\n## Asset #${numberOf(d)} · ${new Date(nowMs).toISOString().slice(0, 16).replace('T', ' ')} UTC\n- ${d.title} (round ${d.round || 1}, ${r.design.file})\n- Approved provisionally by ${producer}: it ${why}. Ask for changes in the Asset studio to send it back.\n`);
+    const head = fs.existsSync(LOG)
+      ? ''
+      : '# Decided without you\n\nThings that waited past their deadline. Reverse any of them from the War Room.\n';
+    fs.appendFileSync(
+      LOG,
+      `${head}\n## Asset #${numberOf(d)} · ${new Date(nowMs).toISOString().slice(0, 16).replace('T', ' ')} UTC\n- ${d.title} (round ${d.round || 1}, ${r.design.file})\n- Approved provisionally by ${producer}: it ${why}. Ask for changes in the Asset studio to send it back.\n`,
+    );
     decided.push(`#${numberOf(d)}`);
   }
   return decided;
@@ -251,8 +358,10 @@ export async function expireDesigns(nowMs = Date.now()) {
 /** A reference from the dev, labelled: "look" (never shipped) or "use" (their own asset, for the game). */
 export async function addArtReference({ file, label, kind = 'look', by }) {
   if (!by || isAgent(by)) return { ok: false, message: 'References come from the game dev: --by <your name>.' };
-  if (!String(label || '').trim()) return { ok: false, message: 'Label it, so the art department knows what it is ("the hotel lobby mood", "my yellow gun model").' };
-  if (!['look', 'use'].includes(kind)) return { ok: false, message: '--kind look (look like this, never shipped) or use (my own asset, put it in the game).' };
+  if (!String(label || '').trim())
+    return { ok: false, message: 'Label it, so the art department knows what it is ("the hotel lobby mood", "my yellow gun model").' };
+  if (!['look', 'use'].includes(kind))
+    return { ok: false, message: '--kind look (look like this, never shipped) or use (my own asset, put it in the game).' };
   const abs = path.resolve(String(file || ''));
   if (!file || !fs.existsSync(abs)) return { ok: false, message: `No file at ${file}` };
   const list = readArtRefs();
@@ -264,41 +373,115 @@ export async function addArtReference({ file, label, kind = 'look', by }) {
     if (!r.ok) return r;
     const { libraryDir } = await import('./refs.mjs');
     const kept = r.ref.files[0] ? path.join(libraryDir(), r.ref.folder, r.ref.files[0]) : null;
-    entry = { id, kind, label: String(label).slice(0, 160), ref: r.ref.id, file: kept ? path.relative(REPO_ROOT, kept).split(path.sep).join('/') : null, image: IMAGE.test(abs), by, at: now() };
+    entry = {
+      id,
+      kind,
+      label: String(label).slice(0, 160),
+      ref: r.ref.id,
+      file: kept ? path.relative(REPO_ROOT, kept).split(path.sep).join('/') : null,
+      image: IMAGE.test(abs),
+      by,
+      at: now(),
+    };
   } else {
     const { addAsset } = await import('./assets.mjs');
     const r = await addAsset({ source: abs, use: 'game', owner: by, licence: `own work (${by}'s)`, by, pack: 'own' });
     if (!r.ok) return r;
-    entry = { id, kind, label: String(label).slice(0, 160), asset: r.asset.id, file: r.asset.file, image: IMAGE.test(abs), model: MODEL.test(abs), by, at: now() };
+    entry = {
+      id,
+      kind,
+      label: String(label).slice(0, 160),
+      asset: r.asset.id,
+      file: r.asset.file,
+      image: IMAGE.test(abs),
+      model: MODEL.test(abs),
+      by,
+      at: now(),
+    };
   }
   writeJson(ART_REFS, { references: [...list, entry] });
-  emitEvent({ type: 'art.reference', agent: by, to: 'art', msg: `${by} added ${kind === 'look' ? 'a look reference' : 'their own asset'}: ${entry.label} (${entry.file || entry.ref})` });
-  return { ok: true, reference: entry, next: kind === 'look' ? `"${entry.label}" is in the art references (never shipped). The art department reads studio/art/references.json.` : `"${entry.label}" is recorded as your own asset (${entry.file}) and listed for the art department.` };
+  emitEvent({
+    type: 'art.reference',
+    agent: by,
+    to: 'art',
+    msg: `${by} added ${kind === 'look' ? 'a look reference' : 'their own asset'}: ${entry.label} (${entry.file || entry.ref})`,
+  });
+  return {
+    ok: true,
+    reference: entry,
+    next:
+      kind === 'look'
+        ? `"${entry.label}" is in the art references (never shipped). The art department reads studio/art/references.json.`
+        : `"${entry.label}" is recorded as your own asset (${entry.file}) and listed for the art department.`,
+  };
 }
 
-if (isMain(import.meta.url)) (async () => {
-  const argv = process.argv.slice(2);
-  const flag = flagValueOf(argv);
-  const pos = positionalOf(argv);
-  const [cmd = 'list', a1, a2] = pos;
-  const gen = flag('generated') ? { tool: flag('generated').split(':')[0], model: flag('generated').split(':').slice(1).join(':') || null, prompt: flag('prompt') || null, terms: flag('terms') || null, at: now().slice(0, 10) } : null;
-  if (cmd === 'storyboard') {
-    const r = await runStoryboardCli({ sub: a1, args: pos.slice(2), flag, root: REPO_ROOT });
-    done(r, (res) => JSON.stringify(res, null, 2));
-  }
-  if (cmd === 'propose') done(propose({ file: a1, title: flag('title'), kind: flag('kind') || 'asset', task: flag('task'), licence: flag('licence') || flag('license') || '', source: flag('source') || '', author: flag('author') || '', generated: gen, thumb: flag('thumb'), pack: flag('pack') || '', roundOf: flag('round-of'), replaces: flag('replaces'), by: flag('by') || undefined }), (r) => `#${numberOf(r.design)} ${r.design.title}${r.design.round > 1 ? ` round ${r.design.round}` : ''} (${r.design.id}) is in the Asset studio. Keep going: more rounds don't need the dev's answer.`);
-  if (cmd === 'approve') done(await approve(a1, flag('by'), flag('note') || ''), (r) => r.next);
-  if (cmd === 'changes') done(await changes(a1, a2 || flag('note'), flag('by')), (r) => r.next);
-  if (cmd === 'say') done(await feedback(a1, flag('by')), (r) => r.next);
-  if (cmd === 'ref') done(await addArtReference({ file: a1, label: flag('label'), kind: flag('kind') || 'look', by: flag('by') }), (r) => r.next);
-  if (cmd === 'expire') {
-    console.log(`Approved provisionally: ${(await expireDesigns()).join(', ') || 'nothing'}`);
-    process.exit(0);
-  }
-  if (cmd === '--help' || cmd === 'help') {
-    console.log('npm run art [-- propose <file> --title "…" [--round-of 4] --by <agent> | approve 4 --by <person> | changes 4 "<what>" --by <person> | say "<feedback with #numbers>" --by <person> | ref <file> --label "…" --kind look|use --by <person>]');
-    process.exit(0);
-  }
-  const list = latestRounds();
-  console.log(list.length ? list.map((d) => `#${numberOf(d)} ${d.title} · round ${d.round || 1} · ${d.status}${d.provisional ? ' (provisional)' : ''} · ${d.file}${d.feedback?.length ? ` · last word: ${d.feedback[d.feedback.length - 1].text}` : ''}`).join('\n') : 'No designs yet. The art department proposes them: npm run art -- propose <file> --title "…" --kind style|asset');
-})().catch((err) => { console.error(`[art] ${err.stack || err.message}`); process.exitCode = 1; });
+if (isMain(import.meta.url))
+  (async () => {
+    const argv = process.argv.slice(2);
+    const flag = flagValueOf(argv);
+    const pos = positionalOf(argv);
+    const [cmd = 'list', a1, a2] = pos;
+    const gen = flag('generated')
+      ? {
+          tool: flag('generated').split(':')[0],
+          model: flag('generated').split(':').slice(1).join(':') || null,
+          prompt: flag('prompt') || null,
+          terms: flag('terms') || null,
+          at: now().slice(0, 10),
+        }
+      : null;
+    if (cmd === 'storyboard') {
+      const r = await runStoryboardCli({ sub: a1, args: pos.slice(2), flag, root: REPO_ROOT });
+      done(r, (res) => JSON.stringify(res, null, 2));
+    }
+    if (cmd === 'propose')
+      done(
+        propose({
+          file: a1,
+          title: flag('title'),
+          kind: flag('kind') || 'asset',
+          task: flag('task'),
+          licence: flag('licence') || flag('license') || '',
+          source: flag('source') || '',
+          author: flag('author') || '',
+          generated: gen,
+          thumb: flag('thumb'),
+          pack: flag('pack') || '',
+          roundOf: flag('round-of'),
+          replaces: flag('replaces'),
+          by: flag('by') || undefined,
+        }),
+        (r) =>
+          `#${numberOf(r.design)} ${r.design.title}${r.design.round > 1 ? ` round ${r.design.round}` : ''} (${r.design.id}) is in the Asset studio. Keep going: more rounds don't need the dev's answer.`,
+      );
+    if (cmd === 'approve') done(await approve(a1, flag('by'), flag('note') || ''), (r) => r.next);
+    if (cmd === 'changes') done(await changes(a1, a2 || flag('note'), flag('by')), (r) => r.next);
+    if (cmd === 'say') done(await feedback(a1, flag('by')), (r) => r.next);
+    if (cmd === 'ref')
+      done(await addArtReference({ file: a1, label: flag('label'), kind: flag('kind') || 'look', by: flag('by') }), (r) => r.next);
+    if (cmd === 'expire') {
+      console.log(`Approved provisionally: ${(await expireDesigns()).join(', ') || 'nothing'}`);
+      process.exit(0);
+    }
+    if (cmd === '--help' || cmd === 'help') {
+      console.log(
+        'npm run asset -- art [-- propose <file> --title "…" [--round-of 4] --by <agent> | approve 4 --by <person> | changes 4 "<what>" --by <person> | say "<feedback with #numbers>" --by <person> | ref <file> --label "…" --kind look|use --by <person>]',
+      );
+      process.exit(0);
+    }
+    const list = latestRounds();
+    console.log(
+      list.length
+        ? list
+            .map(
+              (d) =>
+                `#${numberOf(d)} ${d.title} · round ${d.round || 1} · ${d.status}${d.provisional ? ' (provisional)' : ''} · ${d.file}${d.feedback?.length ? ` · last word: ${d.feedback[d.feedback.length - 1].text}` : ''}`,
+            )
+            .join('\n')
+        : 'No designs yet. The art department proposes them: npm run asset -- art propose <file> --title "…" --kind style|asset',
+    );
+  })().catch((err) => {
+    console.error(`[art] ${err.stack || err.message}`);
+    process.exitCode = 1;
+  });

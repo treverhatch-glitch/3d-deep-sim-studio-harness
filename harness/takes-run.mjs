@@ -9,7 +9,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { agentEnv } from './agent-env.mjs';
-import { estimateCost, launchStop, spentToday, streamUsage, tokensFrom } from './agent.mjs';
+import { costOf } from './models.mjs';
+import { spendStop } from './money.mjs';
+import { usageOf } from './session-usage.mjs';
 import { toolCommand } from './tool-adapters.mjs';
 import { emitEvent } from './event.mjs';
 import { cut, git, slash, walkFiles } from './helpers.mjs';
@@ -43,17 +45,11 @@ export function promptFor(set, v) {
 /** Why no session may start now, or ''. */
 export function startRefusal({ tool, model }) {
   if (readStop()) return 'the studio is stopped (npm run task -- resume --by <name>)';
-  const spent = spentToday();
-  if (spent.over) return `the daily token cap is spent (${spent.used} of ${spent.cap})`;
-  return launchStop({ role: 'builder', tool, model })?.why || '';
+  return spendStop([tool, model]);
 }
 
-const usageIn = (log) => {
-  const said = tokensFrom(log);
-  return said?.tokensIn || said?.tokensOut ? said : streamUsage(log);
-};
-const usdOf = (set, u) => (Number.isFinite(u?.costUsd) ? u.costUsd
-  : u?.tokensIn || u?.tokensOut ? estimateCost(u, { model: set.model, tool: set.tool, role: 'builder' }) : null);
+const usageIn = usageOf;
+const usdOf = (set, u) => (u?.tokensIn || u?.tokensOut || u?.costUsd != null ? costOf(u, { model: set.model, tool: set.tool }) : null);
 const logOf = (set, v) => { try { return fs.readFileSync(path.join(set.home, `${v.key}.log`), 'utf8'); } catch { return ''; } };
 
 /** Dollars a million tokens, for a model nobody wrote a price down for: dear, so that a cap errs by stopping early. */

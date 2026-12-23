@@ -17,10 +17,10 @@ import { fileURLToPath } from 'node:url';
 import { isMain } from '../../is-main.mjs';
 import { editorAlive, healthy, INSTANCES, readInstance, sendRequest } from './editor-client.mjs';
 import { flagValueOf, num, realOrResolved, walkFiles } from '../../helpers.mjs';
-import { liveFreeRamGb } from '../../machine-headroom.mjs';
+import { freeRamGb } from '../../machine.mjs';
 import { assertSafeUnityArgs, underHeavy } from './unity.mjs';
 import { runEditor } from './run.mjs';
-import { mainRoot } from '../../worktree.mjs';
+import { mainRoot } from '../../main-root.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const ID = /^[a-z0-9][a-z0-9.-]*$/;
@@ -111,7 +111,7 @@ function readAnswer(file) {
 
 /** service(o) and runner(o) replace the warm client and the headless start; service false goes straight to headless. */
 export async function runValidatorBatch({ dir, ids = 'all', service = askWarm, runner = startHeadless, root = mainRoot(),
-  engine = 'unity', timeoutMs = TIMEOUT_MIN * 60000, env = process.env, freeRam = liveFreeRamGb } = {}) {
+  engine = 'unity', timeoutMs = TIMEOUT_MIN * 60000, env = process.env, freeRam = () => freeRamGb(env) } = {}) {
   const t0 = Date.now();
   const no = (why, extra = {}) => ({ ok: false, ran: false, via: null, results: [], missing: [], why, ms: Date.now() - t0, ...extra });
   if (!dir || !fs.existsSync(path.join(dir, 'Assets'))) return no(`${dir || '(no folder)'} is not a Unity project folder`);

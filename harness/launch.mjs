@@ -29,7 +29,9 @@ export function envValue(env, name, platform = process.platform) {
   if (!env) return undefined;
   if (platform !== 'win32') return env[name];
   const up = name.toUpperCase();
-  const key = Object.keys(env).filter((k) => k.toUpperCase() === up && env[k] !== undefined).sort()[0];
+  const key = Object.keys(env)
+    .filter((k) => k.toUpperCase() === up && env[k] !== undefined)
+    .sort()[0];
   return key === undefined ? undefined : env[key];
 }
 
@@ -68,7 +70,8 @@ const CMD_META = /[\^"&|<>()%!]/g;
  */
 export function quoteCmdArg(arg, { passes = 2 } = {}) {
   const s = String(arg);
-  if (/[\r\n\0]/.test(s)) throw new LaunchError(`an argument has a line break, which cmd.exe can't pass on: ${JSON.stringify(s.slice(0, 60))}`);
+  if (/[\r\n\0]/.test(s))
+    throw new LaunchError(`an argument has a line break, which cmd.exe can't pass on: ${JSON.stringify(s.slice(0, 60))}`);
   let q = quoteWinArg(s);
   for (let i = 0; i < passes; i++) q = q.replace(CMD_META, '^$&');
   return q;
@@ -87,7 +90,11 @@ export function cmdCommandLine(file, args, { passes = 2 } = {}) {
   return [cmdProgram(file), ...args.map((a) => quoteCmdArg(a, { passes }))].join(' ');
 }
 
-const splitArgs = (s) => String(s || '').trim().split(/[ \t]+/).filter(Boolean);
+const splitArgs = (s) =>
+  String(s || '')
+    .trim()
+    .split(/[ \t]+/)
+    .filter(Boolean);
 
 /**
  * The .js entry of an npm cmd-shim, or null for any other .cmd/.bat. Two forms, as cmd-shim writes them:
@@ -112,7 +119,9 @@ export function parseNpmShim(text) {
   return null;
 }
 
-const comspecOf = (env) => envValue(env, 'ComSpec', 'win32') || (envValue(env, 'SystemRoot', 'win32') ? path.win32.join(envValue(env, 'SystemRoot', 'win32'), 'System32', 'cmd.exe') : 'cmd.exe');
+const comspecOf = (env) =>
+  envValue(env, 'ComSpec', 'win32') ||
+  (envValue(env, 'SystemRoot', 'win32') ? path.win32.join(envValue(env, 'SystemRoot', 'win32'), 'System32', 'cmd.exe') : 'cmd.exe');
 
 /**
  * How to start `name` (always 'direct' off Windows):
@@ -120,7 +129,10 @@ const comspecOf = (env) => envValue(env, 'ComSpec', 'win32') || (envValue(env, '
  *   { mode: 'cmd', file: cmd.exe, script, passes } (another .cmd/.bat) | { mode: 'missing', file: name, prefix: [],
  *     looked }
  */
-export function resolveCommand(name, { platform = process.platform, env = process.env, fs: fsx = fs, cwd = process.cwd(), execPath = process.execPath } = {}) {
+export function resolveCommand(
+  name,
+  { platform = process.platform, env = process.env, fs: fsx = fs, cwd = process.cwd(), execPath = process.execPath } = {},
+) {
   if (platform !== 'win32') return { mode: 'direct', file: name, prefix: [] };
   const P = path.win32;
   const isFile = (f) => {
@@ -130,11 +142,19 @@ export function resolveCommand(name, { platform = process.platform, env = proces
       return false;
     }
   };
-  const exts = String(envValue(env, 'PATHEXT', platform) || '.COM;.EXE;.BAT;.CMD').split(';').map((e) => e.trim().toLowerCase()).filter((e) => e.startsWith('.'));
+  const exts = String(envValue(env, 'PATHEXT', platform) || '.COM;.EXE;.BAT;.CMD')
+    .split(';')
+    .map((e) => e.trim().toLowerCase())
+    .filter((e) => e.startsWith('.'));
   const names = exts.includes(P.extname(name).toLowerCase()) ? [name] : exts.map((e) => `${name}${e}`);
   // A name with a folder in it is used as given; a bare name is looked up on PATH only. Never the current folder
   // (cmd.exe looks there first): a .cmd planted in the repo must not stand in for the tool.
-  const dirs = /[\\/]/.test(name) ? [P.isAbsolute(name) ? '' : String(cwd)] : String(envValue(env, 'PATH', platform) || '').split(';').map((d) => d.trim().replace(/^"(.*)"$/, '$1')).filter(Boolean);
+  const dirs = /[\\/]/.test(name)
+    ? [P.isAbsolute(name) ? '' : String(cwd)]
+    : String(envValue(env, 'PATH', platform) || '')
+        .split(';')
+        .map((d) => d.trim().replace(/^"(.*)"$/, '$1'))
+        .filter(Boolean);
   const looked = [];
   let found = null;
   for (const d of dirs) {
@@ -172,7 +192,8 @@ export function resolveCommand(name, { platform = process.platform, env = proces
 }
 
 /** The one line a tool gets instead of a prompt that can't travel as an argument. */
-export const promptInstruction = (file) => `Your full instructions for this session are in the file ${file}. Read that whole file first and follow it exactly.`;
+export const promptInstruction = (file) =>
+  `Your full instructions for this session are in the file ${file}. Read that whole file first and follow it exactly.`;
 
 /**
  * Everything needed to start argv[0] with argv[1..] intact, no shell: { file, args, windowsVerbatimArguments, mode,
@@ -180,12 +201,31 @@ export const promptInstruction = (file) => `Your full instructions for this sess
  * (the same prompt in a file), a prompt that can't travel on this command line becomes promptInstruction(promptFile).
  * Throws LaunchError when the command can't be passed at all (a line break in another argument through cmd.exe).
  */
-export function launchPlan(argv, { platform = process.platform, env = process.env, fs: fsx = fs, cwd = process.cwd(), execPath = process.execPath, promptAt = -1, promptFile = null } = {}) {
+export function launchPlan(
+  argv,
+  {
+    platform = process.platform,
+    env = process.env,
+    fs: fsx = fs,
+    cwd = process.cwd(),
+    execPath = process.execPath,
+    promptAt = -1,
+    promptFile = null,
+  } = {},
+) {
   if (!Array.isArray(argv) || !argv.length) throw new LaunchError('no program to start');
   const r = resolveCommand(argv[0], { platform, env, fs: fsx, cwd, execPath });
   let args = argv.slice(1).map(String);
   const at = Number.isInteger(promptAt) && promptAt >= 1 && promptAt < argv.length ? promptAt - 1 : -1;
-  const plan = { mode: r.mode, program: argv[0], resolved: r.script || r.shim || r.file, looked: r.looked, form: r.form, promptVia: at >= 0 ? 'argument' : null, why: null };
+  const plan = {
+    mode: r.mode,
+    program: argv[0],
+    resolved: r.script || r.shim || r.file,
+    looked: r.looked,
+    form: r.form,
+    promptVia: at >= 0 ? 'argument' : null,
+    why: null,
+  };
   const swap = (why) => {
     if (at < 0 || !promptFile || plan.promptVia === 'file') return false;
     plan.why = `the prompt (${args[at].length} characters) ${why}`;
@@ -197,30 +237,21 @@ export function launchPlan(argv, { platform = process.platform, env = process.en
   if (r.mode === 'cmd') {
     if (at >= 0 && /[\r\n\0]/.test(args[at])) swap('has line breaks, which cmd.exe cannot pass to a .cmd program');
     let line = cmdCommandLine(r.script, args, { passes: r.passes });
-    if (line.length + 2 > CMD_EXE_MAX && swap(`would make the command line longer than cmd.exe takes (${CMD_EXE_MAX})`)) line = cmdCommandLine(r.script, args, { passes: r.passes });
-    if (line.length + 2 > CMD_EXE_MAX) throw new LaunchError(`the command line for ${argv[0]} is ${line.length} characters, more than cmd.exe takes (${CMD_EXE_MAX})`);
+    if (line.length + 2 > CMD_EXE_MAX && swap(`would make the command line longer than cmd.exe takes (${CMD_EXE_MAX})`))
+      line = cmdCommandLine(r.script, args, { passes: r.passes });
+    if (line.length + 2 > CMD_EXE_MAX)
+      throw new LaunchError(`the command line for ${argv[0]} is ${line.length} characters, more than cmd.exe takes (${CMD_EXE_MAX})`);
     return { ...plan, file: r.file, args: ['/d', '/s', '/c', `"${line}"`], windowsVerbatimArguments: true, line };
   }
   if (platform === 'win32') {
     const len = () => winCommandLineLength(r.file, [...r.prefix, ...args]);
     if (len() >= WIN_CMDLINE_MAX) swap(`would make the command line longer than Windows takes (${WIN_CMDLINE_MAX})`);
-    if (len() >= WIN_CMDLINE_MAX) throw new LaunchError(`the command line for ${argv[0]} is ${len()} characters, more than Windows takes (${WIN_CMDLINE_MAX})`);
+    if (len() >= WIN_CMDLINE_MAX)
+      throw new LaunchError(`the command line for ${argv[0]} is ${len()} characters, more than Windows takes (${WIN_CMDLINE_MAX})`);
   } else if (at >= 0 && Buffer.byteLength(args[at]) > POSIX_ARG_MAX) {
     swap(`is longer than one argument may be (${POSIX_ARG_MAX} bytes)`);
   }
   return { ...plan, file: r.file, args: [...r.prefix, ...args], windowsVerbatimArguments: false };
-}
-
-/** One line for the agent's log when the launch is worth a word (Windows resolution, a prompt sent by file). */
-export function describePlan(plan) {
-  if (!plan) return '';
-  const how = {
-    node: `${plan.program} is an npm shim (${plan.resolved}): started as ${plan.file} on its .js entry, no shell`,
-    cmd: `${plan.program} is ${plan.resolved}: started through cmd.exe with each argument quoted for it`,
-    missing: `${plan.program} was not found on PATH (looked for ${(plan.looked || []).slice(0, 4).join(', ')}${(plan.looked || []).length > 4 ? ', …' : ''})`,
-  }[plan.mode] || '';
-  const via = plan.promptVia === 'file' ? `${plan.why}: it gets a one-line instruction to read its kickoff file instead` : '';
-  return [how, via].filter(Boolean).join('; ');
 }
 
 const spawnOpts = (plan, options) => {
@@ -261,39 +292,16 @@ function shValue(v, quote) {
 }
 
 function cmdValue(v, quote, next) {
-  if (/["\r\n\0]/.test(v)) throw new LaunchError(`a value for the custom command has a double quote or a line break, which cmd.exe can't pass safely: ${JSON.stringify(v.slice(0, 60))}`);
+  if (/["\r\n\0]/.test(v))
+    throw new LaunchError(
+      `a value for the custom command has a double quote or a line break, which cmd.exe can't pass safely: ${JSON.stringify(v.slice(0, 60))}`,
+    );
   if (!quote && (v === '' || SAFE_CMD.test(v))) return v;
   // Inside quotes cmd.exe leaves & | < > ( ) ^ alone, here and again in a batch file's %*; a % is expanded even
   // inside quotes, so it stands outside them behind a ^ ("…"^%"…"). Backslashes before a closing quote are doubled.
   let inner = v.replaceAll('%', '"^%"');
   if (!quote || next === '"') inner = inner.replace(/(\\+)$/, '$1$1');
   return quote ? inner : `"${inner}"`;
-}
-
-/**
- * A custom command started in a lane copy names its scripts relative to the main checkout (`node tools/my-wrapper.mjs
- * {kickoff}`); one that isn't committed isn't in the copy. Each bare word of the line that is a relative path to a file in
- * the main checkout but not in the copy becomes a placeholder for that file's absolute path, quoted by fillCommand like
- * any value. Returns { template, values, moved } (moved: the words changed).
- */
-export function localizeCommand(template, { from, to, fs: fsx = fs } = {}) {
-  const t = String(template || '');
-  const values = {};
-  const moved = [];
-  if (!from || !to || path.resolve(from) === path.resolve(to)) return { template: t, values, moved };
-  const isFile = (f) => { try { return fsx.statSync(f).isFile(); } catch { return false; } };
-  let k = 0;
-  // Bare words only: no quotes, no placeholders, no shell characters, not absolute, not an option or VAR=x.
-  const out = t.replace(/(^|[ \t])([A-Za-z0-9_.@+][A-Za-z0-9_.@+\/\\-]*)(?=$|[ \t])/g, (all, sp, word) => {
-    if (!/[\/\\]|\.[A-Za-z0-9]+$/.test(word) || path.isAbsolute(word) || path.win32.isAbsolute(word)) return all;
-    const rel = word.split(/[\/\\]/).join(path.sep);
-    if (rel.split(path.sep).includes('..') || !isFile(path.join(from, rel)) || isFile(path.join(to, rel))) return all;
-    const key = `__main${k++}`;
-    values[key] = path.join(from, rel);
-    moved.push(word);
-    return `${sp}{${key}}`;
-  });
-  return { template: out, values, moved };
 }
 
 /**
@@ -308,7 +316,7 @@ export function fillCommand(template, values, { platform = process.platform } = 
   const keys = Object.keys(values || {});
   let out = '';
   let quote = null;
-  for (let i = 0; i < t.length; ) {
+  for (let i = 0; i < t.length;) {
     const key = t[i] === '{' ? keys.find((k) => t.startsWith(`{${k}}`, i)) : null;
     if (key) {
       const end = i + key.length + 2;

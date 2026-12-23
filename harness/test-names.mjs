@@ -1,7 +1,6 @@
 /**
- * harness/test-names.mjs — the failed test names a test runner's output reports, as pure functions, so the
- * rules check's part runner (rules-parts.mjs, a script of its own) reads them as the land run does (unity-gate.mjs
- * re-exports failingTests). 3.5.1 (f5): a red is judged by these first, before any build-fault word.
+ * harness/test-names.mjs — the failed test names a test runner's output reports, as pure functions.
+ * A red is judged by these first, before any build-fault word.
  */
 
 import { testCases, caseName } from './nunit.mjs';

@@ -25,7 +25,7 @@ import { projectAt } from './land.mjs';
 import { personRefusal } from './person.mjs';
 import { liveAs, selfIdentity } from './proc-identity.mjs';
 import { reapSessions, runTakes, startRefusal } from './takes-run.mjs';
-import { mainRoot } from './worktree.mjs';
+import { mainRoot } from './main-root.mjs';
 
 const SELF = fileURLToPath(import.meta.url);
 const MAX = 5;

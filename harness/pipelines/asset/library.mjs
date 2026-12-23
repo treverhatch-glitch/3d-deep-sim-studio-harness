@@ -11,7 +11,7 @@ import path from 'node:path';
 import { entryProblems } from '../../config-schemas/asset-catalog.mjs';
 import { readJson } from '../../fsafe.mjs';
 import { sha256File } from '../../helpers.mjs';
-import { projectDirOf } from '../lane-hardware/lifecycle.mjs';
+import { projectDirOf } from '../../engine-tracks.mjs';
 
 const LIBRARY = path.join('studio', 'asset-library.json');
 const list = (v) => (Array.isArray(v) ? v : []);

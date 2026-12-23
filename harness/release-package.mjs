@@ -17,10 +17,10 @@ import { isMain } from './is-main.mjs';
 import { findExe } from './build-marks.mjs';
 import release, { RELEASE_DEFAULTS } from './config-schemas/release.mjs';
 import { verifyCatalog } from './pipelines/asset/catalog.mjs';
-import { evalDiskFloor, startFloorGb } from './disk-floor.mjs';
+import { diskFloorGb } from './machine.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { flagValueOf, freeDiskGb, r1, relPosix, sha256File, walkFiles } from './helpers.mjs';
-import { projectDirOf } from './pipelines/lane-hardware/lifecycle.mjs';
+import { projectDirOf } from './engine-tracks.mjs';
 import { NOTICES, pathLeaks, shippedLicences } from './release-licences.mjs';
 import { storeCheck } from './steam-preflight.mjs';
 import { editorOf } from './engines/editor.mjs';
@@ -162,7 +162,7 @@ function fill(stage, { root, project, build, cfg, look, work, deps, legal, strip
  * Packs one build: { ok, dir, problems, next }. next: the upload commands a person runs. project: what the build was made
  * from (else the studio's own). deps: stand-ins for tests.
  */
-export function packageRelease({ root, build, project = projectDirOf(root), deps = {} }) {
+export function packageRelease({ root, build, project = projectDirOf(root, 'unity'), deps = {} }) {
   const no = (problems) => ({ ok: false, dir: null, problems, next: [] });
   const game = readJson(path.join(root, 'studio', 'game.json'), null);
   const cfg = { ...RELEASE_DEFAULTS, ...game?.release };
@@ -181,10 +181,10 @@ export function packageRelease({ root, build, project = projectDirOf(root), deps
   const dir = path.join(shelf, look.info.version);
   const there = `version ${look.info.version} is already packed in ${dir}: raise the version, or move that folder away`;
   if (fs.existsSync(dir)) return no([there]);
-  const need = r1(startFloorGb(root) + look.bytes / 1024 ** 3 + 0.1);
+  const need = r1(diskFloorGb() + look.bytes / 1024 ** 3 + 0.1);
   const free = freeDiskGb(root, deps.statfs);
   const disk = free === null ? 'free disk is unknown' : `${r1(free)} GB of disk is free`;
-  if (!evalDiskFloor(free, need).ok) return no([`${disk}, ${need} GB is needed`]);
+  if (free === null || free < need) return no([`${disk}, ${need} GB is needed`]);
   const name = `${look.info.version}-${process.pid}`;
   const stage = path.join(shelf, `.making-${name}`);
   const work = path.join(root, '.studio', 'storefront', name);

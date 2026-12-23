@@ -4,6 +4,7 @@
  *
  *   node scripts/check-harness-size.mjs [--init | --prune] [--root <dir>] [--baseline <file>]
  *
+ * "total" is all of the code in harness/, in lines and in characters: longer lines hide nothing. It only goes down.
  * docs/harness-size-baseline.json holds today's numbers for what is already over a limit: a file's lines (over 400),
  * each function's lines (over 80) and the count of lines over 140 characters. It fails when a number goes up, or when
  * a file or function not in the baseline goes over a limit. A line that is one string or template literal, and an
@@ -45,9 +46,23 @@ export function measureFile(file, text) {
   return out;
 }
 
-const measureAll = (root) => Object.fromEntries(codeFiles(root, ROOTS, SKIP).sort()
-  .map((f) => [f, measureFile(f, fs.readFileSync(path.join(root, f), 'utf8'))])
-  .filter(([, m]) => Object.keys(m).length));
+const measureAll = (root) =>
+  Object.fromEntries(
+    codeFiles(root, ROOTS, SKIP)
+      .sort()
+      .map((f) => [f, measureFile(f, fs.readFileSync(path.join(root, f), 'utf8'))])
+      .filter(([, m]) => Object.keys(m).length),
+  );
+
+/** All of the harness's own code: { files, lines, chars }. */
+export function totalOf(root) {
+  const texts = codeFiles(root, ['harness'], SKIP).map((f) => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n'));
+  return {
+    files: texts.length,
+    lines: texts.reduce((n, t) => n + t.split('\n').length - 1, 0),
+    chars: texts.reduce((n, t) => n + t.length, 0),
+  };
+}
 
 /** The failures of `now` against `base`: [{ file, what, before, after }]. */
 function failures(now, base) {
@@ -75,7 +90,8 @@ function pruned(now, base) {
     const e = {};
     if (b.lines && m.lines) e.lines = Math.min(b.lines, m.lines);
     if (b.long && m.long) e.long = Math.min(b.long, m.long);
-    const fns = Object.entries(b.functions || {}).filter(([k]) => m.functions?.[k])
+    const fns = Object.entries(b.functions || {})
+      .filter(([k]) => m.functions?.[k])
       .map(([k, v]) => [k, Math.min(v, m.functions[k])]);
     if (fns.length) e.functions = Object.fromEntries(fns);
     if (Object.keys(e).length) out[file] = e;
@@ -90,23 +106,27 @@ function main() {
   const file = path.resolve(val('--baseline') || path.join(root, 'docs', 'harness-size-baseline.json'));
   const rel = path.relative(root, file).split(path.sep).join('/');
   // One line per file, so the baseline reads and diffs well.
-  const save = (files) => {
+  const total = totalOf(root);
+  const save = (files, cap) => {
     const rows = Object.entries(files).map(([k, v]) => `    ${JSON.stringify(k)}: ${JSON.stringify(v)}`);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, `{\n  "files": {\n${rows.join(',\n')}\n  }\n}\n`);
+    fs.writeFileSync(file, `{\n  "total": ${JSON.stringify(cap)},\n  "files": {\n${rows.join(',\n')}\n  }\n}\n`);
   };
   const exists = fs.existsSync(file);
   let now;
   try {
     now = measureAll(root);
   } catch (err) {
-    if (err.code !== 'STUDIO_NO_PARSER') throw err;
+    if (err.code !== 'NO_PARSER') throw err;
     console.error(`[harness-size] FAIL — ${NO_PARSER}`);
     process.exit(2);
   }
   if (args.includes('--init')) {
-    if (exists) { console.error(`[harness-size] ${rel} exists; --prune lowers it. Nothing written.`); process.exit(1); }
-    save(now);
+    if (exists) {
+      console.error(`[harness-size] ${rel} exists; --prune lowers it. Nothing written.`);
+      process.exit(1);
+    }
+    save(now, { lines: total.lines, chars: total.chars });
     console.log(`[harness-size] wrote ${rel}: ${Object.keys(now).length} file(s) over a limit.`);
     return;
   }
@@ -114,16 +134,21 @@ function main() {
     console.error(`[harness-size] FAIL — no baseline at ${rel}: node scripts/check-harness-size.mjs --init`);
     process.exit(1);
   }
-  const base = JSON.parse(fs.readFileSync(file, 'utf8')).files || {};
+  const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const base = kept.files || {};
   if (args.includes('--prune')) {
     const next = pruned(now, base);
-    save(next);
+    save(next, Object.fromEntries(['lines', 'chars'].map((k) => [k, Math.min(kept.total?.[k] ?? Infinity, total[k])])));
     console.log(`[harness-size] pruned ${rel}: ${Object.keys(base).length} -> ${Object.keys(next).length} file(s).`);
     return;
   }
   const bad = failures(now, base);
+  for (const k of ['lines', 'chars'])
+    if (total[k] > (kept.total?.[k] ?? Infinity)) bad.push({ file: 'harness/', what: `all ${k}`, before: kept.total[k], after: total[k] });
   if (!bad.length) {
-    console.log(`[harness-size] PASS — nothing in harness/ or scripts/ grew past the baseline (${Object.keys(base).length} listed)`);
+    console.log(
+      `[harness-size] PASS — nothing in harness/ or scripts/ grew past the baseline (${Object.keys(base).length} listed); harness/ has ${total.lines} lines in ${total.files} modules`,
+    );
     return;
   }
   for (const f of bad) console.error(`${f.file}: ${f.what} went from ${f.before} to ${f.after}. ${NOTE}`);

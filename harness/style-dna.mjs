@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from './is-main.mjs';
-import { closestSetting } from './env-reload.mjs';
+import { closest } from './helpers.mjs';
 import { flagOf } from './helpers.mjs';
 import { decodePng } from './png.mjs';
 
@@ -56,7 +56,7 @@ function judge(at, o, keys, need = []) {
   for (const [k, v] of Object.entries(o)) {
     if (k.startsWith('_')) continue;
     if (!Object.hasOwn(keys, k)) {
-      const near = closestSetting(k, Object.keys(keys));
+      const near = closest(k, Object.keys(keys));
       out.push(`${at}${k} is not a known key${near ? `; did you mean ${near}?` : ` (${Object.keys(keys).join(', ')})`}`);
     } else if (!keys[k][0](v)) out.push(`${at}${k} ${said(v)} is not ${keys[k][1]}`);
   }
@@ -81,7 +81,7 @@ export function dnaProblems(dna, root) {
   }
   for (const m of rows(dna.materials)) {
     if (typeof m.palette === 'string' && !tokens.includes(m.palette)) {
-      const near = closestSetting(m.palette, tokens.filter((t) => typeof t === 'string'));
+      const near = closest(m.palette, tokens.filter((t) => typeof t === 'string'));
       out.push(`material ${m.id} names the palette token ${m.palette}, which is not in the palette`
         + `${near ? `; did you mean ${near}?` : ''}`);
     }

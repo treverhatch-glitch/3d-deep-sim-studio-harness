@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * harness/engines/unity/capture.mjs — standalone visual tour runner, PNG pixel/golden validator, and
- * .studio/gates/{engine}-visual-capture.json producer for harness/visual-post.mjs & harness/visual-budgets.mjs.
+ * .studio/gates/{engine}-visual-capture.json producer.
  * Launches the built Unity player WITHOUT -nographics (real rendered frames at Time.timeScale == 1.0).
  */
 import fs from 'node:fs';
@@ -12,10 +12,9 @@ import { readJson, writeJson } from '../../fsafe.mjs';
 import { slash } from '../../helpers.mjs';
 import { decodePng } from '../../png.mjs';
 import { presetDir } from '../../visual-golden.mjs';
-import { latestBuild } from '../../after-land.mjs';
-import { findExe } from '../../build-marks.mjs';
+import { findExe, latestBuild } from '../../build-marks.mjs';
 import { withHeavy } from '../../heavy.mjs';
-import { machineHeadroom, memoryCovers } from '../../machine-headroom.mjs';
+import { ramFor } from '../../machine.mjs';
 
 export const DEFAULT_PRESETS_PATH = path.join('studio', 'world', 'visual-presets.json');
 export const captureReportPath = (root, engine = 'unity') => path.join(root, '.studio', 'gates', `${engine}-visual-capture.json`);
@@ -249,7 +248,7 @@ export function playerEnd(r, logText = '', timeoutMs = 0) {
 export function launchPlayer({ root, player, args, logPath, timeoutMs = 480000, deps = {} }) {
   const refuse = (why) => ({ ok: false, kind: 'refused', problems: [`the player was not started: ${why}`], logPath: null });
   const job = () => {
-    const mem = memoryCovers({ headroom: (deps.headroom || machineHeadroom)({ fresh: true }), needGb: PLAYER_RAM_GB });
+    const mem = (deps.ramFor || ramFor)(PLAYER_RAM_GB);
     if (!mem.ok) return refuse(mem.why);
     fs.mkdirSync(path.dirname(logPath), { recursive: true });
     const r = (deps.spawnSync || spawnSync)(player, args, { cwd: root, windowsHide: true, encoding: 'utf8', timeout: timeoutMs });

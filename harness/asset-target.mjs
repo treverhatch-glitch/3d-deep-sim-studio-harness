@@ -9,8 +9,9 @@
  * with prompt.txt beside them and the ledger refs/<name>/target.json. A paid set is filed as a `concept` design
  * (harness/art.mjs propose) for the Director or the owner; whether a picture is approved is read from that design each
  * time the ledger is read, so it cannot drift. A stand-in picture is never filed and never the target.
- * Settings: studio/vault.json "target" (docs/ART-DEPARTMENT.md, "The visual target").
+ * Settings: studio/vault.json "target" (docs/ART.md, "The visual target").
  */
+import { spendStop } from './money.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -167,9 +168,8 @@ async function prepare(root, o, cfg, now) {
       const ends = `The day ends at 00:00 UTC, in ${Math.floor(left / 60)} h ${left % 60} min.`;
       return { refuse: `${why} (studio/vault.json target.maxPerDay). ${ends}`, code: 1 };
     }
-    const { cutFor } = await import('./spend-budget.mjs');
-    const cut = cutFor(['vertex', 'VERTEX_API_KEY']);
-    if (cut) return { refuse: cut, code: 1 };
+    const stop = spendStop(['vertex', 'VERTEX_API_KEY'], { now });
+    if (stop) return { refuse: stop, code: 1 };
   }
   return { name, spec, views, provider: pick.id, note: pick.note };
 }
@@ -268,9 +268,7 @@ if (isMain(import.meta.url)) {
   const views = String(flag('views') || '').split(',').map((s) => s.trim()).filter(Boolean);
   const by = flag('by') || process.env.STUDIO_LOCK_OWNER || '';
   // Not awaited at the top level: harness/asset-bundle.mjs imports this module, and a pending top-level await would hold it.
-  const act = argv.includes('--refile')
-    ? import('./asset-target-refile.mjs').then((m) => m.refileTarget({ name, round: flag('round'), by }))
-    : makeTarget({ name, views, provider: flag('provider'), note: flag('note'), by });
+  const act = makeTarget({ name, views, provider: flag('provider'), note: flag('note'), by });
   act.then((r) => {
     console.log(r.lines.join('\n'));
     process.exit(r.code);

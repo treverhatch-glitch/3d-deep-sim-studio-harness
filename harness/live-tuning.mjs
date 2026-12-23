@@ -21,7 +21,7 @@ import { projectAt } from './land.mjs';
 import { closeSession, openSession } from './playthrough-run.mjs';
 import { playthroughConfig, send, sendAsync } from './playthrough-wire.mjs';
 import { simGate, TUNING } from './sim-gates.mjs';
-import { mainRoot } from './worktree.mjs';
+import { mainRoot } from './main-root.mjs';
 
 const ID = /^[a-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)+$/;
 const STARTING_MS = 5 * 60000;

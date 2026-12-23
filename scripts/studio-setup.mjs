@@ -18,7 +18,13 @@ import { isMain } from '../harness/is-main.mjs';
 import { flagOf } from '../harness/helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const ALLOWED = [/^studio\/(roles|skills|presets|rules)\//, /^studio\/(divisions|budget|mode)\.json$/, /^web\/[^/]+\//, /^intake-answers\.json$/, /^settings\.env$/];
+const ALLOWED = [
+  /^studio\/(roles|skills|presets|rules)\//,
+  /^studio\/(divisions|budget|mode)\.json$/,
+  /^web\/[^/]+\//,
+  /^intake-answers\.json$/,
+  /^settings\.env$/,
+];
 const SECRET = /(KEY|TOKEN|SECRET|PASSWORD|PASS|CREDENTIAL|AUTH)/i;
 const SETTING = /^\s*((?:STUDIO|HUB|AGENT|PLAYTEST)_[A-Z0-9_]+)\s*=/;
 
@@ -68,7 +74,13 @@ export function applySetup(src, into = ROOT) {
     fs.copyFileSync(path.join(from, rel), dest);
     copied.push(rel);
   }
-  return { ok: true, copied, skipped, dropped, intake: fs.existsSync(path.join(into, 'studio', 'intake-answers.json')) && copied.includes('intake-answers.json') };
+  return {
+    ok: true,
+    copied,
+    skipped,
+    dropped,
+    intake: fs.existsSync(path.join(into, 'studio', 'intake-answers.json')) && copied.includes('intake-answers.json'),
+  };
 }
 
 /** Save this studio's reusable parts (not its game) as a setup folder. */
@@ -76,16 +88,22 @@ export function saveSetup(out, from = ROOT) {
   const dest = path.resolve(out);
   if (fs.existsSync(dest) && fs.readdirSync(dest).length) return { ok: false, message: `${out} already exists and isn't empty.` };
   const saved = [];
-  const parts = [...['roles', 'skills', 'presets', 'rules'].flatMap((d) => walk(path.join(from, 'studio', d)).map((r) => `studio/${d}/${r}`)), ...['divisions', 'budget', 'mode'].map((f) => `studio/${f}.json`).filter((r) => fs.existsSync(path.join(from, r)))];
+  const parts = [
+    ...['roles', 'skills', 'presets', 'rules'].flatMap((d) => walk(path.join(from, 'studio', d)).map((r) => `studio/${d}/${r}`)),
+    ...['divisions', 'budget', 'mode'].map((f) => `studio/${f}.json`).filter((r) => fs.existsSync(path.join(from, r))),
+  ];
   for (const rel of parts) {
     fs.mkdirSync(path.dirname(path.join(dest, rel)), { recursive: true });
     fs.copyFileSync(path.join(from, rel), path.join(dest, rel));
     saved.push(rel);
   }
-  const env = fs.existsSync(path.join(from, '.env')) ? safeSettings(fs.readFileSync(path.join(from, '.env'), 'utf8')).keep.filter((l) => !/^\s*(STUDIO_RESULTS_DIR|STUDIO_BACKUP_DIR)\s*=/.test(l)) : [];
+  const env = fs.existsSync(path.join(from, '.env')) ? safeSettings(fs.readFileSync(path.join(from, '.env'), 'utf8')).keep : [];
   fs.mkdirSync(dest, { recursive: true });
   if (env.length) fs.writeFileSync(path.join(dest, 'settings.env'), `${env.join('\n')}\n`);
-  fs.writeFileSync(path.join(dest, 'README.md'), `# Studio setup from ${path.basename(from)}\n\nStart a game with it: \`npm run new-studio -- --name "<game>" --setup ${path.basename(dest)}\`.\nAdd \`intake-answers.json\` (shape: \`npm run intake -- --questions\`) to fill the intake.\nNo keys are saved here: settings.env has studio settings only.\n`);
+  fs.writeFileSync(
+    path.join(dest, 'README.md'),
+    `# Studio setup from ${path.basename(from)}\n\nStart a game with it: \`npm run new-studio -- --name "<game>" --setup ${path.basename(dest)}\`.\nAdd \`intake-answers.json\` (shape: \`npm run bible -- intake --questions\`) to fill the intake.\nNo keys are saved here: settings.env has studio settings only.\n`,
+  );
   return { ok: true, saved: saved.length, settings: env.length, dir: dest };
 }
 

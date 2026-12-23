@@ -1,440 +1,183 @@
 #!/usr/bin/env node
 /**
- * harness/review.mjs — a second opinion from a model made by another company, in one command.
- *   npm run review -- <TASK_ID> [--local] [--implementer <model>] [--dry-run] [--router-only]
- *   npm run review -- same-family [on|off|auto] --by <who> [--why "..."]   whether a same-family review counts
- *   npm run review -- ask <TASK_ID> --model <id> [--tool <tool>] [--for <review task>] [--no-commit]  (review-ask.mjs)
- *   npm run review -- record <TASK_ID> --by <reviewer name> --family <xai|deepseek|openai|google|anthropic|…>
- *                     --file <review.md> [--model <m>] [--implementer <model>] [--no-commit]
- * Sends the task, its spec, the harness's own checks and its diff (by file, in up to review.maxParts requests:
- * harness/review-parts.mjs) to the reviewer chain (--local: only Ollama), and writes
- * studio/reviews/<date>-<ID>-<model>.md with `model-family:`, `implementer-family:` and `Reviewed:` lines and one verdict.
- * Refuses a reviewer of the builder's family. An approval is a second look, not proof.
+ * harness/review.mjs — a second opinion on a task's whole diff, from a model that did not build it.
+ *   npm run review -- <TASK_ID> [--model <m>] [--dry-run]
+ *   npm run review -- record <TASK_ID> --by <name> --family <anthropic|openai|google|xai|…> --file <review.md>   one made elsewhere
+ * The reviewer is studio/review.json "command" (reads the prompt on stdin, e.g. "codex exec --sandbox read-only -", with its "model"),
+ * else `claude -p` in a session of its own without tools. It gets the task, the spec, what the harness's checks say and the diff
+ * by file, in at most "maxParts" requests. The note goes to studio/reviews/; review-notes.mjs says which notes count.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { isMain } from './is-main.mjs';
-import { REPO_ROOT, STUDIO_STATE_DIR, readRecentEvents, emitEvent } from './event.mjs';
-import { readQueue } from './train.mjs';
-import { parseNextQueue } from './task.mjs';
+import { fileURLToPath } from 'node:url';
+import { askModel } from './ask-model.mjs';
+import { parseNextQueue } from './board.mjs';
 import { taskType } from './done-check.mjs';
-import { taggedCommits } from './scorecard.mjs';
+import { engineRepo, engineTarget, engineTask } from './engine-tracks.mjs';
+import { emitEvent, readRecentEvents, REPO_ROOT } from './event.mjs';
 import { modelFamily } from './families.mjs';
-import { sameFamilyDecision, sameFamilyRefusal, readSameFamily, studioRoot, configuredFamilies, SAME_FAMILY_FILE_REL, SAME_FAMILY_COMMAND } from './review-family.mjs';
-import { routeChatCompletion, getRouterMatrix } from './route.mjs';
+import { gitText, isoDay } from './helpers.mjs';
+import { isMain } from './is-main.mjs';
+import { STRONG } from './models.mjs';
+import { DECIDER_ROLES, WORKER_NAME } from './permission.mjs';
+import { coverageLine, dropCoverage, harnessFacts, joinAnswers, partMessages, planParts } from './review-parts.mjs';
+import { REVIEWS, reviewSettings, SAME_FAMILY } from './review-notes.mjs';
 import { scrub } from './secrets.mjs';
-import { spawnAgentSync } from './launch.mjs';
-import { WORKER_NAME, DECIDER_ROLES, AGENT_SHELL, permittedSetter, mayDecide, actorOf } from './permission.mjs';
-import { flagOf, relPosix, isoDay } from './helpers.mjs';
-import { writeJson } from './fsafe.mjs';
-import { commitDiff, doneSummary, planDiff } from './review-ask.mjs';
-import { coverageLine, dropCoverage, harnessFacts, joinAnswers, partMessages } from './review-parts.mjs';
+import { taggedCommits } from './task-changes.mjs';
+import { mainRoot } from './main-root.mjs';
 
-const DIFF_CAP = 24000; // bytes of diff a request
-const VERDICT_WORDS = /\b(approve[sd]?|lgtm|request(ed)? changes|changes requested|reject(ed)?|blocking)\b/gi;
+const CAP = 24000;
+const PATCH = ['--no-color', '--no-ext-diff', '-M', '-U5'];
+const VERDICT = /^[ \t>*_#-]*verdict\**\s*:\**\s*(approve[sd]?|lgtm|changes|request(?:ed)? changes|changes requested|reject(?:ed)?)\b/gim;
+const verdictOf = (text) => {
+  const v = [...String(text).matchAll(VERDICT)].at(-1)?.[1]?.toLowerCase();
+  return v ? (/^(approve|lgtm)/.test(v) ? 'approve' : 'changes') : null;
+};
 
-/**
- * Where a task's commits live when the current branch has none (review run from main): the lane branch the
- * registry (.studio/lane-branches.json) or the train queue names for it, else a branch whose commits carry
- * "Studio-Task: <ID>". [{ branch, commits }] for the first that has tagged commits, or null.
- */
-export function taskBranchCommits(taskId, { root = REPO_ROOT } = {}) {
-  const g = (...a) => spawnSync('git', a, { windowsHide: true, cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  const names = [];
-  try { const b = JSON.parse(fs.readFileSync(path.join(STUDIO_STATE_DIR, 'lane-branches.json'), 'utf8'))[taskId]; if (typeof b === 'string') names.push(b); } catch {}
-  try { for (const e of readQueue(root)) if (e?.task === taskId && e.branch) names.push(e.branch); } catch {}
-  const hit = g('log', '--all', '-n1', '--format=%H', `--grep=Studio-Task: ${taskId}`);
-  if (hit.status === 0 && hit.stdout.trim()) {
-    const own = g('for-each-ref', '--contains', hit.stdout.trim(), '--format=%(refname:short)', 'refs/heads');
-    if (own.status === 0) names.push(...own.stdout.split(/\r?\n/).filter(Boolean));
-  }
-  for (const branch of [...new Set(names)]) {
-    const commits = taggedCommits(3000, branch).filter((c) => c.tasks.includes(taskId));
-    if (commits.length) return { branch, commits };
-  }
-  return null;
-}
-
-export function gather(taskId, { implementer = null } = {}) {
+/** The task's diff and who built it: { task, type, builder, commits, files, diff } or { error }. */
+export function gather(id, { implementer = '' } = {}) {
   const q = parseNextQueue();
-  const task = [...q.inProgress, ...q.backlog, ...q.done].find((t) => t.id === taskId);
-  if (!task) return { error: `No task ${taskId} in studio/NEXT.md` };
-  let commits = taggedCommits().filter((c) => c.tasks.includes(taskId));
-  let onBranch = null;
-  if (!commits.length) { const found = taskBranchCommits(taskId); if (found) { commits = found.commits; onBranch = found.branch; } }
-  if (!commits.length) return { error: `No commits tagged Studio-Task: ${taskId} yet. Commit the work first (the commit-msg hook adds the tag when STUDIO_LOCK_OWNER is set).` };
-  const started = readRecentEvents(50000).filter((e) => e.task === taskId && e.type === 'task.start' && e.model).at(-1);
-  const builder = implementer || started?.model || commits.map((c) => c.model).filter(Boolean).at(-1) || null;
-  if (!builder) return { error: `Can't tell which model built ${taskId}. Pass --implementer <model> (for example claude-opus-5-5).` };
-  const specs = [...new Set(commits.flatMap((c) => c.files).filter((f) => /^studio\/bible\/systems\/.+\.md$/.test(f)))].filter((f) => fs.existsSync(path.join(REPO_ROOT, f)));
-  const plan = planDiff(commits.map((c) => commitDiff(c.hash)).join('\n'), commits, DIFF_CAP);
-  return { task, type: taskType(task), builder, commits, onBranch, specs, plan };
+  const task = [...q.inProgress, ...q.backlog, ...q.done].find((t) => t.id === id);
+  if (!task) return { error: `${id} is not on the board.` };
+  const e = engineTask(id);
+  let [commits, files, diff] = [[], [], ''];
+  if (e?.branch) {
+    const repo = engineRepo(e.engine) || mainRoot();
+    const range = `${engineTarget(e.engine).cfg.target}...${e.branch}`;
+    commits = gitText(repo, 'log', '--format=%H', range.replace('...', '..')).split('\n').filter(Boolean);
+    files = gitText(repo, 'diff', '--name-only', range).split('\n').filter(Boolean);
+    diff = gitText(repo, 'diff', ...PATCH, range);
+  } else {
+    const mine = taggedCommits(id).reverse();
+    commits = mine.map((c) => c.hash);
+    files = [...new Set(mine.flatMap((c) => c.files))];
+    diff = mine.map((c) => gitText(REPO_ROOT, 'show', '--format=', '--patch', ...PATCH, c.hash)).join('\n');
+  }
+  if (!commits.length) return { error: `${id} has no commits yet (the commit hook tags them when STUDIO_LOCK_OWNER is set).` };
+  const builder = implementer || readRecentEvents(50000).findLast((x) => x.task === id && x.type === 'task.start' && x.model)?.model;
+  return builder
+    ? { task, type: taskType(task), builder, commits, files, diff }
+    : { error: `Which model built ${id}? --implementer <model>` };
 }
 
-/** The messages of request `i` of g.plan; facts: what the harness's own checks say (harness/review-parts.mjs harnessFacts). */
-export function prompt(g, { i = 0, facts = '' } = {}) {
-  const spec = g.specs.map((f) => `### ${f}\n${fs.readFileSync(path.join(REPO_ROOT, f), 'utf8').slice(0, 6000)}`).join('\n\n');
-  return partMessages({ task: g.task, type: g.type, builder: g.builder, commits: g.commits.length, plan: g.plan, spec, i, facts });
-}
-
-const firstVerdict = (t) => (String(t || '').match(/VERDICT\s*:\s*(APPROVE|CHANGES)/i) || [])[1]?.toLowerCase() || null;
-export function writeReview(g, { model, content }) {
-  const text = String(content || '').trim();
-  const first = firstVerdict(text);
-  const verdict = first === 'approve' ? 'approve' : 'request changes';
-  // Only the verdict line carries verdict words, so the done-check reads one answer.
-  const body = dropCoverage(text).replace(/VERDICT\s*:\s*(APPROVE|CHANGES)\s*/gi, '').replace(VERDICT_WORDS, (w) => (/^appro|^lgtm/i.test(w) ? 'OK' : 'asks for changes'));
-  const date = isoDay();
-  const file = path.join(REPO_ROOT, 'studio', 'reviews', `${date}-${g.task.id}-${String(model).replace(/[^a-z0-9.-]+/gi, '-')}.md`);
-  const out = [
-    `model-family: ${modelFamily(model)}`,
-    `implementer-family: ${modelFamily(g.builder)}`,
+/** Write the note. body: the reviewer's words; its own verdict line is replaced by the one the checks read. */
+function writeNote(g, { family, model, by, body, coverage = null, how }) {
+  const verdict = verdictOf(body) === 'approve' ? 'approve' : 'request changes';
+  const built = modelFamily(g.builder);
+  const file = `${REVIEWS}/${isoDay()}-${g.task.id}-${String(model || by).replace(/[^a-z0-9.-]+/gi, '-')}.md`;
+  const text = [
+    `model-family: ${family}`,
+    `implementer-family: ${built}`,
+    ...(family === built ? [SAME_FAMILY] : []),
     '',
     `# Review of ${g.task.id}: ${g.task.title}`,
     '',
-    `Reviewer: ${model} (by \`npm run review\`). Builder: ${g.builder}. Commits: ${g.commits.map((c) => c.hash.slice(0, 7)).join(', ')}.`,
-    coverageLine(g.plan.coverage),
-    '',
-    `Verdict: ${verdict}${first ? '' : ' (the reviewer gave no clear verdict, so this counts as changes)'}`,
-    '',
-    '## Reviewer notes',
-    '',
-    body || '(none)',
-    '',
-  ].join('\n');
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, out);
-  emitEvent({ type: 'review.written', agent: `reviewer:${model}`, task: g.task.id, to: 'producer', msg: `${g.task.id} reviewed by ${model}: ${verdict}` });
-  return { file: relPosix(REPO_ROOT, file), verdict };
-}
-
-/**
- * No router keys (or the router failed): ask an agent CLI made by another company instead, read-only (otherwise a
- * studio that reviews through agent CLIs gets "503: All channels exhausted"). Order: STUDIO_REVIEWER_TOOL (+ _MODEL), then STUDIO_REVIEW_TOOLS
- * ("codex:gpt-6-sol,grok"), then codex, claude; tools of the builder's family, missing from the
- * PATH or out of quota are skipped.
- */
-const TOOL_FAMILY = { claude: 'anthropic', codex: 'openai', gemini: 'google', grok: 'xai' };
-const TOOL_MODEL_NAME = { claude: 'claude', codex: 'gpt', gemini: 'gemini', grok: 'grok' };
-export function reviewerTools(builder, env = process.env) {
-  const listed = [env.STUDIO_REVIEWER_TOOL ? `${env.STUDIO_REVIEWER_TOOL}${env.STUDIO_REVIEWER_MODEL ? `:${env.STUDIO_REVIEWER_MODEL}` : ''}` : null, ...String(env.STUDIO_REVIEW_TOOLS || '').split(','), 'codex', 'claude'].filter(Boolean).map((x) => x.trim());
-  const seen = new Set();
-  const bfam = modelFamily(builder);
-  return listed.map((x) => {
-    const [tool, ...m] = x.split(':');
-    return { tool, model: m.join(':') || null };
-  }).filter(({ tool, model }) => {
-    if (seen.has(tool) || !TOOL_FAMILY[tool]) return false;
-    seen.add(tool);
-    const fam = model ? modelFamily(model) : TOOL_FAMILY[tool];
-    return bfam === 'unknown' || (fam !== bfam && TOOL_FAMILY[tool] !== bfam);
-  });
-}
-/**
- * Reviews that couldn't happen because every reviewer of another family was out. Kept in studio/reviews/OWED.json with when to
- * try again; the watcher retries each one once that time has passed.
- */
-export const OWED = path.join(REPO_ROOT, 'studio', 'reviews', 'OWED.json');
-export function readOwed() {
-  try {
-    return JSON.parse(fs.readFileSync(OWED, 'utf8')).owed || [];
-  } catch {
-    return [];
-  }
-}
-function writeOwed(list) {
-  fs.mkdirSync(path.dirname(OWED), { recursive: true });
-  writeJson(OWED, { owed: list });
-}
-export async function oweReview(taskId, why, builder) {
-  const { exhaustedUntil } = await import('./budget.mjs');
-  const resets = reviewerTools(builder).map(({ tool }) => exhaustedUntil(tool)).filter(Boolean).sort();
-  const nextTry = resets[0] || new Date(Date.now() + 3600000).toISOString();
-  const list = readOwed().filter((o) => o.task !== taskId);
-  list.push({ task: taskId, at: new Date().toISOString(), why: String(why).slice(0, 300), nextTry });
-  writeOwed(list);
-  emitEvent({ type: 'review.owed', agent: 'reviewer', to: 'producer', task: taskId, msg: `${taskId}: no reviewer of another family answered; the review is owed and will be tried again at ${nextTry.slice(11, 16)} UTC` });
-  return nextTry;
-}
-export function settleOwed(taskId) {
-  const list = readOwed();
-  if (list.some((o) => o.task === taskId)) writeOwed(list.filter((o) => o.task !== taskId));
-}
-/** Owed reviews whose retry time has passed (the watcher starts them). */
-export const dueOwed = (now = Date.now()) => readOwed().filter((o) => Date.parse(o.nextTry) <= now && !(o.tries >= 3));
-export function markTried(taskId) {
-  writeOwed(readOwed().map((o) => (o.task === taskId ? { ...o, tries: (o.tries || 0) + 1, nextTry: new Date(Date.now() + 3600000).toISOString() } : o)));
-}
-
-export async function cliReview(g, messages, { run = spawnSync } = {}) {
-  const { exhaustedUntil, exhaustedFor } = await import('./budget.mjs');
-  const text = messages.map((m) => `${m.role === 'system' ? 'Instructions' : 'Review this'}:\n${m.content}`).join('\n\n');
-  const tried = [];
-  for (const { tool, model } of reviewerTools(g.builder)) {
-    const which = run(process.platform === 'win32' ? 'where' : 'which', [tool], { encoding: 'utf8' });
-    if (which.status !== 0) {
-      tried.push(`${tool}: not installed`);
-      continue;
-    }
-    // The tool:model mark first, then the tool's: one model's 429 doesn't skip the tool's other models. A tool-wide mark
-    // (the tool is out for every model) still does.
-    if (exhaustedUntil(tool) || (model && exhaustedFor(tool, model))) {
-      tried.push(`${tool}: out of quota`);
-      continue;
-    }
-    // Read-only: the reviewer looks and writes a verdict, it never edits the game.
-    const argv = reviewArgv(tool, model, text);
-    // No shell for the tool (harness/launch.mjs), so grok's review text arrives as one argument on
-    // Windows too; text too long for the command line goes by file.
-    const promptAt = argv.indexOf(text);
-    const promptFile = promptAt > 0 ? path.join(REPO_ROOT, '.studio', 'review-prompt.md') : null;
-    if (promptFile) {
-      fs.mkdirSync(path.dirname(promptFile), { recursive: true });
-      fs.writeFileSync(promptFile, text);
-    }
-    const opts = { cwd: REPO_ROOT, encoding: 'utf8', input: ['claude', 'codex'].includes(tool) ? text : undefined, timeout: 15 * 60000, maxBuffer: 32 * 1024 * 1024 };
-    const r = run === spawnSync ? spawnAgentSync(argv, { ...opts, promptAt, promptFile }) : run(argv[0], argv.slice(1), opts);
-    const out = String(r.stdout || '').trim();
-    if (r.status === 0 && out) return { ok: true, model: model || TOOL_MODEL_NAME[tool], content: out, tool };
-    // A reviewer that says it hit its limit is marked out until it resets, so the owed review knows when to retry.
-    // Read the provider's limit line on a failed run, never the review text (a review of budget code that said "quota"
-    // would mark the reviewer out).
-    const { limitLine } = await import('./budget.mjs');
-    const said = limitLine(r.stderr, r.status === 0 ? '' : r.stdout, r.status ?? 1);
-    if (said && run === spawnSync) {
-      const { markExhausted, quotaKeyFor } = await import('./budget.mjs');
-      markExhausted(quotaKeyFor(tool, model), said);
-    }
-    tried.push(`${tool}: exit ${r.status}${r.stderr ? ` (${String(r.stderr).trim().split('\n').pop().slice(0, 120)})` : ''}`);
-  }
-  return { ok: false, error: tried.length ? tried.join('; ') : `no reviewer tool of another family than ${modelFamily(g.builder)} (set STUDIO_REVIEWER_TOOL)` };
-}
-
-/** The read-only command line a review runs a CLI tool with (the text goes on stdin for claude and codex). Shared with review ask. */
-export function reviewArgv(tool, model, text, effort = null) {
-  return tool === 'claude' ? ['claude', '-p', '--output-format', 'text', '--disallowedTools', 'Bash,Edit,Write,MultiEdit,NotebookEdit', ...(model ? ['--model', model] : []), ...(effort ? ['--effort', effort] : [])]
-    : tool === 'codex' ? ['codex', 'exec', '--sandbox', 'read-only', ...(model ? ['-m', model] : []), '-']
-    : tool === 'gemini' ? [tool, '-p', text, '--print-timeout', '900s']
-    : ['grok', '-p', text, ...(model ? ['-m', model] : [])];
-}
-
-/**
- * Who may record a review done outside the harness (a person, grokbot through xAI, a DeepSeek chat): a person,
- * the orchestrator (an agent outside the harness) or a Producer/Director session; never a worker (a launched builder,
- * qa, reviewer … session, or a worker's name in --by or STUDIO_LOCK_OWNER): a worker recording its own review would
- * approve its own work. Returns the refusal, or null.
- */
-export function recordRefusal(by, env = process.env, { workerName = WORKER_NAME, deciders = DECIDER_ROLES } = {}) {
-  const role = String(env.STUDIO_ROLE || '').trim();
-  const owner = String(env.STUDIO_LOCK_OWNER || '').trim();
-  if (role && !deciders.test(role)) return `Refused: a launched ${role} session can't record a review; a person, the orchestrator, or a Producer or Director session can.`;
-  const worker = [owner].find((n) => n && workerName.test(n));
-  if (worker) return `Refused: ${worker} is a worker agent; a person, the orchestrator, or a Producer or Director session records an outside review.`;
-  return null;
-}
-
-/**
- * Record a review somebody else did outside the harness (the cross-family reviewer tools were all out). The family must differ from the implementer's; the file must carry a verdict (the last
- * `VERDICT: APPROVE|CHANGES` or `Verdict: approve|request changes` line). Written to studio/reviews/ with the same
- * header as `npm run review` plus a line naming the outside reviewer, logged, and committed unless noCommit.
- * Returns { ok, file, verdict } or { ok: false, error }.
- */
-export function recordOutsideReview(id, { by, family, file, text: given = null, model = null, implementer = null, noCommit = false, env = process.env, asked = null } = {}) {
-  const no = recordRefusal(by, env);
-  if (no) return { ok: false, error: no };
-  if (!String(by || '').trim()) return { ok: false, error: 'Say who reviewed it: --by <reviewer name>.' };
-  if (!/^[a-z0-9][a-z0-9._-]{1,30}$/i.test(String(family || ''))) return { ok: false, error: 'Say the reviewer\'s model family: --family <xai|deepseek|openai|google|anthropic|…>.' };
-  // `text` instead of a file: the harness-asked review (harness/review-ask.mjs) records its parsed answer here.
-  if (!file && given === null) return { ok: false, error: 'Give the review text: --file <review.md>.' };
-  let text;
-  if (given !== null) text = String(given).replace(/\r\n/g, '\n');
-  else { try { text = fs.readFileSync(path.resolve(file), 'utf8').replace(/\r\n/g, '\n'); } catch (e) { return { ok: false, error: `Can't read ${file}: ${e.code || e.message}` }; } }
-  const g = gather(id, { implementer });
-  if (g.error) return { ok: false, error: g.error };
-  const fam = modelFamily(String(family).toLowerCase());
-  const impl = modelFamily(g.builder);
-  if (fam === 'unknown') return { ok: false, error: `Unknown family "${family}".` };
-  // A same-family review is taken when its text says no other family is available AND none is configured.
-  // The studio's switch (studio/review.json): auto is the rule above, on counts it with either header, off never.
-  const dec = impl !== 'unknown' && fam === impl ? sameFamilyDecision(text, g.builder, env) : null;
-  const sameOk = Boolean(dec?.ok);
-  if (dec && !sameOk) { const w = sameFamilyRefusal(g.builder, env, { text }); return { ok: false, error: `Refused: ${by} (${fam}) is the same family as the builder (${g.builder}, ${impl}); a review from another family is what counts.${w ? ` (${w})` : ''}` }; }
-  const verdicts = [...text.matchAll(/^[ \t>*_#-]*verdict\**\s*:\**\s*(approve[sd]?|lgtm|changes|request(?:ed)? changes|changes requested|reject(?:ed)?)\b/gim)].map((m) => m[1].toLowerCase());
-  if (!verdicts.length) return { ok: false, noVerdict: true, error: `${file || 'the answer'} has no verdict line: end it with "VERDICT: APPROVE" or "VERDICT: CHANGES".` };
-  const verdict = /^(approve|lgtm)/.test(verdicts.at(-1)) ? 'approve' : 'request changes';
-  // Only the header's verdict line carries verdict words, so the done-check reads one answer.
-  const body = scrub((asked ? dropCoverage(text) : text).replace(/^[ \t>*_#-]*verdict\**\s*:.*$/gim, '').trim()).text.replace(VERDICT_WORDS, (w) => (/^appro|^lgtm/i.test(w) ? 'OK' : 'asks for changes'));
-  const date = isoDay();
-  const label = String(model || by).replace(/[^a-z0-9.-]+/gi, '-');
-  const abs = path.join(REPO_ROOT, 'studio', 'reviews', `${date}-${id}-${asked ? 'asked' : 'outside'}-${label}.md`);
-  const out = [
-    `model-family: ${fam}`,
-    `implementer-family: ${impl}`,
-    ...(sameOk ? [dec.header] : []),
-    '',
-    `# Review of ${id}: ${g.task.title}`,
-    '',
-    asked ? `Asked by the harness: ${model} on ${asked.tool} (${fam}), one request with no agent session (npm run review -- ask, run by ${String(env.STUDIO_LOCK_OWNER || asked.by || 'the supervisor').trim()}). Builder: ${g.builder}. Commits: ${g.commits.map((c) => c.hash.slice(0, 7)).join(', ') || '(the lane diff)'}.` : `Outside reviewer: ${by} (${fam}${model ? `, ${model}` : ''}), done outside the harness; recorded by ${String(env.STUDIO_LOCK_OWNER || env.USER || env.USERNAME || 'a person').trim()} with npm run review -- record. Builder: ${g.builder}. Commits: ${g.commits.map((c) => c.hash.slice(0, 7)).join(', ')}.`,
-    ...(asked ? ['via: harness-asked', ...(asked.coverage ? [asked.coverage] : [])] : []),
+    how,
+    ...(coverage ? ['', coverageLine(coverage)] : []),
     '',
     `Verdict: ${verdict}`,
     '',
-    '## Reviewer notes',
+    '## Notes',
     '',
-    body || '(none)',
+    scrub(
+      dropCoverage(body)
+        .replace(/^[ \t>*_#-]*verdict\**\s*:.*$/gim, '')
+        .trim(),
+    ).text || '(none)',
     '',
   ].join('\n');
-  fs.mkdirSync(path.dirname(abs), { recursive: true });
-  fs.writeFileSync(abs, out);
-  const rel = relPosix(REPO_ROOT, abs);
-  emitEvent({ type: 'review.recorded', agent: String(env.STUDIO_LOCK_OWNER || (asked ? 'review-ask' : 'person')), task: id, to: 'producer', msg: asked ? `${id}: the harness asked ${model} (${asked.tool}, ${fam}) for a review and recorded it: ${verdict}` : `${id}: a review by ${by} (${fam}, outside the harness) was recorded: ${verdict}`, meta: { by, family: fam, model, verdict, file: rel, ...(asked ? { via: 'harness-asked', tool: asked.tool, ...(asked.forTask ? { forTask: asked.forTask } : {}) } : {}) } });
-  settleOwed(id);
-  let committed = null;
-  if (!noCommit) {
-    const git = (...a) => spawnSync('git', a, { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8' });
-    const add = git('add', '--', rel);
-    const c = add.status === 0 ? git('commit', '-m', asked ? `Review: ${id} by ${model} (${fam}, asked by the harness on ${asked.tool}): ${verdict}` : `Review: ${id} by ${by} (${fam}, outside the harness): ${verdict}`, '--', rel) : add;
-    committed = c.status === 0;
-    if (!committed) return { ok: true, file: rel, verdict, committed: false, sameFamilyNote: sameOk ? dec.note : '', warn: `written but not committed: ${String(c.stderr || c.stdout).trim().split('\n').slice(-3).join(' | ')}` };
-  }
-  return { ok: true, file: rel, verdict, committed, sameFamilyNote: sameOk ? dec.note : '' };
+  fs.mkdirSync(path.join(REPO_ROOT, REVIEWS), { recursive: true });
+  fs.writeFileSync(path.join(REPO_ROOT, file), text);
+  emitEvent({
+    type: 'review.written',
+    agent: by || `reviewer:${model}`,
+    task: g.task.id,
+    to: 'producer',
+    msg: `${g.task.id} reviewed by ${model || by}: ${verdict}`,
+  });
+  return { ok: true, file, verdict };
 }
 
-/**
- * Who may flip the same-family switch, and how the change is recorded. It loosens a check, so it is judged as a protected
- * decision ('tests') by the harness's one verdict (permission.mjs mayDecide, as for an engine push): a person's terminal,
- * the owner's proxy, a beta-mode agent or outside signer, an outside agent, and a Producer/Director session only where
- * the owner lets them make protected decisions; never a worker session or a worker's name, under any --by. Returns { ok, by, via } or { ok: false, why }.
- */
-export async function sameFamilyActor(by, { env = process.env, root = REPO_ROOT } = {}) {
-  const who = String(by || '').trim();
-  const me = String(env.STUDIO_LOCK_OWNER || '').trim();
-  const actor = actorOf({ env, root });
-  const no = (why) => ({ ok: false, why: `Refused: ${why}. The same-family switch loosens a check: ${SAME_FAMILY_COMMAND.split(' --by')[0]} is for the owner, the overseer or an outside signer; a worker session hands the task back (npm run task -- pause <ID> --note "...") and asks one of them.` });
-  if (actor.tier === 'worker') return no(`${me || (env.STUDIO_ROLE ? `a launched ${env.STUDIO_ROLE} session` : 'this session')} is a worker`);
-  if ((who && !permittedSetter(who)) || (me && !permittedSetter(me))) return no(`${who || me} is a worker name`);
-  // It loosens a check, so it is judged as a protected decision ('tests'): the owner, the owner's stand-ins and outside
-  // agents; a Producer or Director session only with the owner's STUDIO_PRODUCER_APPROVES=protected.
-  const d = mayDecide('tests', actor, { root });
-  if (!d.ok) return no(d.why);
-  // Recorded as the stand-in's own (the proxy, a beta-mode agent, an outside signer), the same way ask.mjs records an answer.
-  let s = null;
-  try { s = (await import('./ask.mjs')).ownerStandIn(env, { by: who, kind: 'board' }); } catch { /* not a stand-in */ }
-  if (s?.refused) return no(s.refused);
-  if (s?.agent) return { ok: true, by: s.agent, via: s.via };
-  const role = String(env.STUDIO_ROLE || '').trim().toLowerCase();
-  const marker = AGENT_SHELL.find((k) => String(env[k] || '').trim());
-  return { ok: true, by: me || who || (role ? `a ${role} session` : marker ? `a coding agent (${marker})` : 'a person'), via: role || (marker || me ? 'outside agent' : 'person') };
+export async function review(id, { model = '', implementer = '', dryRun = false, ask = askModel } = {}) {
+  const g = gather(id, { implementer });
+  if (g.error) return { ok: false, why: g.error };
+  const s = reviewSettings();
+  const use = model || s.model || STRONG;
+  const plan = planParts(g.diff, { cap: CAP, maxParts: s.maxParts || 8, files: g.files, clean: (t) => scrub(t).text });
+  if (dryRun)
+    return { ok: true, message: `Would ask ${use} about ${id}: ${coverageLine(plan.coverage)}, in ${plan.parts.length} request(s)` };
+  const spec = g.files
+    .filter((f) => /^studio\/bible\/systems\/.+\.md$/.test(f) && fs.existsSync(path.join(REPO_ROOT, f)))
+    .map((f) => fs.readFileSync(path.join(REPO_ROOT, f), 'utf8').slice(0, 6000))
+    .join('\n\n');
+  const check = spawnSync(process.execPath, [fileURLToPath(new URL('./done-check.mjs', import.meta.url)), id], {
+    cwd: REPO_ROOT,
+    encoding: 'utf8',
+    timeout: 600000,
+    windowsHide: true,
+  });
+  const facts = harnessFacts(scrub(`${check.stdout || ''}${check.stderr || ''}`).text, g.type);
+  const answers = [];
+  for (let i = 0; i < plan.parts.length; i += 1) {
+    const prompt = partMessages({ task: g.task, type: g.type, builder: g.builder, commits: g.commits.length, plan, spec, i, facts })
+      .map((m) => m.content)
+      .join('\n\n');
+    const r = await ask({ prompt, model: use, cmd: s.command || '', what: `a review of ${id}` });
+    if (!r.ok) return { ok: false, why: `no review: ${r.why}` };
+    answers.push({ text: r.text, model: use, verdict: verdictOf(r.text) });
+  }
+  const r = writeNote(g, {
+    family: modelFamily(use),
+    model: use,
+    body: joinAnswers(plan, answers),
+    coverage: plan.coverage,
+    how: `Reviewer: ${use}, asked by \`npm run review\` in a session of its own. Built by: ${g.builder}. ${g.commits.length} commit(s).`,
+  });
+  return { ...r, message: `${id}: ${r.verdict} from ${use}. ${coverageLine(plan.coverage)}. ${r.file}` };
 }
 
-/** Print form: the setting, who set it and when, and the families configured. */
-export function sameFamilyText({ root = studioRoot(), env = process.env } = {}) {
-  const sw = readSameFamily({ root });
-  const c = configuredFamilies({ root, env });
-  const fams = c.families.length ? c.families.map((f) => `${f} (${c.sources[f].join(', ')})`).join('; ') : 'none found';
-  const meaning = { auto: 'a same-family review counts only with the header and no other family configured', on: 'a same-family review counts (the reviewer still writes the header)', off: 'a same-family review never counts' }[sw.value];
-  return [`Same-family review: ${sw.value}${sw.set ? ` (set by ${sw.by}${sw.at ? ` on ${sw.at.slice(0, 16).replace('T', ' ')} UTC` : ''}${sw.why ? `: ${sw.why}` : ''})` : ' (no studio/review.json: the default)'}: ${meaning}.`, `Families configured: ${fams}.`, `Change it: ${SAME_FAMILY_COMMAND} (${'the owner, the overseer, an outside signer, or a Producer or Director session; never a worker'}).`].join('\n');
-}
-
-/** Set the switch: checks who, writes studio/review.json in the main checkout, one decisions-log line, one review.same_family event. */
-export async function setSameFamily(value, { by, why = '', env = process.env, root = studioRoot() } = {}) {
-  const v = String(value || '').trim().toLowerCase();
-  if (!['on', 'off', 'auto'].includes(v)) return { ok: false, message: 'Say on, off or auto: npm run review -- same-family on|off|auto --by <who> [--why "..."]' };
-  const a = await sameFamilyActor(by, { env, root });
-  if (!a.ok) return { ok: false, message: a.why };
-  if (!String(by || '').trim() && a.via === 'person') return { ok: false, message: 'Say who changed it: --by <name>.' };
-  const was = readSameFamily({ root }).value;
-  const at = new Date().toISOString();
-  const rec = { sameFamily: v, by: a.by, at, why: String(why || '').replace(/\s+/g, ' ').trim().slice(0, 300), ...(a.via !== 'person' ? { via: a.via } : {}) };
-  const f = path.join(root, 'studio', 'review.json');
-  fs.mkdirSync(path.dirname(f), { recursive: true });
-  writeJson(f, rec);
-  const line = `Same-family reviews ${v === 'auto' ? 'back to auto' : v} (was ${was}), set by ${a.by}${a.via !== 'person' ? ` (${a.via})` : ''}${rec.why ? `: ${rec.why}` : ''}`;
-  try { const { logDecision } = await import('./decisions-log.mjs'); logDecision({ action: 'same-family-review', subject: SAME_FAMILY_FILE_REL, by: a.by, as: a.via === 'person' ? 'person' : `agent (${a.via})`, why: `${was} -> ${v}${rec.why ? `: ${rec.why}` : ''}`, undo: { kind: 'text', text: `npm run review -- same-family ${was} --by <name>` }, root }); } catch { /* the file is written; the log is best effort */ }
-  emitEvent({ type: 'review.same_family', agent: a.by, to: 'producer', msg: line, meta: { to: v, was, by: a.by, via: a.via } });
-  return { ok: true, value: v, was, by: a.by, via: a.via, line };
-}
-
-/** One request of a review: the router's reviewer chain, then (not for a chain of its own or routerOnly) an agent CLI. */
-async function reviewPart(g, messages, { chain = null, routerOnly = false } = {}) {
-  const id = g.task.id;
-  // With no router keys at all, go straight to an agent CLI (no 503 card); if the router fails, try one too.
-  const routerReady = chain || getRouterMatrix('reviewer').some((p) => (p.channels || []).length);
-  const r = routerReady ? await routeChatCompletion({ role: 'reviewer', customChain: chain, messages, task: id, maxTokens: 1200 }) : { ok: false, error: 'no router keys for the reviewer' };
-  if (r.ok || chain || routerOnly) return r;
-  const c = await cliReview(g, messages);
-  if (!c.ok) return { ...r, error: `${r.error || 'router failed'}; agent CLIs: ${c.error}` };
-  emitEvent({ type: 'review.cli', agent: `reviewer:${c.tool}`, task: id, msg: `${id} reviewed through ${c.tool} (${r.error ? `router: ${String(r.error).slice(0, 80)}` : 'no router'})` });
-  return c;
-}
-
-// The command line runs in a function, not at top level (a module both imported and run must not await at top level):
-// `review ask` imports harness/review-ask.mjs, which imports this file back, and a top-level await here would leave
-// that import waiting forever (exit 13).
-async function cli() {
-  const argv = process.argv.slice(2);
-  const id = argv.find((a) => /^T-\d+$/.test(a));
-  const flag = flagOf(argv);
-  if (argv[0] === 'same-family') {
-    const word = argv[1] && !argv[1].startsWith('--') ? argv[1] : null;
-    if (!word) { console.log(sameFamilyText()); process.exit(0); }
-    const r = await setSameFamily(word, { by: flag('by'), why: flag('why') || '' }).catch((e) => ({ ok: false, message: `same-family failed: ${e?.message || e}` }));
-    (r.ok ? console.log : console.error)(r.ok ? r.line : r.message);
-    process.exit(r.ok ? 0 : 1);
-  } else if (argv[0] === 'ask') {
-    // The harness asks one model for the review itself (harness/review-ask.mjs).
-    const r = await (await import('./review-ask.mjs')).askCli(argv.slice(1)).catch((e) => ({ code: 1, line: `review ask failed: ${scrub(String(e?.message || e)).text.slice(0, 300)}` }));
-    (r.code ? console.error : console.log)(r.line);
-    process.exit(r.code);
-  } else if (argv[0] === 'record') {
-    const rid = argv.find((a) => /^[A-Z]+-\d+$/.test(a));
-    if (!rid) {
-      console.error('Usage: npm run review -- record <TASK_ID> --by <reviewer name> --family <xai|deepseek|openai|google|anthropic|…> --file <review.md> [--model <m>] [--no-commit]');
-      process.exit(1);
-    }
-    const r = recordOutsideReview(rid, { by: flag('by'), family: flag('family'), file: flag('file'), model: flag('model'), implementer: flag('implementer'), noCommit: argv.includes('--no-commit') });
-    if (!r.ok) { console.error(r.error); process.exit(1); }
-    console.log(`${rid}: ${r.verdict}, recorded from ${flag('by')} (outside the harness). Written to ${r.file}${r.committed ? ' and committed' : r.warn ? `; ${r.warn}` : ''}`);
-    if (r.sameFamilyNote) console.log(`Same-family review ${r.sameFamilyNote}.`);
-    process.exit(r.warn ? 1 : 0);
-  }
-  if (!id) {
-    console.error('Usage: npm run review -- <TASK_ID> [--local] [--implementer <model>] [--dry-run]');
-    process.exit(1);
-  }
-  const g = gather(id, { implementer: flag('implementer') });
-  if (g.error) {
-    console.error(g.error);
-    process.exit(1);
-  }
-  const chain = argv.includes('--local') ? ['ollama-local'] : null;
-  if (argv.includes('--dry-run')) {
-    console.log(`Would send ${id} (${g.commits.length} commits, ${g.plan.coverage.kbSent} KB of diff in ${g.plan.parts.length} request(s), ${g.specs.length} spec) to ${chain ? 'your local Ollama model' : 'the reviewer chain'}; builder ${g.builder} (${modelFamily(g.builder)}).`);
-    process.exit(0);
-  }
-  const facts = harnessFacts(doneSummary(id, { type: g.type }), g.type);
-  const got = [];
-  for (let i = 0; i < g.plan.parts.length; i += 1) {
-    const r = await reviewPart(g, prompt(g, { i, facts }), { chain, routerOnly: argv.includes('--router-only') });
-    if (!r.ok) {
-      const why = r.error || r.attempts?.map((a) => `${a.providerId}: ${a.reason || a.status}`).join('; ');
-      const next = chain ? null : await oweReview(id, why, g.builder);
-      console.error(`No reviewer answered: ${why}${chain ? '\nIs Ollama running (ollama serve) with the model in OLLAMA_MODEL pulled?' : `\nThe review is owed (studio/reviews/OWED.json): the watcher tries again at ${next.slice(11, 16)} UTC.`}`);
-      process.exit(1);
-    }
-    if (modelFamily(r.model) === modelFamily(g.builder)) {
-      console.error(`The reviewer (${r.model}) is the same family as the builder (${g.builder}). Nothing written; use --local or another provider.`);
-      process.exit(1);
-    }
-    got.push({ text: r.content, model: r.model, verdict: firstVerdict(r.content) });
-  }
-  const w = writeReview(g, { model: got[0].model, content: joinAnswers(g.plan, got) });
-  settleOwed(id);
-  console.log(`${id}: ${w.verdict} from ${[...new Set(got.map((x) => x.model))].join(', ')}. ${coverageLine(g.plan.coverage)}. Written to ${w.file}`);
-  process.exit(0);
+/** A review somebody made outside the harness. A worker may not record one: it would approve its own work. */
+export function record(id, { by, family, file, implementer = '', env = process.env }) {
+  const no = (why) => ({ ok: false, why });
+  if (!by || !file) return no('Usage: npm run review -- record <ID> --by <name> --family <name> --file <review.md>');
+  if ((env.STUDIO_ROLE && !DECIDER_ROLES.test(env.STUDIO_ROLE)) || WORKER_NAME.test(env.STUDIO_LOCK_OWNER || ''))
+    return no('Refused: a worker session does not record a review; a person, the Producer or the Director does.');
+  const fam = modelFamily(family);
+  if (!family || fam === 'unknown') return no(`"${family || ''}" is no model family (anthropic, openai, google, xai, deepseek, …).`);
+  const body = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  if (!verdictOf(body)) return no(`${file} has no verdict line: end it with "VERDICT: APPROVE" or "VERDICT: CHANGES".`);
+  const g = gather(id, { implementer });
+  if (g.error) return no(g.error);
+  if (fam === modelFamily(g.builder) && reviewSettings().sameFamily === 'off')
+    return no(`Refused: ${fam} built it too, and studio/review.json has sameFamily off.`);
+  const r = writeNote(g, { family: fam, by, body, how: `Reviewed by ${by} (${fam}) outside the harness. Built by: ${g.builder}.` });
+  return { ...r, message: `${id}: ${r.verdict}, recorded from ${by}. ${r.file}` };
 }
 
 if (isMain(import.meta.url)) {
-  cli().catch((e) => { console.error(`review failed: ${scrub(String(e?.message || e)).text.slice(0, 300)}`); process.exit(1); });
+  const a = process.argv.slice(2);
+  const flag = (k) => (a.includes(`--${k}`) ? a[a.indexOf(`--${k}`) + 1] || '' : '');
+  const id = a.find((x) => /^T-\d+$/.test(x));
+  const o = {
+    model: flag('model'),
+    implementer: flag('implementer'),
+    by: flag('by'),
+    family: flag('family'),
+    file: flag('file'),
+    dryRun: a.includes('--dry-run'),
+  };
+  Promise.resolve(
+    !id
+      ? {
+          ok: false,
+          why: 'Usage: npm run review -- <TASK_ID> [--model <m>] [--dry-run] | record <TASK_ID> --by <name> --family <name> --file <review.md>',
+        }
+      : a[0] === 'record'
+        ? record(id, o)
+        : review(id, o),
+  ).then((r) => {
+    (r.ok ? console.log : console.error)(r.message || r.why);
+    process.exitCode = r.ok ? 0 : 1;
+  });
 }

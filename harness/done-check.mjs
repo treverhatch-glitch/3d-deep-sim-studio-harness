@@ -1,951 +1,314 @@
 #!/usr/bin/env node
 /**
- * harness/done-check.mjs — a task is done when the check for its kind of work passes.
- *
- * `node harness/task.mjs done <ID>` runs this first and refuses while something is missing. `--force` finishes anyway:
- * it writes a task.forced event and queues a P1 check for the Producer.
- *   node harness/done-check.mjs <TASK_ID>    show the type, what is checked and what is missing
- * The type comes from a title prefix (Bug:, Fix, Chore:, Study:, Balance:, Fun:, Playtest:, Review:, Docs:), else from
- * the role (studio/skills/README.md); an owner reclassification (harness/reclassify.mjs) wins. A bug's regression is a
- * seeded test of the game (qa/regressions/README.md). A "bug" whose commits are only tests, docs or config is
- * judged a "change" (harness/type-evidence.mjs). --visual-check or --refs tasks also need visualCheckRows.
+ * harness/done-check.mjs — what "done" means for each kind of task, checked by a script. The kind comes from how the task was added
+ * (task add --type), else from the first word of its title, else from its role.
+ *   node harness/done-check.mjs <TASK_ID>     what is there and what is missing
  */
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { isMain } from './is-main.mjs';
-import { spawnSync } from 'node:child_process';
-import { REPO_ROOT, readRecentEvents, emitEvent } from './event.mjs';
-import { isSha256 } from './hash.mjs';
-import { parseNextQueue } from './task.mjs';
-import { parseReview } from './bible.mjs';
-import { failsBefore, isTestRegression } from '../qa/fails-before.mjs';
-import { ownerType, ownerTypeWords } from './reclassify.mjs';
-import { renderDecision, readVerdict } from './verdict-split.mjs';
-import { crossFamilyApprovals, needsCrossFamilyReview, taskFilesArgs, wholeApprovals } from './core-review.mjs';
-import { sameFamilyRefusal, SAME_FAMILY_RE } from './review-family.mjs';
-import { proofStatus } from './proof.mjs';
-import { listLocks, coveringLock } from './lock.mjs';
-import { overLimits, isGameCode, LIMITS } from '../scripts/check-function-size.mjs';
+import { failsBefore, isTestRegression } from './fails-before.mjs';
 import { judgeRed, readBaseline } from './baseline.mjs';
-import { inLaneCopy, mainRoot } from './worktree.mjs';
-import { isEolOnlyLine, splitPhantom, phantomNote } from './eol-only.mjs';
-import { sizeRuleFor, freeImportLines } from './size-rule.mjs';
-import { judgeFiles, manifestSettings, evidenceWords } from './type-evidence.mjs';
-import { activeGame } from './game.mjs';
-import { isTestPath } from './test-weakening.mjs';
+import { parseReview } from './bible.mjs';
+import { parseNextQueue } from './board.mjs';
+import { enginesCorePaths } from './engine-facts.mjs';
+import { engineTask } from './engine-tracks.mjs';
+import { readRecentEvents, REPO_ROOT } from './event.mjs';
+import { readJson } from './fsafe.mjs';
+import { gitOut, isoDay } from './helpers.mjs';
+import { isMain } from './is-main.mjs';
+import { proofStatus } from './proof.mjs';
 import { regressionHowTo, regressionMissing } from './regression-howto.mjs';
-import { checkResearch, ensureResearchTemplate } from './research.mjs';
-import { runLimitedSync } from './run-limited.mjs';
-import { withHeavy } from './heavy.mjs';
-import { SECRETS } from './studio-cmd.mjs';
-import { engineTask, engineRepo, engineTarget, configuredEngines } from './engine-tracks.mjs';
-import { pathTracks, missingTracks } from './gate-tracks.mjs';
+import { approvals } from './review-notes.mjs';
+import { startedAt, taggedCommits, taskChanges } from './task-changes.mjs';
+import { judgeFiles } from './type-evidence.mjs';
 import { visualCheckRows } from './visual-check.mjs';
-import { anchorCheckRows } from './anchors.mjs';
-import { gitInDirOf, hhmmUtc, isSha40 as isSha, slashRel, fileSafe, isoDay, switchOf } from './helpers.mjs';
-import { landings } from './landings.mjs';
-import { readJson as readJsonAt } from './fsafe.mjs';
 
-/** Which part of the game a task touches (task add --part sim|renderer|both); null when not said. */
-export const partOf = (id) => readRecentEvents(20000).find((e) => e.type === 'task.added' && e.task === id)?.meta?.part || null;
-
-/**
- * Does a review file approve? Judged by its LAST "Verdict:" line (own line, case-insensitive, markdown markers allowed):
- * "approve"/"LGTM" approves; "changes requested", "reject", "blocking" or anything else doesn't. A re-review appended
- * to the first one decides. A file with no Verdict line must name approve/LGTM and none of the refusal words.
- */
-export const reviewApproves = (text) => {
-  const t = String(text || '').replace(/\r\n/g, '\n');
-  const old = () => /\b(approve[sd]?|lgtm)\b/i.test(t) && !/\b(request(ed)? changes|changes requested|reject(ed)?|blocking)\b/i.test(t);
-  const lines = [...t.matchAll(/^[ \t>*_#-]*verdict[ \t*_]*:[ \t*_]*(.*)$/gim)];
-  if (!lines.length) return old();
-  const v = lines[lines.length - 1][1];
-  if (/\b(request(ed)? changes|changes requested|reject(ed)?|blocking)\b/i.test(v)) return false;
-  return /\b(approve[sd]?|lgtm)\b/i.test(v);
+/** The row a train's own full run stands in for. */
+export const FULL_VERIFY = 'Full verify green after the last change';
+export const TYPES = {
+  change: { skill: 'builder', means: 'the work is there, and a full `npm run verify` passed after the last change' },
+  chore: {
+    skill: 'builder',
+    means: 'the work is there, and a full `npm run verify` passed after the last change (no regression to write)',
+  },
+  bug: {
+    skill: 'bug',
+    means:
+      'a regression in qa/regressions/ that fails on the code before the fix and passes with it, a lesson in studio/memory/failures.md, and a green verify',
+  },
+  docs: { skill: 'docs', means: 'a changed .md file, and a green verify' },
+  system: {
+    skill: 'system',
+    means:
+      'a spec in studio/bible/systems/ that ends with "## For the next agent", the change with its tests, a green verify, and an approving review of the whole diff',
+  },
+  balance: {
+    skill: 'balance',
+    means: 'a sweep (studio/balance/latest.md) that has the current value in it, newer than the last change to the game',
+  },
+  fun: { skill: 'playtest', means: 'a report in studio/fun/latest.md, newer than the last change to the game' },
+  playtest: { skill: 'playtest', means: 'a playthrough of the current build' },
+  study: { skill: 'study', means: 'a study.md of 120 words or more under studio/research/' },
+  research: { skill: 'research', means: 'docs/research/<ID>.md with a "Sources" section that has at least one link' },
+  review: { skill: 'review', means: 'a note in studio/reviews/ that names the task or commit and gives a verdict' },
+  direction: {
+    skill: 'direction',
+    means: 'a review in studio/bible/reviews/ with the phase, what it checked, a verdict and the next tasks',
+  },
+  art: { skill: 'art', means: 'designs proposed to the game dev (npm run asset -- propose); approving them is theirs' },
+  none: { skill: '', means: 'nothing to check (coordination work)' },
 };
-
-/** Task types that produce notes, reviews and docs, never game code. */
-export const NO_GAME_CODE_TYPES = ['direction', 'review', 'docs', 'research', 'study'];
-/** Roles whose tasks write notes, reviews and plans, never game code (a title like "Fix …" doesn't change that). */
-export const NO_GAME_CODE_ROLES = ['director', 'reviewer'];
-/**
- * May `task done` skip the game's own checks (the whole game test suite)? Yes when the type is in NO_GAME_CODE_TYPES
- * and every file its lane changes (or claims, or has dirty) is Markdown or under studio/, docs/ or .studio/. Otherwise
- * they run; the docs and board checks always run. Returns { skip, why }. A NO_GAME_CODE_ROLES role is judged the same
- * way unless an owner reclassified it (ownerTyped).
- */
-export function skipGameChecks(type, files, env = process.env, { role = null, ownerTyped = false } = {}) {
-  const byRole = !ownerTyped && NO_GAME_CODE_ROLES.includes(String(role || '').toLowerCase());
-  if (!byRole && !NO_GAME_CODE_TYPES.includes(type)) return { skip: false, why: `a ${type} task can change game code` };
-  const list = [...new Set((files || []).map(slashRel).filter(Boolean))];
-  const code = list.find((f) => !(/\.md$/i.test(f) || /^(studio|docs|\.studio)\//.test(f)));
-  if (code) return { skip: false, why: `it changes ${code}, which isn't a note or doc` };
-  return { skip: true, why: `a ${NO_GAME_CODE_TYPES.includes(type) ? type : `${role}`} task whose ${list.length} changed file(s) are notes, docs or studio records: no game code to test` };
-}
-
-/** The oldest commit tagged with this task (Studio-Task trailer), or null. */
-function firstTaggedCommit(taskId) {
-  const out = git('log', '--reverse', '--format=%H%x09%(trailers:key=Studio-Task,valueonly,separator=%x2C)');
-  if (out === null) return undefined; // not a git checkout
-  const line = out.split('\n').find((l) => (l.split('\t')[1] || '').split(',').map((x) => x.trim()).includes(taskId));
-  return line ? line.split('\t')[0] : null;
-}
-
-// Build, toolchain, CI and dependency work. "build" alone often starts a game task ("Build the stairwell"), so it counts
-// only as a label (Build: / build(deps)), at the end ("Fix the build"), or with a toolchain word.
-const TOOL_WORD = String.raw`(scripts?|pipeline|config\w*|toolchain|tooling|cache|deps|dependencies|break(s|age)?|broke|broken|errors?|failures?|fail(s|ed|ing)?|warnings?|red|again|(is|was)\s+(broken|red|failing|slow)|on\s+(windows|linux|mac\w*|node|ci|ubuntu|github))\b`;
-const CHORE_START = new RegExp(String.raw`^(chore|toolchain|tooling|infra|ci|deps|dependencies)\b|^build\s*[:([]|^build\s+${TOOL_WORD}`, 'i');
-const CHORE_FIX = new RegExp(String.raw`^fix(es|ed|ing)?\b[\s:]*((the|a)\s+)?((ci|toolchain|tooling|deps|dependencies)\b|build(?=\s*$|\s*[:;,.!()[\]—–-]|\s+${TOOL_WORD}))`, 'i');
-/** A [chore] tag in the title, or "type: chore" in the task's detail (the board keeps none; callers may pass one). */
-const choreTagged = (task) => /\[chore(:[^\]]*)?\]/i.test(String(task?.title || '')) || /(^|\n)\s*type\s*:\s*chore\b/im.test(String(task?.detail || ''));
-
-/**
- * The subject of a "Fix …"/"Bug …" title (what is being fixed): the title up to the first separator (" — ", " – ",
- * " - ", ";", "(", "[") or reference word (see, per, ref, refs, cf, via). A "see x.md" reference doesn't make a docs task;
- * "Fix: typo in docs/X.md" keeps the .md in its subject and stays docs.
- */
-export const docsFixSubject = (title) => String(title || '').split(/\s+[—–-]\s+|\s*[;([]|\b(?:see|per|refs?|cf|via)\b/i)[0];
-const isDocsFix = (title) => /^(bug|fix)\b/i.test(title) && /\b(docs?[- ]gate|check-docs|[\w/-]+\.md)\b/i.test(docsFixSubject(title));
-
-const PREFIX = [
-  // A rescue of a task stopped by its budget (harness/rescue.mjs).
-  [/^rescue:/i, 'rescue'],
-  [/^check forced done\b/i, 'none'],
-  // A bug in the docs (the docs gate, a .md file) closes like a docs task, not with a sim replay, but only when the docs
-  // are what is being fixed (the title's docsFixSubject), not a "see <file>.md" reference.
-  [{ test: (title) => isDocsFix(title) }, 'docs'],
-  // "Fix the build", "Fix CI", "Fix toolchain", "Fix deps" are chores: no regression to replay. Other "Fix …" is a bug.
-  [CHORE_FIX, 'chore'],
-  [CHORE_START, 'chore'],
-  [/^(bug|fix)\b/i, 'bug'],
-  [/^system\b/i, 'system'],
-  [/^study\b/i, 'study'],
-  // A research write-up with its sources (harness/research.mjs).
-  [/^research\b/i, 'research'],
-  [/^balance\b/i, 'balance'],
-  [/^fun\b/i, 'fun'],
-  [/^playtest\b/i, 'playtest'],
-  [/^review\b/i, 'review'],
-  [/^docs?\b/i, 'docs'],
+const TITLES = [
+  [/^(?:fix\b.*\b(?:docs?|readme|\w+\.md)$|docs?\b)/i, 'docs'],
+  [/^(?:fix (?:the )?(?:build|ci|toolchain|deps|dependencies)|chore|build|ci|bump|upgrade)\b/i, 'chore'],
+  [/^(?:bug|fix)\b/i, 'bug'],
   [/^director review\b/i, 'direction'],
-  [/^art\b/i, 'art'],
-  [/^(plan|sign the game bible)\b/i, 'none'],
+  [/^(?:plan|sign the game bible|check forced done)\b/i, 'none'],
+  [/^(system|study|research|balance|fun|playtest|review|art)\b/i, null],
 ];
-const BY_ROLE = {
+const ROLES = {
   producer: 'none',
   human: 'none',
-  builder: 'change',
-  'asset-3d': 'change',
-  'qa-playtester': 'playtest',
+  planner: 'none',
   playtester: 'playtest',
-  'designer-calibrator': 'balance',
   balancer: 'balance',
   'fun-tester': 'fun',
   reviewer: 'review',
   'reference-scout': 'study',
-  director: 'direction',
   rnd: 'study',
-  planner: 'none',
+  director: 'direction',
   art: 'art',
-  artist: 'art',
-  'art-director': 'art',
 };
+const CODE_TYPES = ['change', 'bug', 'chore', 'docs', 'system'];
 
-export const TYPES = {
-  change: { skill: 'studio/skills/builder.md', means: 'changes exist for the task, and a full `npm run verify` passed after the last of them' },
-  chore: { skill: 'studio/skills/builder.md', means: 'build, toolchain, CI or dependency work: changes exist for the task, and a full `npm run verify` passed after the last of them (no regression)' },
-  bug: { skill: 'studio/skills/bug.md', means: 'a regression that fails on the code before the fix (a seeded test of the game, "kind": "test", that passes with the fix), a lesson naming the bug, the fix committed with the task\'s tag, and a green verify after the last change' },
-  balance: { skill: 'studio/skills/balance.md', means: 'a sweep of the current tuning, newer than the last game change; a person picks the number' },
-  fun: { skill: 'studio/skills/playtest.md', means: 'a fun report newer than the task start and the last game change' },
-  playtest: { skill: 'studio/skills/playtest.md', means: 'a playtest report on the current build with seed, ticks, hash, and the failing tick if it failed' },
-  study: { skill: 'studio/skills/study.md', means: 'a study.md of 120+ words under studio/research/, written after the task started' },
-  research: { skill: 'studio/skills/research.md', means: 'a write-up at docs/research/<ID>.md (or the game\'s docs/research/) with a Sources section holding at least one link; the template (question, sources, findings, unverified, recommendation) is written at task start' },
-  review: { skill: 'studio/skills/review.md', means: 'a review note naming the task or commit it reviewed, with a verdict' },
-  docs: { skill: 'studio/skills/docs.md', means: 'a changed .md file, and a full `npm run verify` after the last change' },
-  direction: { skill: 'studio/skills/direction.md', means: 'a dated review in studio/bible/reviews/ since the task started, naming the phase, what it checked, a verdict, and next tasks' },
-  system: { skill: 'studio/skills/system.md', means: 'a spec with a hand-off in studio/bible/systems/, the sim change with a scenario in qa.mjs and updated goldens, a playtest of the current build, a green verify after the last change, and an approving review from another model family' },
-  art: { skill: 'studio/skills/art.md', means: 'designs proposed for the game dev since the task started (npm run art -- propose); approving them is the dev\'s call, not part of done' },
-  rescue: { skill: 'studio/skills/rescue.md', means: 'studio/rescues/<the stuck task>.md written since the rescue started, with a Diagnosis of 40+ words and one Decision: retry, split (smaller tasks naming the stuck task are queued) or needs-person' },
-  none: { skill: null, means: 'nothing to check (coordination work)' },
-};
-
-/** The type the title (or, failing that, the role) gives: { type, by: 'title' | 'role' }. */
-function titleRule(task) {
-  const title = String(task?.title || '');
-  // A [chore] tag retypes a "Fix …" or a plain build task, never a review, study, rescue...
-  const tagged = choreTagged(task);
-  for (const [re, type] of PREFIX) if (re.test(title)) return { type: type === 'bug' && tagged ? 'chore' : type, by: 'title' };
-  const byRole = BY_ROLE[task?.role] || 'change';
-  return { type: byRole === 'change' && tagged ? 'chore' : byRole, by: 'role' };
-}
-/** The type the title (or the role) gives, ignoring any owner reclassification. */
-export const titleType = (task) => titleRule(task).type;
-
-/**
- * The task's type and where it comes from: { type, source, owner, ignored }. An owner reclassification
- * (harness/reclassify.mjs) wins; one that doesn't count (unsigned, set by an agent's commit, not committed yet) is
- * named in `ignored` and the title decides.
- */
+const metaOf = (id) => readRecentEvents(50000).findLast((e) => e.type === 'task.added' && e.task === id)?.meta || {};
+/** { type, source }. */
 export function typeOf(task) {
-  const rule = titleRule(task);
-  let o = null;
-  try { o = task?.id ? ownerType(task.id) : null; } catch { o = null; }
-  if (o?.type) return { type: o.type, source: ownerTypeWords(o), owner: o, ignored: null, titleType: rule.type };
-  return { type: rule.type, source: rule.by === 'title' ? 'from its title' : `from its role (${task?.role || 'none'})`, owner: null, ignored: o?.ignored || null, titleType: rule.type };
-}
-
-/**
- * The type the task's own diff gives when it overrides a title/role "bug": { type: 'change', source, files, kinds }, or
- * null (owner record, not a bug, no commits yet, or a game-logic file changed). Writes one task.type.evidence event
- * per task and file set (emit: false skips it). ch: taskChanges() when the caller has it.
- */
-export function evidenceType(task, typed = typeOf(task), { since = null, ch = null, emit = true, env = process.env } = {}) {
-  if (!task?.id || typed.owner || typed.type !== 'bug') return null;
-  let changes = ch;
-  try { changes ||= taskChanges(task.id, since ?? startedAt(task.id)); } catch { return null; }
-  if (!changes?.commits?.length || !changes.files?.length) return null;
-  let game = null;
-  try { game = activeGame().name || null; } catch { game = null; }
-  const j = judgeFiles(changes.files, { settings: manifestSettings(REPO_ROOT, game), exists: (f) => fs.existsSync(abs(f)) });
-  if (!j.onlyNonLogic) return null;
-  const words = evidenceWords(j.kinds);
-  const files = [...j.kinds.test, ...j.kinds.docs, ...j.kinds.config].sort();
-  if (emit) {
-    try {
-      const key = files.join('\n');
-      const seen = readRecentEvents(20000).some((e) => e.type === 'task.type.evidence' && e.task === task.id && (e.meta?.files || []).join('\n') === key);
-      if (!seen) emitEvent({ type: 'task.type.evidence', agent: 'done-check', task: task.id, msg: `${task.id}: judged a "change" task, not a "bug" (${typed.source}): ${words}; no regression replay needed (an owner's npm run task -- type ${task.id} bug outranks this)`.slice(0, 600), meta: { from: 'bug', to: 'change', titleType: typed.titleType, evidence: words, files: files.slice(0, 50) } });
-    } catch { /* the decision stands without its event */ }
+  const set = metaOf(task?.id).type;
+  if (TYPES[set]) return { type: set, source: 'set when it was added' };
+  for (const [rx, type] of TITLES) {
+    const m = rx.exec(task?.title || '');
+    if (m) return { type: type || m[1].toLowerCase(), source: 'from its title' };
   }
-  return { type: 'change', source: `evidence: ${words}`, files, kinds: j.kinds };
+  return { type: ROLES[task?.role] || 'change', source: `from its role (${task?.role || 'none'})` };
 }
-
-export function taskType(task) {
-  return typeOf(task).type;
-}
-export const doneMeans = (task) => TYPES[taskType(task)]?.means; // what "done" asks of this task, in words
-
-/**
- * When the work started: the first task.start since the task was last finished or reopened, else when it was queued,
- * else 0. The first, not the last, so a task handed back and picked up again keeps the earlier work.
- */
-export function startedAt(taskId) {
-  const events = readRecentEvents(20000);
-  let added = 0;
-  let first = 0;
-  let boundary = 0;
-  for (const e of events) {
-    if (e.task !== taskId) continue;
-    const at = Date.parse(e.ts) || 0;
-    if (e.type === 'task.added' && !added) added = at;
-    if (e.type === 'task.done' || e.type === 'task.forced' || e.type === 'task.reopened') {
-      first = 0;
-      boundary = at;
-    }
-    else if (e.type === 'task.start' && !first) first = at;
-  }
-  return first || boundary || added;
-}
+export const taskType = (task) => typeOf(task).type;
+export const doneMeans = (task) => TYPES[taskType(task)].means;
 
 const abs = (rel) => path.join(REPO_ROOT, rel);
-const mtime = (rel) => {
-  try {
-    return fs.statSync(abs(rel)).mtimeMs;
-  } catch {
-    return -1;
+const text = (rel) => (fs.existsSync(abs(rel)) ? fs.readFileSync(abs(rel), 'utf8') : '');
+const mtime = (rel) => fs.statSync(abs(rel), { throwIfNoEntry: false })?.mtimeMs || 0;
+const words = (t) => (t.match(/[\p{L}\p{N}]{2,}/gu) || []).length;
+/** The files under a folder whose name matches, written since. */
+const written = (dir, rx, since) =>
+  (fs.existsSync(abs(dir)) ? fs.readdirSync(abs(dir), { recursive: true }) : [])
+    .map((f) => `${dir}/${String(f).replace(/\\/g, '/')}`)
+    .filter((f) => rx.test(f) && !/readme\.md$/i.test(f) && mtime(f) >= since);
+const gameChangedAt = () => Number(gitOut(REPO_ROOT, 'log', '-1', '--format=%ct', '--', 'game', 'engine')) * 1000 || 0;
+
+/** Why the last full verify does not cover this work, or ''. It must be of this very commit, on a clean tree. */
+export function verifyWhy(id, { lastAt = 0 } = {}) {
+  const owner = process.env.STUDIO_LOCK_OWNER;
+  const run =
+    (/^[\w.-]+$/.test(owner || '') && readJson(abs(`.studio/gates/${owner}-full.json`), null)) ||
+    readJson(abs('.studio/gates-last-full.json'), null);
+  if (!run) return 'no full `npm run verify` has been recorded';
+  if (run.partial) return 'the last verify was a part of it (--only); run the full `npm run verify`';
+  if (Date.parse(run.at) < lastAt)
+    return `your files changed after the last full verify (${String(run.at).slice(11, 16)} UTC); run it again`;
+  const head = gitOut(REPO_ROOT, 'rev-parse', 'HEAD');
+  if (head && run.head !== head)
+    return `the last verify ran on commit ${String(run.head || '?').slice(0, 8)}, not on this one (${head.slice(0, 8)}); run it again`;
+  if (run.dirty)
+    return 'the last verify ran with uncommitted changes, so it tested something other than this commit; commit, then run it again';
+  const red = (run.rows || []).filter((r) => r.required && !r.ok);
+  const base = red.length ? readBaseline(id) : null;
+  // What was red already when the task was claimed is not held against it.
+  const fresh = base ? judgeRed(run.rows, base).fresh : red;
+  return fresh.length
+    ? `the last verify failed: ${fresh.map((f) => `${f.id}${f.failures?.length ? ` (${f.failures.slice(0, 3).join('; ')})` : ''}`).join(', ')}`
+    : '';
+}
+
+/** A bug's own rows: a test that catches it, shown to fail before the fix, and what was learned. */
+function bugRows(task, since, row) {
+  const whole = (j) => isTestRegression(j) && Number.isInteger(j.seed) && j.test?.file && j.test?.name;
+  const found = written('qa/regressions', /\.json$/, since).map((f) => ({ f, j: readJson(abs(f), {}) }));
+  const regs = found.filter((x) => whole(x.j));
+  const short = found.filter((x) => !whole(x.j)).map((x) => `${x.f} misses ${regressionMissing(x.j).join(', ')}`);
+  const fix = taggedCommits(task.id).at(-1)?.hash;
+  row(
+    'Regression saved (a seeded test of the game)',
+    regs.length,
+    `no regression in qa/regressions/ since this task started${short.length ? `; ${short.join('; ')}` : ''}. ${regressionHowTo(task.id, { fix }).join(' ')}`,
+  );
+  if (regs.length) {
+    const tried = fix
+      ? regs.map((x) => failsBefore(abs(x.f), `${fix}^`))
+      : [{ ok: false, why: `no commit is tagged Studio-Task: ${task.id} yet: commit the fix first` }];
+    row(
+      'Regression fails on the code before the fix',
+      tried.some((r) => r.ok),
+      tried.map((r) => r.why).join('; '),
+    );
   }
+  const heads = text('studio/memory/failures.md').match(/^### .+$/gm) || [];
+  row(
+    'Lesson written in studio/memory/failures.md',
+    heads.some(
+      (h) =>
+        h.includes(task.id) ||
+        regs.some((x) => x.j.id && h.includes(x.j.id)) ||
+        (/\[(\d{4}-\d\d-\d\d)\]/.exec(h)?.[1] >= isoDay(since) && mtime('studio/memory/failures.md') >= since),
+    ),
+    `no "### " heading in studio/memory/failures.md names ${task.id} or is dated since the task started: symptom, cause, how it was found, the fix`,
+  );
+}
+
+const NOTES = {
+  balance(_task, since, row) {
+    const f = 'studio/balance/latest.md';
+    row('A sweep since the task started', mtime(f) >= since, 'no sweep since this task started (npm run tune -- sweep --write)');
+    row('It has the current value in it', /\(current\)/.test(text(f)), 'the sweep has no "(current)" row');
+    row('It is newer than the last change to the game', mtime(f) >= gameChangedAt(), 'the game changed after the sweep; run it again');
+  },
+  fun(_task, since, row) {
+    row(
+      'A fun report since the task started',
+      mtime('studio/fun/latest.md') >= Math.max(since, gameChangedAt()),
+      'write what you saw and felt on the current build in studio/fun/latest.md',
+    );
+  },
+  playtest(_task, since, row) {
+    row(
+      'A playthrough of the current build',
+      written('.studio/playthroughs', /./, Math.max(since, gameChangedAt())).length,
+      'nobody played the current build since this task started (npm run playthrough)',
+    );
+  },
+  study(_task, since, row) {
+    row(
+      'A study.md of 120 words or more',
+      written('studio/research', /study\.md$/, since).some((f) => words(text(f)) >= 120),
+      'no study.md of 120 words under studio/research/ since this task started: the findings and the tasks they lead to',
+    );
+  },
+  research(task, _since, row) {
+    const f = `docs/research/${task.id}.md`;
+    row(`The write-up at ${f}`, words(text(f)) >= 60, 'no write-up yet: the question, what was found, what is not verified, the sources');
+    row(
+      'Its "Sources" section has a link',
+      /^#+\s*sources\b[\s\S]*https?:\/\//im.test(text(f)),
+      'list each source with its link under "## Sources"',
+    );
+  },
+  review(_task, since, row) {
+    const notes = written('studio/reviews', /\.md$/, since).map(text);
+    row(
+      'A review note that names the task or commit it is about',
+      notes.some((t) => /\bT-\d+\b|\b[0-9a-f]{7,40}\b/.test(t)),
+      'no such note in studio/reviews/ since this task started',
+    );
+    row(
+      'It gives a verdict',
+      notes.some((t) => /^[ \t>*_#-]*verdict[ \t*_]*:/im.test(t)),
+      'the note has no "Verdict:" line (approve, request changes)',
+    );
+  },
+  direction(_task, since, row) {
+    const all = written('studio/bible/reviews', /\.md$/, since)
+      .map((f) => parseReview(abs(f)))
+      .filter(Boolean);
+    row('A review in studio/bible/reviews/', all.length, 'no review since this task started (npm run bible -- review)');
+    row(
+      'With the phase, what it checked, a verdict and next tasks',
+      all.some((r) => r.phase && r.verdict && /pillar:|layer:/i.test(r.checked) && r.next),
+      'it needs "Phase: 1|2|3", "Checked: pillar:… layer:…", "Verdict: on course|drifting|off course|phase-ready" and a "## Next" list',
+    );
+  },
+  art(task, since, row) {
+    const mine = (readJson(abs('studio/art/designs.json'), {})?.designs || []).filter(
+      (d) => d.task === task.id || Date.parse(d.at) >= since,
+    );
+    row(
+      'Designs proposed to the game dev',
+      mine.length,
+      'no design proposed since this task started (npm run asset -- propose <file> --title "…")',
+    );
+  },
+  none() {},
 };
-function filesUnder(rel, test, deep = false) {
-  const dir = abs(rel);
-  if (!fs.existsSync(dir)) return [];
-  const out = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const child = path.posix.join(rel, entry.name);
-    if (entry.isDirectory() && deep) out.push(...filesUnder(child, test, deep));
-    else if (entry.isFile() && test(entry.name, child)) out.push(child);
-  }
-  return out;
-}
-const newestSince = (files, since) => files.filter((f) => mtime(f) >= since);
 
-// ---- what changed, and when ----
-// The harness's own records (the harness-task queue a forced done adds to, pending reviews, holds) are no task's change.
-const BOOKKEEPING = /^(package-lock\.json$|\.studio\/|studio\/(task-types\.json$|HARNESS-TASKS\.md$|pending-review\.json$|task-holds\.json$|proposed\.json$|proof-debt\.json$|NEXT\.md|CURRENT_TASK\.md|handoffs\/|meetings\/|producer\/|game\/|memory\/retros\/|harness-notes\/|proof\/)|qa\/reports\/)/;
-const WORK_DIRS = ['src', 'harness', 'qa', 'scripts', 'tools', 'docs', 'studio'];
-const git = (...args) => {
-  const r = spawnSync('git', args, { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8' });
-  return r.status === 0 ? r.stdout : null;
-};
-function walkSince(rel, since, out, depth = 0) {
-  const dir = abs(rel);
-  if (depth > 6 || !fs.existsSync(dir)) return;
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (e.name === 'node_modules' || e.name.startsWith('.')) continue;
-    const child = path.posix.join(rel, e.name);
-    if (e.isDirectory()) walkSince(child, since, out, depth + 1);
-    else if (!BOOKKEEPING.test(child) && mtime(child) >= since) out.push(child);
-  }
-}
-/** Evidence that work happened for this task: commits tagged with it (any time), untagged commits since the start, or edits on disk. */
-export function taskChanges(taskId, since) {
-  const files = new Set();
-  const committed = new Set();
-  let lastAt = 0;
-  // The newest change, so a stale verify can say what made it stale.
-  let last = null;
-  const bump = (at, what) => { if (at >= lastAt) { lastAt = at; last = { at, ...what }; } };
-  const eolSkipped = [];
-  const base = taskBase(taskId);
-  const afterBase = base ? new Set((git('rev-list', `${base}..HEAD`) || '').split('\n').filter(Boolean)) : null;
-  const log = git('log', `--since=${Math.floor(since / 1000) - 1}`, '--format=%x1e%H%x09%ct%x09%(trailers:key=Studio-Task,valueonly,separator=%x2C)', '--name-only');
-  const commits = [];
-  if (log !== null) {
-    for (const block of log.split('\x1e').slice(1)) {
-      const [head, ...names] = block.trim().split('\n');
-      const [hash, ct, tasks] = head.split('\t');
-      const tagged = (tasks || '').split(',').map((x) => x.trim()).filter(Boolean);
-      if (tagged.length && !tagged.includes(taskId)) continue; // someone else's task
-      // Untagged commits count when made after the task started: after its start commit when recorded (git keeps
-      // whole seconds, so a commit can share the start's second), else by time.
-      if (!tagged.length && (afterBase ? !afterBase.has(hash) : Number(ct) * 1000 < since)) continue;
-      const touched = names.filter((n) => n && !BOOKKEEPING.test(n));
-      if (!touched.length) continue;
-      commits.push({ hash, at: Number(ct) * 1000, tagged: tagged.includes(taskId) });
-      touched.forEach((n) => { files.add(n); committed.add(n); });
-      bump(Number(ct) * 1000, { kind: 'commit', hash, file: touched[0], tagged: tagged.includes(taskId) });
-    }
-    // Work committed for this task before its latest start (handed back, then picked up) still counts.
-    const seen = new Set(commits.map((c) => c.hash));
-    const tagged = git('log', '-n2000', '--format=%x1e%H%x09%ct%x09%(trailers:key=Studio-Task,valueonly,separator=%x2C)', '--name-only') || '';
-    for (const block of tagged.split('\x1e').slice(1)) {
-      const [head, ...names] = block.trim().split('\n');
-      const [hash, ct, tasks] = head.split('\t');
-      if (seen.has(hash) || !(tasks || '').split(',').map((x) => x.trim()).includes(taskId)) continue;
-      const touched = names.filter((n) => n && !BOOKKEEPING.test(n));
-      if (!touched.length) continue;
-      commits.push({ hash, at: Number(ct) * 1000, tagged: true, earlier: true });
-      touched.forEach((n) => { files.add(n); committed.add(n); });
-      bump(Number(ct) * 1000, { kind: 'commit', hash, file: touched[0], tagged: true });
-    }
-    const status = git('status', '--porcelain') || '';
-    // Another agent's uncommitted work in its own claimed folder isn't this task's change.
-    const locks = listLocks();
-    const mine = locks.find((l) => l.key === `task:${taskId}`)?.owner || null;
-    for (const line of status.split('\n').filter(Boolean)) {
-      const f = line.slice(3).replace(/^"|"$/g, '').split(' -> ').pop();
-      if (BOOKKEEPING.test(f)) continue;
-      const held = coveringLock(f, locks);
-      if (held && held.owner !== mine) continue;
-      const m = mtime(f);
-      if (m >= since) {
-        // A tracked file whose only difference is line endings isn't a change.
-        if (isEolOnlyLine(REPO_ROOT, line)) { eolSkipped.push(f); continue; }
-        files.add(f);
-        bump(m, { kind: 'file', file: f });
-      }
-    }
-  } else {
-    // Not a git checkout: fall back to files modified since the task started.
-    const out = [];
-    for (const d of WORK_DIRS) walkSince(d, since, out);
-    out.forEach((f) => {
-      files.add(f);
-      bump(mtime(f), { kind: 'file', file: f });
-    });
-  }
-  return { files: [...files], committed: [...committed], commits, lastAt, last, eolSkipped };
-}
-/** The commit a task started from (recorded on its first task.start since it was last finished or reopened). */
-export function taskBase(taskId) {
-  let base = null;
-  for (const e of readRecentEvents(20000)) {
-    if (e.task !== taskId) continue;
-    if (e.type === 'task.done' || e.type === 'task.forced' || e.type === 'task.reopened') base = null;
-    else if (e.type === 'task.start' && !base && e.meta?.head) base = e.meta.head;
-  }
-  return base;
-}
-
-const isAncestor = (a, b) => spawnSync('git', ['merge-base', '--is-ancestor', a, b], { windowsHide: true, cwd: REPO_ROOT }).status === 0;
-/** The studio's main branch as this checkout can name it (a lane copy: the main checkout's branch), never HEAD's own. */
-function studioMainBranches() {
-  const own = (git('symbolic-ref', '-q', '--short', 'HEAD') || '').trim();
-  const names = [];
-  try {
-    if (inLaneCopy()) names.push(spawnSync('git', ['symbolic-ref', '-q', '--short', 'HEAD'], { windowsHide: true, cwd: mainRoot(), encoding: 'utf8' }).stdout.trim());
-  } catch {
-    // no main checkout to ask
-  }
-  names.push('main', 'origin/main');
-  return [...new Set(names.filter((n) => n && n !== own && n !== `origin/${own}`))];
-}
-/**
- * The commit a task's growth is measured from: its start commit, unless its branch has since taken in the studio's main
- * branch (merge or rebase): then the merge-base of HEAD and main, so what came from main isn't the task's growth. Only
- * a merge-base at or after the start counts; on main itself, or with no main, the start commit.
- */
-export function sizeBase(taskId) {
-  const base = taskBase(taskId);
-  if (!base) return null;
-  let best = base;
-  for (const ref of studioMainBranches()) {
-    const mb = (git('merge-base', 'HEAD', ref) || '').trim();
-    if (isSha(mb) && mb !== best && isAncestor(best, mb)) best = mb;
-  }
-  return best;
-}
-
-/**
- * An anonymous function is named by its line, so lines inserted above an unchanged one would make it look new. It is
- * matched with the old version by its stable key (codeindex: the describe/it titles and calls around it, nth
- * occurrence), else by the most lines in common (at least half of the old body).
- */
-function matchAnonymous(x, was, used, nowText, beforeText) {
-  const olds = was.filter((y) => y.kind === 'function' && y.key && !used.has(y));
-  let old = olds.find((y) => y.key === x.key);
-  if (!old && beforeText !== null) {
-    const body = (text, a, b) => text.split('\n').slice(a - 1, b).map((l) => l.trim()).filter(Boolean);
-    const mine = new Set(body(nowText, x.start, x.end));
-    let best = 0;
-    for (const y of olds) {
-      const theirs = body(beforeText, y.start, y.end);
-      const share = theirs.length ? theirs.filter((l) => mine.has(l)).length / theirs.length : 0;
-      if (share >= 0.5 && share > best) { best = share; old = y; }
-    }
-  }
-  if (old) used.add(old);
-  return old || null;
-}
-
-/**
- * The size ratchet: game functions and files over the limit (scripts/check-function-size.mjs) that this task made
- * bigger, or created. Ones already that big that didn't grow are left to a split task. Compared with sizeBase. Null
- * when the start commit isn't known.
- */
-export function sizeGrowth(taskId, files, info = null) {
-  const base = sizeBase(taskId);
-  if (!base) return null;
-  const limits = LIMITS();
-  const out = [];
-  // The game's "sizeRule" (harness/size-rule.mjs), as committed on the studio's main branch, else at the base.
-  const ruleRef = studioMainBranches().find((b) => git('rev-parse', '--verify', '--quiet', `${b}^{commit}`)) || base;
-  const cache = new Map();
-  const ignored = new Set();
-  for (const f of files.filter((x) => isGameCode(x) && /\.(m?js|cjs|jsx|tsx?|gd)$/i.test(x) && fs.existsSync(abs(x)))) {
-    const rule = sizeRuleFor(f, ruleRef, limits, cache);
-    for (const w of rule.ignored) ignored.add(w);
-    let before = null;
-    const r = spawnSync('git', ['show', `${base}:${f}`], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-    if (r.status === 0) before = r.stdout;
-    let now, was;
-    try {
-      now = overLimits(f, fs.readFileSync(abs(f), 'utf8'), limits);
-      was = before === null ? [] : overLimits(f, before, limits);
-    } catch (err) {
-      if (err.code !== 'STUDIO_NO_PARSER') throw err;
-      out.push(`${f}: the size check ${err.message}`);
-      continue;
-    }
-    const used = new Set();
-    let free = null;
-    for (const x of now) {
-      const old = x.key ? matchAnonymous(x, was, used, fs.readFileSync(abs(f), 'utf8'), before) : was.find((y) => y.kind === x.kind && y.name === x.name && y.unit === x.unit);
-      if (x.kind === 'file' && (rule.exempt || rule.importLinesFree)) {
-        // An exempt file has a hard cap instead of the no-growth rule; import-only lines added don't count.
-        const text = fs.readFileSync(abs(f), 'utf8');
-        const lines = text.split('\n').length;
-        const kb = Buffer.byteLength(text) / 1024;
-        if (rule.exempt) {
-          const over = lines > rule.cap.lines ? `${lines} lines, over the hard cap of ${rule.cap.lines}` : kb > rule.cap.kb ? `${Math.round(kb)} KB, over the hard cap of ${rule.cap.kb} KB` : null;
-          const wasLines = before === null ? 0 : before.split('\n').length;
-          if (over && (lines > wasLines || before === null)) out.push(`${f} is ${over} for a file exempt from the no-growth rule (${rule.source} "sizeRule"): split it (one module per entry, studio/rules/lanes.md)`);
-          else if (info) info.push(`${f} is exempt from the no-growth rule (${rule.source}): ${lines} of at most ${rule.cap.lines} lines`);
-          continue;
-        }
-        if (free === null) free = freeImportLines(base, f);
-        if (free.lines || free.bytes) {
-          const size = x.unit === 'lines' ? x.size - free.lines : Math.round((Buffer.byteLength(text) - free.bytes) / 1024);
-          if (size <= x.limit || (old && size <= old.size)) {
-            if (info) info.push(`${f}: ${free.lines} added import line(s) not counted (${rule.source} "sizeRule": importLinesFree)`);
-            continue;
-          }
-          if (!old || size > old.size) out.push(`${f} is ${x.size} ${x.unit}${old ? ` (was ${old.size})` : ''}, over the limit of ${x.limit}, ${size} without the ${free.lines} added import line(s) ${rule.source} lets through`);
-          continue;
-        }
-      }
-      if (!old || x.size > old.size) out.push(`${f}${x.kind === 'function' ? ` ${x.key ? `${x.name.replace(/\)$/, '')}: ${x.key})` : `${x.name}()`}` : ''} is ${x.size} ${x.unit}${old ? ` (was ${old.size})` : ''}, over the limit of ${x.limit}`);
-    }
-  }
-  if (out.length && ignored.size) out.push(...[...ignored].map((w) => `note: ${w}`));
-  return out;
-}
-
-/** The size-growth items for a message: all of them up to 10; past that, 10, "and N more", and where the full list is. */
-export function sizeList(taskId, grew, max = 10) {
-  if (grew.length <= max) return `${grew.length > 1 ? `${grew.length} items: ` : ''}${grew.join('; ')}`;
-  const rel = `.studio/size-growth/${fileSafe(taskId)}.txt`;
-  let written = true;
-  try {
-    fs.mkdirSync(path.dirname(abs(rel)), { recursive: true });
-    fs.writeFileSync(abs(rel), `${grew.join('\n')}\n`);
-  } catch {
-    written = false;
-  }
-  return `${grew.length} items: ${grew.slice(0, max).join('; ')}; and ${grew.length - max} more${written ? ` (the full list: ${rel})` : ''}`;
-}
-
-/** The last time game code changed (game/, engine/): reports older than this describe an old build. */
-function lastGameChange() {
-  const out = [];
-  for (const d of ['game', 'engine']) walkSince(d, 0, out);
-  return out.reduce((m, f) => Math.max(m, mtime(f)), 0);
-}
-/** The record gatesAfter reads (the agent's own full run, else the studio's). */
-export function lastFullRecord() {
-  try {
-    const owner = process.env.STUDIO_LOCK_OWNER;
-    const own = owner && /^[\w.-]+$/.test(owner) ? `.studio/gates/${owner}-full.json` : null;
-    const file = own && fs.existsSync(abs(own)) ? own : fs.existsSync(abs('.studio/gates-last-full.json')) ? '.studio/gates-last-full.json' : '.studio/gates-last.json';
-    return JSON.parse(fs.readFileSync(abs(file), 'utf8'));
-  } catch {
-    return null;
-  }
-}
-
-const hhmm = (ms) => `${hhmmUtc(ms)} UTC`;
-/** Who ran the studio-wide full verify: the owner whose own record (.studio/gates/<owner>-full.json) is the same run. */
-function studioRecordOwner(rec) {
-  try {
-    for (const f of fs.readdirSync(abs('.studio/gates')).filter((n) => n.endsWith('-full.json'))) {
-      const r = readJson(`.studio/gates/${f}`);
-      if (r && r.at === rec.at && (r.head || null) === (rec.head || null)) return f.slice(0, -'-full.json'.length);
-    }
-  } catch {
-    // no owner records
-  }
-  return null;
-}
-/**
- * Other tasks finished after `ms`: [{ task, at }], oldest first. Closes and forced closes, on purpose (same as 2.87):
- * a task done in the main checkout moves main with no landing record (self-test 2583o).
- */
-function landedSince(ms, taskId) {
-  return landings(readRecentEvents(20000), ['closed', 'forced'], { after: ms }).filter((l) => l.task !== taskId).map((l) => ({ task: l.task, at: l.at }));
-}
-const landedText = (l) => `${l.slice(-2).map((x) => `${x.task} landed at ${hhmm(x.at)}`).join(', ')}${l.length > 2 ? ` and ${l.length - 2} more` : ''}`;
-/**
- * Why the verify record doesn't cover this task, in words that say what is stale (a verify under another name, main
- * moved, or the task's own files changed). Only the reason is named; the rule is unchanged.
- */
-function staleVerifyWhy(run, at, taskId, ch, usedOwn) {
-  const me = process.env.STUDIO_LOCK_OWNER;
-  const runAt = Date.parse(run.at) || 0;
-  if (usedOwn) {
-    const studio = readJson('.studio/gates-last-full.json');
-    const sAt = Date.parse(studio?.at) || 0;
-    const by = studio ? studioRecordOwner(studio) : null;
-    if (studio && !studio.partial && sAt > runAt && sAt >= at && by !== me) return `no full \`npm run verify\` of yours after your last change: the last full verify (${hhmm(sAt)}) was by ${by || 'another name'}, not you (STUDIO_LOCK_OWNER=${me}); yours was at ${hhmm(runAt)}. A verify counts for the name that ran it: run \`npm run verify\` as ${me}`;
-  }
-  const last = ch?.last;
-  const landed = taskId ? landedSince(runAt, taskId) : [];
-  if (last && last.kind === 'commit' && !last.tagged && landed.length) return `no full \`npm run verify\` after main moved: main moved since your last verify (${landedText(landed)}), and this task's own files haven't changed since it (${hhmm(runAt)}); run \`npm run verify\` again`;
-  if (last) return `no full \`npm run verify\` after your last change: your files changed after it (${last.file}${last.kind === 'commit' ? ` in commit ${String(last.hash).slice(0, 8)}` : ''} at ${hhmm(last.at)}; the last full verify was at ${hhmm(runAt)}); run it again`;
-  return `no full \`npm run verify\` after your last change (the last full verify was at ${hhmm(runAt)}); run it again`;
-}
-/** The studio's full verify of this very commit, when it was run under another name. */
-function otherOwnerOnHead(head) {
-  const me = process.env.STUDIO_LOCK_OWNER;
-  const studio = readJson('.studio/gates-last-full.json');
-  if (!studio || studio.partial || studio.head !== head) return '';
-  const by = studioRecordOwner(studio);
-  return by === me ? '' : `: the full verify of this commit (${hhmm(Date.parse(studio.at) || 0)}) was by ${by || 'another name'}, not you (STUDIO_LOCK_OWNER=${me}); a verify counts for the name that ran it, so run it as ${me}`;
-}
-/** What moved HEAD since the commit the verify ran on. */
-function movedHeadWhy(run, head, taskId) {
-  if (!isSha(run.head) || !isAncestor(run.head, head)) return '';
-  const tags = (git('log', '--format=%(trailers:key=Studio-Task,valueonly,separator=%x2C)', `${run.head}..${head}`) || '').split('\n');
-  const mine = tags.filter((t) => t.split(',').map((x) => x.trim()).includes(taskId)).length;
-  if (mine) return `: your ${mine} commit${mine === 1 ? '' : 's'} came after it`;
-  const landed = taskId ? landedSince(Date.parse(run.at) || 0, taskId) : [];
-  return landed.length ? `: main moved since your last verify (${landedText(landed)})` : ': commits from elsewhere came in since it';
-}
-
-export function gatesAfter(at, files = null, taskId = null, ch = null) {
-  let run = null;
-  let usedOwn = false;
-  try {
-    // The agent's own full run first (in its own copy, the studio-wide record is someone else's code).
-    const owner = process.env.STUDIO_LOCK_OWNER;
-    const own = owner && /^[\w.-]+$/.test(owner) ? `.studio/gates/${owner}-full.json` : null;
-    usedOwn = Boolean(own && fs.existsSync(abs(own)));
-    const file = usedOwn ? own : fs.existsSync(abs('.studio/gates-last-full.json')) ? '.studio/gates-last-full.json' : '.studio/gates-last.json';
-    run = JSON.parse(fs.readFileSync(abs(file), 'utf8'));
-  } catch {
-    return 'no full `npm run verify` has been recorded';
-  }
-  if (run.partial) return 'the last verify was a partial run (--only); run the full `npm run verify`';
-  if ((Date.parse(run.at) || 0) < at) return staleVerifyWhy(run, at, taskId, ch, usedOwn);
-  // Only a verify of this very commit on a clean tree counts: time and rows alone could be an older commit's run or a
-  // hand-written record. (Not a git checkout: no commit to compare.)
-  const head = (git('rev-parse', 'HEAD') || '').trim();
-  if (isSha(head)) {
-    if (!run.head) return 'the last verify record names no commit (it is older than 2.43.0, or was written by hand); run `npm run verify` again';
-    if (run.head !== head) return `the last verify ran on commit ${String(run.head).slice(0, 8)}, not on this one (${head.slice(0, 8)})${(usedOwn && otherOwnerOnHead(head)) || movedHeadWhy(run, head, taskId)}; run \`npm run verify\` again`;
-    if (run.dirty) return 'the last verify ran with uncommitted changes, so it tested something other than this commit; commit your work, then run `npm run verify` again';
-  }
-  // A verify scoped to a lane's changes (scripts/run-gates.mjs) counts as full when its scope holds every changed file.
-  if (run.scoped && Array.isArray(run.changed) && files?.length) {
-    const inScope = new Set(run.changed);
-    const outside = files.filter((f) => !inScope.has(f));
-    if (outside.length) return `the last verify was scoped to ${run.changed.length} file(s) and missed ${outside.slice(0, 3).join(', ')}${outside.length > 3 ? ` and ${outside.length - 3} more` : ''}; run \`npm run verify\` again (or \`npm run verify -- --all\`)`;
-  }
-  // A verify run by track (harness/gate-tracks.mjs) counts only when its covered tracks include every track this task's
-  // changes need (a run that skipped the web gates doesn't stand for a task that changed web code).
-  if (run.tracks?.mode === 'by-track' && Array.isArray(run.tracks.covered) && files?.length) {
-    let engines = null;
-    try { engines = configuredEngines({ root: REPO_ROOT }); } catch {}
-    const pt = pathTracks(files, { root: REPO_ROOT, engines });
-    const need = pt.wide ? [...pt.tracks.filter((t) => t !== '*'), '*'] : pt.tracks;
-    const miss = missingTracks(run.tracks.covered, need);
-    if (miss.length) return `the last verify ran the gates for ${run.tracks.covered.join(', ') || 'no track'} only, and this task's changes also need ${miss.map((t) => (t === '*' ? `every gate (${pt.wide} is outside every track)` : t)).join(', ')}; run \`npm run verify\` again (or \`npm run verify -- --all\`)`;
-  }
-  const red = (run.rows || []).filter((r) => r.required && !r.ok).map((r) => r.id);
-  if (!red.length) return null;
-  // Checks already red when the task was claimed don't count against it; new failures do.
-  const base = taskId ? readBaseline(taskId) : null;
-  if (!base) return `the last verify failed: ${red.join(', ')}`;
-  const { fresh } = judgeRed(run.rows, base);
-  if (!fresh.length) return null;
-  return `the last verify failed: ${fresh.map((f) => (f.failures?.length ? `${f.id} (new since claim: ${f.failures.slice(0, 3).join('; ')}${f.failures.length > 3 ? ` and ${f.failures.length - 3} more` : ''})` : f.id)).join(', ')}`;
-}
-
-const readJson = (rel) => readJsonAt(abs(rel));
-const words = (rel) => (fs.readFileSync(abs(rel), 'utf8').match(/[A-Za-z0-9]{2,}/g) || []).length;
-
-/**
- * The engine pass's work in its own repo: { engine, label, repo, branch, target, ahead, rows } or null (not an engine
- * task, or its engine's work lives in the studio repo).
- */
-export function engineWorkChecks(task) {
-  let rec = null;
-  try { rec = engineTask(task.id); } catch { rec = null; }
-  if (!rec) return null;
-  const repo = engineRepo(rec.engine);
-  if (!repo) return null;
-  const t = engineTarget(rec.engine);
-  const target = t?.cfg?.target || null;
-  const g = gitInDirOf(repo);
-  const rows = [];
-  const br = rec.branch;
-  let ahead = 0;
-  if (!br) rows.push({ label: `A ${t.label} branch for this pass`, ok: false, why: `no ${t.label} branch recorded for ${task.id}: task done ${task.id} --train --branch <its branch> (or node harness/unity-gate.mjs branch ${task.id} <branch>)` });
-  else {
-    const head = g('rev-parse', '--verify', '--quiet', `refs/heads/${br}^{commit}`).stdout.trim();
-    const base = target ? g('rev-parse', '--verify', '--quiet', `refs/heads/${target}^{commit}`).stdout.trim() : '';
-    ahead = head && base ? Number(g('rev-list', '--count', `${base}..${head}`).stdout.trim()) || 0 : head ? 1 : 0;
-    // Files git reports as modified whose bytes are the committed blob (a filter rule, Git LFS) are left out and named
-    // once in the row's label (eol-only.mjs splitPhantom).
-    let phantom = [];
-    const dirtyIn = (() => { const wt = g('worktree', 'list', '--porcelain').stdout.split('\n\n').map((b) => ({ dir: (b.match(/^worktree (.+)$/m) || [])[1], br: (b.match(/^branch refs\/heads\/(.+)$/m) || [])[1] })).find((w) => w.br === br && w.dir); if (!wt) return []; const lines = g('-C', wt.dir, 'status', '--porcelain').stdout.split('\n').filter(Boolean).filter((l) => !/(^|\/)(Library|Temp|Logs|obj|UserSettings|\.godot)\//.test(l.slice(3))); const ph = splitPhantom(wt.dir, lines); phantom = ph.phantom; return ph.real; })();
-    rows.push({ label: `Commits on ${br} in the ${t.label} repo that ${target || 'its target'} doesn't have`, ok: Boolean(head) && ahead > 0, why: !head ? `the ${t.label} repo (${repo}) has no branch ${br}` : `${br} has no commits that ${target} lacks: commit the pass's work on ${br}` });
-    rows.push({ label: `Everything on ${br} is committed${phantom.length ? ` (${phantomNote(phantom)})` : ''}`, ok: !dirtyIn.length, why: `${dirtyIn.length} uncommitted file(s) in ${br}'s worktree (${dirtyIn.slice(0, 3).map((l) => l.slice(3)).join(', ')}): commit them first (only committed work lands)` });
-  }
-  return { engine: rec.engine, label: t.label, repo, branch: br, target, ahead, rows };
-}
-const ENGINE_WORK_TYPES = new Set(['change', 'chore', 'bug', 'system', 'docs']);
-
-/**
- * A change to the game's sim or rules comes with a test, or says why it has none. Sim files are those
- * harness/tiers.mjs calls "sim" (game/<g>/sim, web/<g>/sim, the manifest's simPaths; judgeFiles); a test
- * is a file isTestPath reads as one. Sim code and no test: a commit must carry a "No-Test-Reason: <20+ characters>"
- * trailer. Returns { sim: [files], tests: n, reason } ('reason': first trailer found, '').
- */
-/** 2.85 (g): STUDIO_RULES_TEST=warn|require (default warn: measured first, refused only when a studio asks). */
-export const rulesTestMode = (env = process.env) => (/^(require|strict|on|1)$/i.test(String(env.STUDIO_RULES_TEST || '').trim()) ? 'require' : 'warn');
-export function rulesTestEvidence(ch, { commitsIn = (hash) => git('log', '-1', '--format=%(trailers:key=No-Test-Reason,valueonly,separator=%x0a)', hash) } = {}) {
-  let game = null;
-  try { game = activeGame().name || null; } catch { game = null; }
-  const files = (ch?.files || []).map((f) => String(f).replace(/\\/g, '/'));
-  const j = judgeFiles(files, { settings: manifestSettings(REPO_ROOT, game), exists: (f) => fs.existsSync(abs(f)) });
-  const sim = j.logic.filter((x) => x.why === 'a sim path' && !isTestPath(x.path)).map((x) => x.path);
-  const tests = files.filter((f) => isTestPath(f)).length;
-  let reason = '';
-  if (sim.length && !tests) for (const c of ch?.commits || []) {
-    const r = String(commitsIn(c.hash) || '').split('\n').map((x) => x.trim()).find((x) => x.length >= 20);
-    if (r) { reason = r; break; }
-  }
-  return { sim, tests, reason };
-}
-
-/**
- * Returns { ok, type, means, skill, checks: [{ label, ok, why }], missing: [why…] }.
- * Each check reads what the work contains, not only when a file was touched.
- */
+/** { ok, type, typeSource, means, skill, checks: [{ label, ok, why }], missing, warnings, since }. noop: closed because nothing had to change. */
 export function checkDone(task, since = startedAt(task.id), { noop = false } = {}) {
-  // An engine pass in its own repo is judged there; the engine's land run is its verify.
-  const ew = (() => { try { return engineWorkChecks(task); } catch { return null; } })();
-  if (ew && ENGINE_WORK_TYPES.has(typeOf(task).type)) {
-    const checks = [...ew.rows];
-    try { for (const r of visualCheckRows(task.id)) checks.push(r); } catch (e) { checks.push({ label: 'The visual check', ok: false, why: `could not be read: ${e.message}` }); }
-    const missing = checks.filter((c) => !c.ok).map((c) => c.why);
-    const typed = typeOf(task);
-    return { ok: !missing.length, type: typed.type, typeSource: typed.source, titleType: typed.titleType, part: null, since, checks, missing, engineWork: { engine: ew.engine, repo: ew.repo, branch: ew.branch, target: ew.target, ahead: ew.ahead }, skill: 'studio/roles/engine-porter.md', means: `an engine pass in the ${ew.label} repo: commits on its branch that ${ew.target || 'the target'} lacks, all committed${checks.some((c) => /visual|screenshots|reference photo|looked|Reviewed/i.test(c.label)) ? ', the visual check' : ''}; the ${ew.label} land run (task done --train, then the ${ew.label} train; or the gate at done) is its verify` };
-  }
   const typed = typeOf(task);
-  // A bug whose diff is only tests, docs or config is a change (an owner record outranks this).
-  const ev = evidenceType(task, typed, { since });
-  if (ev) Object.assign(typed, { type: ev.type, source: ev.source, evidence: ev });
-  const type = typed.type;
-  const part = task.part || partOf(task.id);
-  const seen = part === 'renderer' || part === 'both';
+  let { type } = typed;
   const checks = [];
-  const check = (label, ok, why) => checks.push({ label, ok: Boolean(ok), why: ok ? null : why });
-  // Warnings that don't block, shown as "WARN ...".
-  const warnings = [];
-
-  const workAndVerify = (docsOnly = false) => {
+  const row = (label, ok, why) => checks.push({ label, ok: Boolean(ok), why: ok ? null : why });
+  const engine = CODE_TYPES.includes(type) ? engineTask(task.id) : null;
+  const skill = TYPES[type].skill ? `studio/skills/${TYPES[type].skill}.md` : null;
+  if (engine) {
+    // The work is on a branch of the game's project: the train that lands it runs every check there.
+    row('Its branch is named', engine.branch, `name the branch: npm run task -- done ${task.id} --branch <name>`);
+  } else if (CODE_TYPES.includes(type)) {
     const ch = taskChanges(task.id, since);
-    const relevant = docsOnly ? ch.files.filter((f) => f.endsWith('.md')) : ch.files;
-    check(docsOnly ? 'Docs changed for this task' : 'Changes exist for this task', relevant.length, docsOnly ? 'no changed .md file since this task started' : `no changes found for ${task.id}: no commit tagged Studio-Task: ${task.id} and no edits since it started`);
-    const why = gatesAfter(Math.max(since, ch.lastAt), relevant, task.id, ch);
-    check('Full verify green after the last change', !why, why);
-    if (!docsOnly) {
-      const sizeInfo = [];
-      const grew = sizeGrowth(task.id, ch.files, sizeInfo);
-      // Every item is listed; past 10, the first 10 and the full list in .studio/size-growth/<task>.txt. What the
-      // game's "sizeRule" let through goes in the label.
-      if (grew !== null) check(`No function or file grown past the size limit${sizeInfo.length && !grew.length ? ` (${sizeInfo.slice(0, 3).join('; ')})` : ''}`, !grew.length, `${sizeList(task.id, grew)}. Split it first (move a part into its own function or file), or ask the Producer for a split task (npm run task -- add "Split …")`);
+    // A "bug" whose change holds no game logic (tests, words, settings) has nothing to replay.
+    if (type === 'bug' && ch.commits.length && judgeFiles(ch.files, { exists: (f) => fs.existsSync(abs(f)) }).onlyNonLogic) {
+      type = 'change';
+      typed.source = 'no game logic changed, so there is no regression to write';
     }
-  };
-  // INV-7.2 (harness/core-review.mjs): a system task, or a change/bug touching Assets/Core|Sim or harness/, needs another family.
-  const crossFamilyReview = () => {
-    const implementer = (readRecentEvents(20000).filter((e) => e.type === 'task.start' && e.task === task.id).pop() || {}).model;
-    const notes = newestSince(filesUnder('studio/reviews', (n) => n.endsWith('.md') && n !== 'README.md'), since).map((f) => fs.readFileSync(abs(f), 'utf8')).filter((t) => new RegExp(`\\b${task.id}\\b`).test(t));
-    const { whole: approving, partial } = wholeApprovals(notes.filter(reviewApproves), git(...taskFilesArgs(task.id)));
-    const cross = crossFamilyApprovals(approving, implementer);
-    const famNote = (() => { for (const t of approving) { if (!SAME_FAMILY_RE.test(t.replace(/\r\n/g, '\n'))) continue; const w = sameFamilyRefusal((t.match(/implementer-family\s*:\s*(\S+)/i) || [])[1] || implementer); if (w) return ` (${w})`; } return ''; })();
-    check('Approved by a reviewer from another model family', cross.length, partial ? partial : approving.length ? `the approving review is from the same model family as the builder (or has no model-family line)${famNote}` : `no review in studio/reviews/ names ${task.id} and approves it (with "model-family:" and "implementer-family:" lines)`);
-  };
-
-  // A chore closes like a change, without the screenshot checks below. A chore closed --no-op (with
-  // its reason) has no change to verify and skips those two items.
-  if (type === 'change' || (type === 'chore' && !noop)) workAndVerify();
-  // 2.85 (g): sim or rules code changed, no test changed: say why in a No-Test-Reason trailer (recorded on task.done).
-  // By default a note (a WARN line, meta.noTest on task.done, a line in the score): STUDIO_RULES_TEST=require refuses.
-  let noTestReason = null;
-  let noTest = false;
-  if (type === 'change') {
-    try {
-      const ev = rulesTestEvidence(taskChanges(task.id, since));
-      if (ev.sim.length && !ev.tests) {
-        const why = `this task changes the game's sim/rules (${ev.sim.slice(0, 3).join(', ')}${ev.sim.length > 3 ? ` and ${ev.sim.length - 3} more` : ''}) and no test file: add a test (it fails before your change), or put a trailer in a commit message: No-Test-Reason: <at least 20 characters: why this change has no test>`;
-        if (rulesTestMode() === 'require') check('Game rules changed with a test, or a stated reason', ev.reason, why);
-        else if (!ev.reason) { noTest = true; warnings.push(`rules-no-test: ${why} (a note, not a refusal: STUDIO_RULES_TEST=require makes it one)`.slice(0, 700)); }
-        if (ev.reason) noTestReason = ev.reason;
-      }
-    } catch { /* the rows above stand; a git read that failed asks nothing more */ }
-  }
-  if (type === 'docs') workAndVerify(true);
-  if (type === 'bug') {
-    // A seeded game unit test ("kind": "test": file, name, seed; qa/regressions/README.md).
-    const counts = (j) => isTestRegression(j) && Number.isInteger(j.seed) && typeof j.test?.file === 'string' && j.test.file && typeof j.test?.name === 'string' && j.test.name;
-    const cands = newestSince(filesUnder('qa/regressions', (n) => n.endsWith('.json')), since).map((f) => ({ f, j: readJson(f) }));
-    const regs = cands.filter(({ j }) => counts(j));
-    // The refusal says what to add: the file path, the fields still missing, the pin and fails-before commands
-    // (harness/regression-howto.mjs).
-    const fix0 = regs.length ? null : firstTaggedCommit(task.id);
-    const lacking = cands.filter(({ j }) => !counts(j)).slice(0, 3).map(({ f, j }) => `${String(f).replace(/\\/g, '/')} (missing ${regressionMissing(j).join(', ')})`);
-    if (part !== 'renderer') check('Regression saved (a seeded test of the game)', regs.length, `no regression in qa/regressions/ since this task started${lacking.length ? `; written since the claim but not counted: ${lacking.join('; ')}` : ''}. ${regressionHowTo(task.id, { fix: fix0 || null }).join(' ')} (studio/skills/bug.md)`);
-    const lessons = fs.existsSync(abs('studio/memory/failures.md')) ? fs.readFileSync(abs('studio/memory/failures.md'), 'utf8').match(/^### .+$/gm) || [] : [];
-    const ids = [task.id, ...(task.title.match(/\b(BUG|REG)-[\w-]+/g) || []), ...regs.map(({ j }) => j.id).filter(Boolean)];
-    const day = isoDay(since);
-    const named = lessons.some((h) => ids.some((id) => h.includes(id)));
-    const dated = lessons.some((h) => (h.match(/\[(\d{4}-\d{2}-\d{2})\]/) || [])[1] >= day) && mtime('studio/memory/failures.md') >= since;
-    // The regression has to catch the bug: replayed on the code before the fix, it must fail.
-    const fix = firstTaggedCommit(task.id);
-    if (part !== 'renderer' && fix !== undefined && regs.length) {
-      if (!fix) check('Regression fails on the code before the fix', false, `no commit tagged Studio-Task: ${task.id} yet; commit the fix (with STUDIO_LOCK_OWNER set, the hook adds the tag), then this check replays the regression on the commit before it`);
-      else {
-        console.error(`[done-check] replaying ${regs.length} regression(s) on the commit before the fix (${fix.slice(0, 8)}^): this can take minutes`);
-        const results = regs.map(({ f }) => failsBefore(abs(f), `${fix}^`));
-        const good = results.find((r) => r.ok);
-        check('Regression fails on the code before the fix', good, results.map((r) => r.why).join('; '));
-      }
+    if (type === 'system') {
+      const specs = written('studio/bible/systems', /\.md$/, since).filter((f) => f.includes(task.id) || text(f).includes(task.id));
+      row(
+        `A spec that names ${task.id} in studio/bible/systems/`,
+        specs.some((f) => words(text(f)) >= 80 && /^##\s*For the next agent/im.test(text(f))),
+        'write what it does, its rules and numbers, how it is tested, and end with "## For the next agent" (80 words or more)',
+      );
     }
-    check('Lesson written in studio/memory/failures.md', named || dated, `no lesson in studio/memory/failures.md naming ${ids.join(' or ')} or dated since the task started (\`node scripts/distill-bug.mjs\`)`);
-    workAndVerify();
-  }
-  if (type !== 'system' && needsCrossFamilyReview(type, taskChanges(task.id, since).files)) crossFamilyReview();
-  const fresh = lastGameChange();
-  if (type === 'balance') {
-    const rel = 'studio/balance/latest.md';
-    check('Sweep written since the task started', mtime(rel) >= since, 'no sweep since this task started (`npm run balance -- --from <report> --write`)');
-    check('Sweep covers the current tuning value', fs.existsSync(abs(rel)) && /\(current\)/.test(fs.readFileSync(abs(rel), 'utf8')), 'the sweep has no "(current)" row; it was not run against the game\'s current tuning');
-    check('Sweep is newer than the last game change', mtime(rel) >= fresh, 'the game changed after the sweep; run it again');
-  }
-  if (type === 'fun') {
-    check('Fun report since the task started', mtime('studio/fun/latest.md') >= since, 'no fun report since this task started: write what you saw and felt in studio/fun/latest.md');
-    check('Fun report is newer than the last game change', mtime('studio/fun/latest.md') >= fresh, 'the game changed after the fun report; play it again');
-  }
-  if (type === 'playtest') {
-    const played = newestSince(filesUnder('.studio/playthroughs', () => true, true), since);
-    check('A playthrough since the task started', played.length, 'nobody played the game since this task started (`npm run playthrough`)');
-    check('It covers the current build', played.some((f) => mtime(f) >= fresh), 'the game changed after the playthrough; play it again');
-  }
-  // Research is paperwork: a write-up with a Sources section and at least one link (harness/research.mjs).
-  if (type === 'research') {
-    const r = checkResearch(task);
-    let wrote = null;
-    if (!r.exists) { try { wrote = ensureResearchTemplate(task); } catch { wrote = null; } }
-    check(`Research write-up at ${r.file}`, r.exists, wrote ? `no write-up yet: the template is now at ${wrote}; fill it in (the question, sources with links, findings, what is UNVERIFIED, a recommendation) and commit it` : `no write-up at ${r.file}`);
-    if (r.exists) check('The write-up has a Sources section with at least one link', r.ok, `${r.why}: list each source with its link (https://…); research without sources is not done`);
-  }
-  if (type === 'study') {
-    const studies = newestSince(filesUnder('studio/research', (n) => n === 'study.md', true), since);
-    check('study.md written since the task started', studies.length, 'no study.md under studio/research/ since this task started (layout ideas)');
-    check('Study has substance (120+ words)', studies.some((f) => words(f) >= 120), 'the study is under 120 words; write the findings and the tasks they lead to');
-  }
-  if (type === 'review') {
-    const notes = newestSince(filesUnder('studio/reviews', (n) => n.endsWith('.md') && n !== 'README.md'), since).map((f) => fs.readFileSync(abs(f), 'utf8'));
-    check('Review note since the task started', notes.length, 'no review note in studio/reviews/ since this task started');
-    check('Note names what it reviewed (a task ID or commit)', notes.some((t) => /\bT-\d+\b|\b[0-9a-f]{7,40}\b/.test(t)), 'the review note doesn\'t name the task or commit it reviewed');
-    check('Note gives a verdict', notes.some((t) => /\b(approve[sd]?|lgtm|request(ed)? changes|changes requested|reject(ed)?|blocking)\b/i.test(t)), 'the review note has no verdict (approve, request changes, or reject)');
-  }
-  if (type === 'system') {
-    // The spec must be this task's (its ID in the file name or text), not any spec written meanwhile.
-    const idRe = new RegExp(`\\b${task.id}\\b`);
-    const specs = newestSince(filesUnder('studio/bible/systems', (n) => n.endsWith('.md') && n !== 'README.md'), since).filter((f) => idRe.test(path.basename(f)) || idRe.test(fs.readFileSync(abs(f), 'utf8')));
-    check('Spec for this task written in studio/bible/systems/ since it started', specs.length, `no spec in studio/bible/systems/ naming ${task.id} since this task started (what it does, its phase and layer, its rules and invariants; put ${task.id} in its name or text)`);
-    check('Spec ends with a hand-off for the next agent', specs.some((f) => /^##\s*For the next agent/im.test(fs.readFileSync(abs(f), 'utf8')) && words(f) >= 80), 'the spec has no "## For the next agent" section, or is under 80 words');
-    workAndVerify();
-    crossFamilyReview();
-  }
-  if (type === 'direction') {
-    const reviews = newestSince(filesUnder('studio/bible/reviews', (n) => n.endsWith('.md') && n !== 'README.md'), since).map((f) => parseReview(abs(f))).filter(Boolean);
-    check('Review written in studio/bible/reviews/ since the task started', reviews.length, 'no review in studio/bible/reviews/ since this task started (`npm run director -- review` starts one)');
-    check('Review names the phase (Phase: 1|2|3)', reviews.some((r) => r.phase), 'the review has no "Phase: 1|2|3" line');
-    check('Review gives a verdict (on course, drifting, off course, phase-ready)', reviews.some((r) => r.verdict), 'the review has no "Verdict: on course|drifting|off course|phase-ready" line');
-    check('Review says what it checked (pillars or layers)', reviews.some((r) => /pillar:|layer:/i.test(r.checked)), 'the review has no "Checked: pillar:… layer:…" line');
-    check('Review lists next tasks', reviews.some((r) => r.next), 'the review has no "## Next" list');
-  }
-  if (type === 'art') {
-    let designs = [];
-    try {
-      designs = JSON.parse(fs.readFileSync(abs('studio/art/designs.json'), 'utf8')).designs || [];
-    } catch {
-      // none yet
+    if (type === 'bug') bugRows(task, since, row);
+    if (!noop) {
+      row(
+        type === 'docs' ? 'Docs changed for this task' : 'Changes exist for this task',
+        ch.files.some((f) => type !== 'docs' || f.endsWith('.md')),
+        `nothing changed for ${task.id} since it started${type === 'docs' ? ' in any .md file' : ''}. If nothing had to: --no-op "<why>"`,
+      );
+      const why = verifyWhy(task.id, ch);
+      row(FULL_VERIFY, !why, why);
     }
-    const mine = designs.filter((d) => d.task === task.id || Date.parse(d.at) >= since);
-    check('Designs proposed for the game dev since the task started', mine.length, 'no design proposed since this task started (npm run art -- propose <file> --title "…" --kind style|asset --task ' + task.id + ')');
-    if (/style sheet/i.test(task.title)) check('A style sheet among them', mine.some((d) => d.kind === 'style'), 'the task asks for a style sheet; propose one with --kind style');
-    const m = task.title.match(/\b(\w+) placeholder assets?\b/i);
-    const want = m ? { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 }[m[1].toLowerCase()] || Number(m[1]) || 0 : 0;
-    if (want) check(`${want} placeholder assets among them`, mine.filter((d) => d.kind === 'asset').length >= want, `${mine.filter((d) => d.kind === 'asset').length} of ${want} placeholder assets proposed`);
-  }
-  if (type === 'rescue') {
-    const stuck = (String(task.title).match(/^Rescue:\s*(T-\d+)/i) || [])[1];
-    const rel = stuck ? `studio/rescues/${stuck}.md` : null;
-    const text = rel && fs.existsSync(abs(rel)) && mtime(rel) >= since ? fs.readFileSync(abs(rel), 'utf8') : '';
-    const decision = ((text.match(/^\s*Decision:\s*([\w-]+)/im) || [])[1] || '').toLowerCase();
-    const diag = (text.split(/^\s*Diagnosis:\s*/im)[1] || '').split(/^\s*Decision:/im)[0];
-    check('Rescue report written since the rescue started', Boolean(text), `no ${rel || 'studio/rescues/<T-ID>.md'} since this rescue started (see studio/skills/rescue.md)`);
-    check('A diagnosis of 40+ words (what kept failing, and why)', (diag.match(/[A-Za-z0-9]{2,}/g) || []).length >= 40, 'the report has no "Diagnosis:" section of 40+ words');
-    check('One decision: retry, split or needs-person', ['retry', 'split', 'needs-person'].includes(decision), `the report has no "Decision: retry|split|needs-person" line${decision ? ` ("${decision}" isn't one)` : ''}`);
-    // Step 2 of the ladder (the title says "split it"): a retry already failed once, so only split or needs-person.
-    if (/split it into small pieces/i.test(task.title)) check('Step 2 decides split or needs-person (a retry already failed)', decision !== 'retry', 'this is rescue step 2: the decision must be split or needs-person, not retry');
-    if (decision === 'split') {
-      const added = readRecentEvents(20000).filter((e) => e.type === 'task.added' && Date.parse(e.ts) >= since && e.task !== task.id && new RegExp(`\\b${stuck}\\b`).test(e.msg || ''));
-      check('The smaller tasks are queued, each naming the stuck task', added.length > 0, `split: no task added since the rescue started whose title names ${stuck}`);
+    const core = enginesCorePaths();
+    if (type === 'system' || ch.files.some((f) => core.some((c) => `/${f}`.includes(`/${c}`)))) {
+      const a = approvals(task.id, since);
+      row('Approved by a reviewer who did not build it', a.ok, a.why);
     }
+  } else NOTES[type](task, since, row);
+  if (['renderer', 'both'].includes(metaOf(task.id).part) && ['change', 'bug', 'system'].includes(type)) {
+    const p = proofStatus(task.id, since);
+    row(
+      'Screenshots, each with a line saying what it shows',
+      p.shots && p.fresh,
+      `no screenshots for ${task.id} since it started (docs/PLAYTHROUGH.md)`,
+    );
+    row('Checked by someone other than the builder', p.checked, p.wrong || 'nobody else has looked at them yet');
   }
-  if (seen && ['change', 'bug', 'system'].includes(type)) {
-    const pr = proofStatus(task.id, since);
-    check('Screenshots, each with a line saying what it shows', pr.shots && pr.fresh, `no screenshots for ${task.id} since it started: play the build (docs/PLAYTHROUGH.md), then npm run proof -- add ${task.id} <png> "<what it shows>"`);
-    check('Checked by someone other than the builder', pr.checked, pr.wrong ? `the last check said they don't match: ${pr.wrong}` : `nobody else has checked them yet: npm run proof -- check ${task.id} --by <name> --verdict matches|wrong`);
-  }
-  // A task added with --visual-check or --refs needs the visual check (harness/visual-check.mjs).
-  try { for (const r of visualCheckRows(task.id)) check(r.label, r.ok, r.why); } catch { /* not readable: no rows */ }
-  // The anchors the task cites (task add --anchors): met | unmet | unknown from the deliverable, never the note
-  // (harness/anchors.mjs). Unknown is a warning and never green; unmet fails only under STUDIO_ANCHORS=fail.
-  let anchors = null;
-  try {
-    const ar = anchorCheckRows(task.id, { since });
-    for (const r of ar.checks) check(r.label, r.ok, r.why);
-    warnings.push(...ar.warnings);
-    if (ar.rows.length) anchors = ar.summary;
-  } catch { /* no anchors readable: no rows */ }
+  checks.push(...visualCheckRows(task.id));
   const missing = checks.filter((c) => !c.ok).map((c) => c.why);
-  return { ok: missing.length === 0, type, typeSource: typed.source, typeIgnored: typed.ignored, titleType: typed.titleType, ...(typed.evidence ? { typeEvidence: typed.evidence } : {}), part, since, checks, missing, ...(warnings.length ? { warnings } : {}), ...(anchors ? { anchors } : {}), ...(noTestReason ? { noTestReason } : {}), ...(noTest ? { noTest: true } : {}), ...TYPES[type] };
-}
-
-/** 3.40 (q): STUDIO_DONE_GATE (off turns it off): a task's done-condition (task add --done-when) must pass on the landed tree. */
-export const doneGateOn = switchOf('STUDIO_DONE_GATE');
-// STUDIO_DONE_GATE_MIN (10): a done-condition is a short check (a compare, one test); the train's verify is the long one.
-const doneGateMin = (env = process.env) => (Number(env.STUDIO_DONE_GATE_MIN) > 0 ? Number(env.STUDIO_DONE_GATE_MIN) : 10);
-
-/**
- * Run a done-condition on a landed head: a detached checkout of `head` in `repo` (no folder's uncommitted files), under
- * the heavy admission, with its time limit. An engine train passes `checkout` { engine, cfg, make, remove }: its rules
- * check's (engine-rules.mjs rulesCheckout: sparse with rules.paths). { ok, couldNotRun, why, seconds, head, first, last };
- * "could not run" (no checkout, no slot, time-out, no such command) is never a pass. Never throws.
- */
-export function runDoneCondition(cmd, { repo, head, checkout = null, root = mainRoot(), label = 'done-when', env = process.env } = {}) {
-  const t0 = Date.now();
-  const min = doneGateMin(env);
-  const res = (ok, couldNotRun, why, text = '') => {
-    const lines = String(text).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    return { ok, couldNotRun, why, seconds: Math.round((Date.now() - t0) / 100) / 10, head, first: (lines[0] || '').slice(0, 300), last: (lines.at(-1) || '').slice(0, 300) };
-  };
-  let dir = '';
-  try {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-done-when-'));
-    const co = !head ? { ok: false, why: 'no head' } : checkout ? checkout.make({ repo, sha: head, dir, cfg: checkout.cfg, env, engine: checkout.engine })
-      : ((w) => (w.status === 0 ? { ok: true } : { ok: false, why: String(w.stderr || '').trim().slice(0, 200) }))(spawnSync('git', ['worktree', 'add', '--detach', '--quiet', dir, head], { windowsHide: true, cwd: repo, encoding: 'utf8' }));
-    if (!co.ok) return res(false, true, `could not run: no checkout of ${String(head).slice(0, 8)} (${co.why})`);
-    const clean = { ...env };
-    for (const k of SECRETS) delete clean[k];
-    const r = withHeavy(root, label, () => runLimitedSync(cmd, { timeoutMs: Math.round(min * 60000), cwd: dir, env: clean, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }), { waitMin: min });
-    const text = `${r.stdout || ''}${r.stderr || ''}`;
-    if (r.error?.code === 'ETIMEDOUT') return res(false, true, `could not run: over its ${min} min limit (STUDIO_DONE_GATE_MIN)`, text);
-    if (r.error) return res(false, true, `could not run: ${r.error.message}`, text);
-    if (r.status === 127 || r.status === 9009 || /is not recognized as an internal or external command/.test(text)) return res(false, true, `could not run: no such command (exit ${r.status})`, text);
-    return r.status === 0 ? res(true, false, '', text) : res(false, false, `it exited with ${r.status}`, text);
-  } catch (e) {
-    return res(false, true, `could not run: ${e.code === 'HEAVY_BUSY' ? 'no heavy slot within the time limit' : e.message}`);
-  } finally {
-    const rm = (...a) => spawnSync('git', a, { windowsHide: true, cwd: repo });
-    if (dir && checkout) checkout.remove(repo, dir);
-    else if (dir) { rm('worktree', 'remove', '--force', dir); try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* the temp sweep */ } rm('worktree', 'prune'); }
-  }
+  return { ok: !missing.length, type, typeSource: typed.source, means: TYPES[type].means, skill, checks, missing, warnings: [], since };
 }
 
 if (isMain(import.meta.url)) {
-  const id = process.argv[2];
   const q = parseNextQueue();
-  const task = [...q.inProgress, ...q.backlog, ...q.done].find((t) => t.id === id);
+  const task = [...q.inProgress, ...q.backlog, ...q.done].find((t) => t.id === process.argv[2]);
   if (!task) {
     console.error('Usage: node harness/done-check.mjs <TASK_ID>');
     process.exit(1);
   }
-  const res = checkDone(task);
-  console.log(`${task.id} is a "${res.type}" task (${res.typeSource}). Done means: ${res.means}.${res.skill ? ` Skill: ${res.skill}` : ''}`);
-  if (res.typeIgnored) console.log(`  note: ${res.typeIgnored}`);
-  if (res.typeEvidence) console.log(`  type: ${res.type} (${res.typeSource}; the title says ${res.titleType}, so no regression is needed)`);
-  // Whether it needs a visual result, and why (the owner's decision, the evidence or the title).
-  try {
-    const d = renderDecision(task);
-    if (d.by === 'owner') console.log(`  ${d.why}`);
-    else if (d.why) console.log(`  visual proof: ${d.render ? 'needed' : 'not needed'} (${d.why})`);
-    if (d.warn) console.log(`  WARN ${d.warn}`);
-    if (d.ignored) console.log(`  note: ${d.ignored}`);
-    // The visual result on file, with each camera's noise baseline (harness/visual-proof.mjs).
-    const vp = readVerdict(task.id)?.parts?.visual;
-    if (vp) console.log(`  visual result: ${vp.ok ? 'PASS' : 'FAIL'}${vp.why ? ` (${vp.why.slice(0, 300)})` : ''}${(vp.evidence || []).length ? ` [${vp.evidence.join('; ').slice(0, 300)}]` : ''}`);
-  } catch { /* no verdict module */ }
-  for (const c of res.checks) console.log(`  [${c.ok ? 'x' : ' '}] ${c.label}${c.ok ? '' : `: ${c.why}`}`);
-  for (const w of res.warnings || []) console.log(`  WARN ${w}`);
-  if (res.anchors) console.log(`  anchors: ${Object.entries(res.anchors).map(([k, v]) => `${k} ${v}`).join(', ')} (unknown is never green)`);
-  console.log(res.ok ? 'Ready to finish.' : 'Not done yet.');
-  process.exit(res.ok ? 0 : 1);
+  const r = checkDone(task);
+  console.log(
+    [
+      `${task.id} is a "${r.type}" task (${r.typeSource}). Done means: ${r.means}.${r.skill ? ` How: ${r.skill}` : ''}`,
+      ...r.checks.map((c) => `  [${c.ok ? 'x' : ' '}] ${c.label}${c.ok ? '' : `: ${c.why}`}`),
+      r.ok ? 'Ready to finish.' : 'Not done yet.',
+    ].join('\n'),
+  );
+  process.exit(r.ok ? 0 : 1);
 }

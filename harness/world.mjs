@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
  * harness/world.mjs — the world's checks (docs/WORLD.md).
- *   npm run world -- walk [--nav <file>] [--level <name>] [--before <file>] [--radius <m>] [--no-task]
+ *   npm run engine -- world walk [--nav <file>] [--level <name>] [--before <file>] [--radius <m>] [--no-task]
  *     can an agent still walk from every spawn to every goal? With no --nav, every level of studio/world.json that
  *     names a nav file (or its nav.file); no studio/world.json and no --nav: nothing to walk.
- *   npm run world -- presets check | list | show <name>
+ *   npm run engine -- world presets check | list | show <name>
  *     mood and camera presets kept as data (studio/world/moods, studio/world/cameras).
  * --json prints one JSON line. Exit 0 pass or warnings, 1 a failure, 2 a usage error or a file that cannot be read.
  */

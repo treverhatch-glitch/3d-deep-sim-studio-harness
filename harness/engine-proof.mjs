@@ -14,16 +14,6 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { signOf, firstSign, cutShort } from './infra-red.mjs';
 
-/** The failure kinds, each with an entry in harness/gate-fix.mjs ENGINE_FIXES. */
-export const PROOF_KINDS = ['stale-results', 'no-results', 'empty-run', 'compile-error', 'licence', 'aborted', 'exit-mismatch', 'test-failed'];
-/**
- * 2.73.2 (e, B-73): the kinds of an infrastructure abort: the editor didn't get to test the work, so the run is "NOT RUN
- * <kind>", never a FAIL of the game's tests (each has an ENGINE_FIXES entry too). licence and aborted are both: a licence
- * problem is always not run; "Aborting batchmode" is not run only with no results file and no compile error (with
- * results it stays FAIL aborted, 2.72). A compile error or a failing test is always a FAIL, whatever else the log says.
- */
-export const INFRA_KINDS = ['out-of-memory', 'editor-killed', 'launch-failed', 'licence', 'aborted', 'ram-floor', 'busy', 'testhost', 'host'];
-
 /** A run's nonce: in the results file name, so no file from another run can be mistaken for this run's. */
 export const runNonce = () => `${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
 
@@ -33,20 +23,28 @@ const SLACK_MS = 2000;
 /** Was `file` written at or after startedAt? { ok, mtimeMs, why }. */
 export function freshFile(file, startedAt, { slackMs = SLACK_MS } = {}) {
   let st = null;
-  try { st = fs.statSync(file); } catch { return { ok: false, mtimeMs: 0, why: 'not written' }; }
+  try {
+    st = fs.statSync(file);
+  } catch {
+    return { ok: false, mtimeMs: 0, why: 'not written' };
+  }
   if (!Number.isFinite(Number(startedAt))) return { ok: true, mtimeMs: st.mtimeMs, why: '' };
-  if (st.mtimeMs + slackMs < startedAt) return { ok: false, mtimeMs: st.mtimeMs, why: `last written ${Math.round((startedAt - st.mtimeMs) / 1000)} s before this run started` };
+  if (st.mtimeMs + slackMs < startedAt)
+    return { ok: false, mtimeMs: st.mtimeMs, why: `last written ${Math.round((startedAt - st.mtimeMs) / 1000)} s before this run started` };
   return { ok: true, mtimeMs: st.mtimeMs, why: '' };
 }
 
 const COMPILE = { unity: /error CS\d+|Scripts have compiler errors|compilation errors? (?:found|occurred)/i };
-const LICENCE = /No valid Unity Editor license|License is not active|Failed to activate|com\.unity\.editor\.headless|licen[cs]e (?:check|activation) failed|no valid licen[cs]e/i;
+const LICENCE =
+  /No valid Unity Editor license|License is not active|Failed to activate|com\.unity\.editor\.headless|licen[cs]e (?:check|activation) failed|no valid licen[cs]e/i;
 const ABORTED = /Aborting batchmode/i;
 // com.unity.editor.headless is an entitlement's NAME: a licensed editor prints it too. A line that says it was granted is
 // no failure; a line that only names it counts only when the run left no results.
 const ENTITLEMENT = /com\.unity\.editor\.headless/gi;
-const DENIED = new RegExp('\\b(?:no|not|none|without|missing|denied|fail\\w*|unable|cannot|could ?n[o\']t|unavailable'
-  + '|invalid|expired|revoked|unresolved)\\b', 'i');
+const DENIED = new RegExp(
+  "\\b(?:no|not|none|without|missing|denied|fail\\w*|unable|cannot|could ?n[o']t|unavailable" + '|invalid|expired|revoked|unresolved)\\b',
+  'i',
+);
 const GRANTED = /\b(?:grant(?:ed)?|resolved|found|success\w*|succeeded)\b/i;
 
 /** The log's lines that say the editor had no licence. bare: also a line that only names the headless entitlement. */
@@ -66,7 +64,16 @@ function greenRun(results, status) {
 }
 
 /** The first matching lines of a log for a pattern (at most n, deduplicated, each at most 200 characters). */
-const firstLines = (log, re, n = 3) => [...new Set(String(log || '').replace(/\r/g, '').split('\n').filter((l) => re.test(l)).map((l) => l.trim().slice(0, 200)))].slice(0, n);
+const firstLines = (log, re, n = 3) =>
+  [
+    ...new Set(
+      String(log || '')
+        .replace(/\r/g, '')
+        .split('\n')
+        .filter((l) => re.test(l))
+        .map((l) => l.trim().slice(0, 200)),
+    ),
+  ].slice(0, n);
 
 /** The log's signatures: [{ kind, text }] for compile errors, licence and aborted batch mode. run: { results, status }. */
 export function logSignatures(log, engine = 'unity', run = {}) {
@@ -96,21 +103,36 @@ const KILL_CODES = new Set([3221225786, -1073741510]);
  * own timeout: never infra here). Never infra on a compile error or a failing test in the results. runner: a test
  * runner's log (the land run), where a non-zero exit with an empty or cut-short log is the test host's.
  */
-export function infraAbort({ log = '', status = null, signal = null, spawnError = null, results = null, timedOut = false, engine = 'unity', runner = false } = {}) {
-  if (spawnError && spawnError.code !== 'ETIMEDOUT') return { kind: 'launch-failed', text: `the editor could not be started (${spawnError.code || spawnError.message || 'spawn failed'}): check STUDIO_UNITY points at the editor and that it opens on this machine` };
+export function infraAbort({
+  log = '',
+  status = null,
+  signal = null,
+  spawnError = null,
+  results = null,
+  timedOut = false,
+  engine = 'unity',
+  runner = false,
+} = {}) {
+  if (spawnError && spawnError.code !== 'ETIMEDOUT')
+    return {
+      kind: 'launch-failed',
+      text: `the editor could not be started (${spawnError.code || spawnError.message || 'spawn failed'}): check STUDIO_UNITY points at the editor and that it opens on this machine`,
+    };
   if (COMPILE[engine] && COMPILE[engine].test(String(log || ''))) return null;
   if (results && Number(results.failed) > 0) return null;
   const l = engine === 'unity' && !greenRun(results, status) ? licenceLines(log, { bare: !results }) : [];
   if (l.length) return { kind: 'licence', text: `the editor has no usable licence on this machine: ${l[0]}` };
   const m = firstLines(log, OOM, 1);
-  if (OOM_CODES.has(Number(status)) || m.length) return { kind: 'out-of-memory', text: `the editor ran out of memory${m.length ? `: ${m[0]}` : ` (exit ${status}, 0xC0000017)`}` };
+  if (OOM_CODES.has(Number(status)) || m.length)
+    return { kind: 'out-of-memory', text: `the editor ran out of memory${m.length ? `: ${m[0]}` : ` (exit ${status}, 0xC0000017)`}` };
   // The graphics device: out of video memory or removed under the editor. The machine's, never the work's.
   const g = firstLines(log, GPU, 1);
   if (g.length) return { kind: 'gpu', text: `the graphics device failed under the editor: ${g[0]}` };
   // A native crash of the editor itself, with no result written: the machine's, started once more by the train.
   const cr = results ? [] : firstLines(log, CRASH, 1);
   if (cr.length) return { kind: 'crash', text: `the editor crashed: ${cr[0]}` };
-  if (!results && !timedOut && ((status === null && signal && signal !== 'timeout') || KILL_CODES.has(Number(status)))) return { kind: 'editor-killed', text: `the editor was ended from outside (${signal || `exit ${status}`}) before it wrote any results` };
+  if (!results && !timedOut && ((status === null && signal && signal !== 'timeout') || KILL_CODES.has(Number(status))))
+    return { kind: 'editor-killed', text: `the editor was ended from outside (${signal || `exit ${status}`}) before it wrote any results` };
   const a = firstLines(log, ABORTED, 1);
   if (!results && a.length) return { kind: 'aborted', text: `the editor aborted batch mode before it wrote any results: ${a[0]}` };
   return results || timedOut ? null : runnerAbort(log, status, runner);
@@ -126,7 +148,7 @@ function runnerAbort(log, status, runner) {
   return cut ? { kind: 'testhost', text: `the run was cut short: ${cut}` } : null;
 }
 
-/** 2.73.2 (e): the line printed for a run that did not run: "[engine-gate] NOT RUN <kind> (<engine>): <text>". */
+/** The line printed for a run that did not run: "[engine-gate] NOT RUN <kind> (<engine>): <text>". */
 export const notRunLine = (p, engine = '') => `[engine-gate] NOT RUN ${p.kind}${engine ? ` (${engine})` : ''}: ${p.text}`;
 
 /**
@@ -135,9 +157,21 @@ export const notRunLine = (p, engine = '') => `[engine-gate] NOT RUN ${p.kind}${
  */
 export function exitAgrees(status, results, { signal = null, failCodes = [] } = {}) {
   if (!results) return { ok: true, why: '' };
-  if (status === null || status === undefined) return { ok: false, why: `the run was killed${signal ? ` (${signal})` : ''} or timed out, yet a results file says ${results.failed ? `${results.failed} failed` : 'every test passed'}: a run that didn't finish proves nothing` };
-  if (!results.failed && status !== 0) return { ok: false, why: `the run exited ${status} but its results say every test passed: something after the tests failed (a crash on exit, a script error, a batch-mode abort), so the results don't stand for the run` };
-  if (results.failed && status === 0 && failCodes.length) return { ok: false, why: `the results say ${results.failed} test(s) failed but the run exited 0 (a runner that reports failures with exit ${failCodes.join(' or ')})` };
+  if (status === null || status === undefined)
+    return {
+      ok: false,
+      why: `the run was killed${signal ? ` (${signal})` : ''} or timed out, yet a results file says ${results.failed ? `${results.failed} failed` : 'every test passed'}: a run that didn't finish proves nothing`,
+    };
+  if (!results.failed && status !== 0)
+    return {
+      ok: false,
+      why: `the run exited ${status} but its results say every test passed: something after the tests failed (a crash on exit, a script error, a batch-mode abort), so the results don't stand for the run`,
+    };
+  if (results.failed && status === 0 && failCodes.length)
+    return {
+      ok: false,
+      why: `the results say ${results.failed} test(s) failed but the run exited 0 (a runner that reports failures with exit ${failCodes.join(' or ')})`,
+    };
   return { ok: true, why: '' };
 }
 

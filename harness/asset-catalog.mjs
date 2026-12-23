@@ -2,12 +2,12 @@
 /**
  * harness/asset-catalog.mjs — the asset catalog's command. The rules are the asset pipeline's
  * (harness/pipelines/asset/catalog.mjs), which task done, the lane check and the gate `assets` run without this command.
- *   plan --id <id> --lane <lane> --class <class> [--domain characters] [--tags a,b] [--ext .prefab]     a slot, before it is made
- *   stamp <file> [--id --lane --class --domain --tags --generator --seed --prompt --headless --playthrough] [--main] [--fork]
+ *   plan --id <id> --system <name> --class <class> [--domain characters] [--tags a,b] [--ext .prefab]     a slot, before it is made
+ *   stamp <file> [--id --system --class --domain --tags --generator --seed --prompt --headless --playthrough] [--main] [--fork]
  *        puts it in Assets/Art/<Domain>/<id>/ (a file of the project moves with its .meta, any other is copied), checks its
- *        ledger row and budget, writes the stamp, gives its folder to the lane. Of a folder: one sheet of its frames
- *   reuse <sha256|id> --lane <lane>     another game's stamped asset, by reference: the same bytes, the same guids
- *   find [--id --sha --tag --lane --class --status] [--shared]     catalog     verify [--release]     retire <id>
+ *        ledger row and budget, writes the stamp. Of a folder: one sheet of its frames
+ *   reuse <sha256|id> --system <name>     another game's stamped asset, by reference: the same bytes, the same guids
+ *   find [--id --sha --tag --system --class --status] [--shared]     catalog     verify [--release]     retire <id>
  * catalog marks an asset verified when both its tests are compiled and run, and writes studio/asset-library.json.
  * --project <folder>: a lane's copy, when the game is a repository of its own (a file in one is stamped there by itself).
  */
@@ -17,7 +17,6 @@ import { isMain } from './is-main.mjs';
 import { assetConfig } from './asset-gate.mjs';
 import { importSettings } from './asset-intake.mjs';
 import { ASSET_ID } from './config-schemas/asset-catalog.mjs';
-import { systemLanesProblems } from './config-schemas/lanes.mjs';
 import { ASSET_CLASSES, presetOf } from './config-schemas/quality.mjs';
 import { REPO_ROOT } from './event.mjs';
 import { readJson, withFileLock, writeJson } from './fsafe.mjs';
@@ -27,7 +26,7 @@ import * as C from './pipelines/asset/catalog.mjs';
 import { rightsTo } from './pipelines/asset/evidence.mjs';
 import { findShared } from './pipelines/asset/library.mjs';
 import { BOOK_EXT, sheetRights, withSheet } from './pipelines/asset/sprite-sheet.mjs';
-import { LANES_REL, projectDirOf, seedLanes } from './pipelines/lane-hardware/lifecycle.mjs';
+import { projectDirOf } from './engine-tracks.mjs';
 
 const DOMAIN = { hero: 'characters', 'main-character': 'characters', boss: 'characters', 'environment-focal': 'environment',
   'ui-element': 'ui', 'vfx-particle': 'vfx' };
@@ -47,62 +46,28 @@ function save(root, cat, entry) {
   C.writeLibrary(root, { entries, packages: cat.packages });
 }
 
-// ---------- lanes ----------
-
-/** The system lanes; a studio with none yet gets the ones every game has. { doc } or { why }. */
-function lanesDoc(root) {
-  const file = path.join(root, LANES_REL);
-  const bible = path.join(root, 'studio', 'bible', 'bible.json');
-  const doc = fs.existsSync(file) ? readJson(file, null) : seedLanes(readJson(bible, null)?.systemMap);
-  const bad = systemLanesProblems(doc);
-  return bad.length ? { why: `${LANES_REL}: ${bad[0]}` } : { doc };
-}
-const laneIn = (root, id) => {
-  const { doc, why } = lanesDoc(root);
-  if (why) return { why };
-  const lane = doc.lanes.find((l) => l.laneId === id);
-  return lane ? { lane } : { why: `"${id || ''}" is not a system lane (${doc.lanes.map((l) => l.laneId).join(', ')})` };
-};
-
-/** The asset's folder belongs to its lane, so a change to it runs that lane's tests. */
-function giveToLane(root, laneId, folder) {
-  return withFileLock('system-lanes', () => {
-    const { doc, why } = lanesDoc(root);
-    const lane = doc?.lanes.find((l) => l.laneId === laneId);
-    if (!lane) return why || `the lane ${laneId} is gone`;
-    for (const l of doc.lanes) if (l !== lane) l.assetFolders = l.assetFolders.filter((f) => f !== folder);
-    if (!lane.assetFolders.some((f) => folder.startsWith(f))) lane.assetFolders.push(folder);
-    const bad = systemLanesProblems(doc);
-    if (!bad.length) writeJson(path.join(root, LANES_REL), doc);
-    return bad[0] || '';
-  }, locks(root));
-}
-
-/** The names its two tests are expected to have, in the lane's own buckets when it has some. */
-function testStubs(lane, id) {
-  const under = (bucket, mode) => (lane.testBuckets[bucket][0] || `${mode}.${pascal(lane.laneId)}Lane.*`).replace(/\.\*$/, '');
-  return { headlessIntake: `${under('headless', 'EditMode')}.AssetIntake.${pascal(id)}_PassesBudgetAndImport`,
-    playthroughScene: `${under('playthrough', 'PlayMode')}.${pascal(id)}_RendersInScene` };
-}
+/** The names its two tests are expected to have. */
+const testStubs = (system, id) => ({ headlessIntake: `EditMode.${pascal(system)}.AssetIntake.${pascal(id)}_PassesBudgetAndImport`,
+  playthroughScene: `PlayMode.${pascal(system)}.${pascal(id)}_RendersInScene` });
 
 // ---------- plan ----------
 
-/** A new or changed entry from what was asked: { entry, lane } or { why }. was: the entry there is. */
+/** A new or changed entry from what was asked: { entry } or { why }. was: the entry there is. */
 function draft(root, o, was, now) {
   const id = String(o.id || was?.assetId || '');
   if (!ASSET_ID.test(id)) return { why: `"${id}" is not an asset id (lower case letters, digits, - and _)` };
-  const { lane, why } = laneIn(root, o.lane || was?.systemLane);
-  if (why) return { why: `--lane: ${why}` };
+  const system = String(o.system || was?.systemLane || 'core').toLowerCase();
+  if (!ASSET_ID.test(system)) return { why: `--system: "${system}" is not a name (lower case letters, digits, - and _)` };
   const assetClass = o.assetClass || was?.assetClass;
   if (!ASSET_CLASSES.includes(assetClass)) return { why: `--class: "${assetClass || ''}" is not one of ${ASSET_CLASSES.join(', ')}` };
   const domain = String(o.domain || was?.domain || DOMAIN[assetClass] || 'props').toLowerCase();
   if (!pascal(domain)) return { why: `--domain: "${domain}" is not a word` };
-  const stubs = was && was.systemLane === lane.laneId ? was.boundTests : testStubs(lane, id);
+  const stubs = was && was.systemLane === system ? was.boundTests : testStubs(system, id);
   const tags = [...new Set(H.strList([...(was?.tags || []), ...(o.tags || [])]))].filter((t) => !t.startsWith('lane:'));
-  return { lane, entry: { assetId: id, status: 'planned', sha256: null, dimension: importSettings(root).dimension, domain, assetClass,
+  return { entry: { assetId: id, status: 'planned', sha256: null, dimension: importSettings(root).dimension, domain, assetClass,
     qualityPreset: presetOf(readJson(path.join(root, 'studio', 'game.json'), null)),
     canonicalPath: was?.domain === domain ? was.canonicalPath : `${C.ART}/${pascal(domain)}/${id}/${id}${o.ext || '.prefab'}`,
-    tags: [...tags, `lane:${lane.laneId}`], systemLane: lane.laneId,
+    tags: [...tags, `lane:${system}`], systemLane: system,
     provenance: was?.provenance || { generator: 'manual', promptHash: null, seed: null, license: 'studio-owned', createdAt: now() },
     boundTests: { headlessIntake: o.headless ?? stubs.headlessIntake, playthroughScene: o.playthrough ?? stubs.playthroughScene } } };
 }
@@ -113,7 +78,6 @@ export function planAsset(root, o, { now = H.nowIso } = {}) {
     if (was && was.status !== 'planned') return no(`${o.id} is ${was.status} already: stamp it again to change it`);
     const d = draft(root, o, was, now);
     if (d.why) return no(d.why);
-    if (!fs.existsSync(path.join(root, LANES_REL))) writeJson(path.join(root, LANES_REL), lanesDoc(root).doc);
     save(root, cat, d.entry);
     const like = o.tags?.length ? findShared({ root, tags: o.tags, assetClass: d.entry.assetClass }).hits : [];
     return { ok: true, entry: d.entry, hints: like.slice(0, 5).map((h) => `${h.from} has ${h.assetId} (${h.tags.join(', ')}): ${h.take}`) };
@@ -207,7 +171,7 @@ function mainFile({ dir, was, rel, main }) {
 const idFor = (dir, src) => (new RegExp(`^${C.ART}/[^/]+/([^/]+)/`).exec(H.relPosix(dir, src)) || [])[1]
   || path.basename(src, path.extname(src)).toLowerCase();
 
-/** The stamp on files that are in place and pass: writes lanes, stamp, ledger and library. */
+/** The stamp on files that are in place and pass: writes stamp, ledger and library. */
 function record({ root, dir, cat, entry, was, found, o, shared, sprites }) {
   const bound = JSON.stringify(entry.boundTests) === JSON.stringify(was?.boundTests);
   const same = was?.sha256 === found.sha && JSON.stringify(was?.parts || []) === JSON.stringify(found.parts);
@@ -215,8 +179,6 @@ function record({ root, dir, cat, entry, was, found, o, shared, sprites }) {
   if (ref && ref.sha256 !== found.sha) {
     return `it is shared with ${ref.from}, and a shared asset is not changed in place: --fork makes it this game's own`;
   }
-  const laneWhy = giveToLane(root, entry.systemLane, `${C.folderOf(entry.canonicalPath)}/`);
-  if (laneWhy) return laneWhy;
   Object.assign(entry, { status: same && bound && was.status === 'verified' ? 'verified' : 'stamped', sha256: found.sha,
     provenance: provenanceOf(root, o, found.row, was || entry, shared?.license) });
   if (found.parts.length) entry.parts = found.parts;
@@ -319,7 +281,7 @@ export function catalogAll(root) {
 export function findAssets(root, q) {
   const tag = q.tag && String(q.tag).toLowerCase();
   return C.readCatalog(root).entries.filter((e) => (!q.id || e.assetId === q.id) && (!q.sha || String(e.sha256).startsWith(q.sha))
-    && (!tag || e.tags.some((t) => t.toLowerCase() === tag)) && (!q.lane || e.systemLane === q.lane)
+    && (!tag || e.tags.some((t) => t.toLowerCase() === tag)) && (!q.system || e.systemLane === q.system)
     && (!q.assetClass || e.assetClass === q.assetClass) && (!q.status || e.status === q.status));
 }
 
@@ -338,7 +300,7 @@ export function retireAsset(root, id) {
 const line = (e) => `${e.assetId} ${e.status} ${e.assetClass} ${e.systemLane} ${e.canonicalPath} ${String(e.sha256 || '-').slice(0, 12)}`;
 const farLine = (h) => `${h.from}: ${h.assetId} ${h.sha256.slice(0, 12)} ${h.sound ? h.take : `(${h.why})`}`;
 const SWITCHES = ['--main', '--fork', '--shared', '--release', '--json'];
-const VALUES = { id: 'id', lane: 'lane', assetClass: 'class', domain: 'domain', ext: 'ext', generator: 'generator', seed: 'seed',
+const VALUES = { id: 'id', system: 'system', assetClass: 'class', domain: 'domain', ext: 'ext', generator: 'generator', seed: 'seed',
   project: 'project', prompt: 'prompt', headless: 'headless', playthrough: 'playthrough', tag: 'tag', sha: 'sha', status: 'status' };
 
 function optionsOf(argv) {

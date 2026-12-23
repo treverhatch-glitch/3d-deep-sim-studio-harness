@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * scripts/check-unity-template.mjs — 2.46.0: prove the shipped Unity template (engine/_unity/) without the
+ * scripts/check-unity-template.mjs — prove the shipped Unity template (engine/_unity/) without the
  * editor: the sim is pure (harness/engines/unity/unity.mjs purity), its tests pass with .NET, the C# port matches the web
  * template game seed by seed (outcome, tick, credits), and the purity check catches a planted
  * UnityEngine.Random and Time.deltaTime in a copy.
@@ -24,8 +24,9 @@ import { BRIDGE_FILES, bridgeProblems, gameNames } from './unity-bridge-check.mj
 const bridge = bridgeProblems(path.join(REPO_ROOT, 'engine', '_unity'), { names: gameNames(REPO_ROOT) });
 for (const p of bridge) console.error(`[unity-template] FAIL bridge: ${p}`);
 if (bridge.length) process.exit(1);
-console.log(`[unity-template] bridge: ${BRIDGE_FILES.length} files, the wire's commands, the blue refusal and the Play Mode tests`
-  + ' are in place');
+console.log(
+  `[unity-template] bridge: ${BRIDGE_FILES.length} files, the wire's commands, the blue refusal and the Play Mode tests` + ' are in place',
+);
 
 // The static checks a game's own project gets at its engine gate, on the template as shipped (3D, URP).
 const shipped = { dimension: '3d', expectedPipeline: 'URP', problems: [] };
@@ -52,23 +53,31 @@ const broken = fs.mkdtempSync(path.join(os.tmpdir(), 'unity-impure-'));
 fs.cpSync(path.join(tpl, 'Assets'), path.join(broken, 'Assets'), { recursive: true });
 fs.cpSync(path.join(tpl, 'ProjectSettings'), path.join(broken, 'ProjectSettings'), { recursive: true });
 const cs = path.join(broken, 'Assets', 'Sim', 'Sim.cs');
-fs.writeFileSync(cs, fs.readFileSync(cs, 'utf8').replace('int drift = JsRound(', 'int drift = (int)(UnityEngine.Random.value * Time.deltaTime) + JsRound('));
+fs.writeFileSync(
+  cs,
+  fs.readFileSync(cs, 'utf8').replace('int drift = JsRound(', 'int drift = (int)(UnityEngine.Random.value * Time.deltaTime) + JsRound('),
+);
 const asm = path.join(broken, 'Assets', 'Sim', 'Sim.asmdef');
 fs.writeFileSync(asm, fs.readFileSync(asm, 'utf8').replace('"noEngineReferences": true', '"noEngineReferences": false'));
 const dirty = simPurity(broken);
 const caught = ['UnityEngine', 'Unity time', 'noEngineReferences'].filter((k) => dirty.problems.some((p) => p.includes(k)));
-if (dirty.ok || caught.length !== 3) problems.push(`the purity check missed planted engine code in the sim (caught: ${caught.join(', ') || 'nothing'})`);
+if (dirty.ok || caught.length !== 3)
+  problems.push(`the purity check missed planted engine code in the sim (caught: ${caught.join(', ') || 'nothing'})`);
 else console.log('[unity-template] purity: a planted UnityEngine.Random, Time.deltaTime and noEngineReferences=false are all caught');
 fs.rmSync(broken, { recursive: true, force: true });
 
 // A copy whose sim breaks a rule its tests check must fail the sim run, counted from .NET's own results.
 {
   const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'unity-failing-'));
-  fs.cpSync(tpl, copy, { recursive: true, filter: (s) => !/(^|[\\/])(bin|obj|TestResults|Library|Temp)([\\/]|$)/.test(path.relative(tpl, s)) });
+  fs.cpSync(tpl, copy, {
+    recursive: true,
+    filter: (s) => !/(^|[\\/])(bin|obj|TestResults|Library|Temp)([\\/]|$)/.test(path.relative(tpl, s)),
+  });
   const f = path.join(copy, 'Assets', 'Sim', 'Sim.cs');
   fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('state.Credits -= cost;', 'state.Credits -= 0; // planted: buying is free'));
   const r = runSim(copy, { log: () => {} });
-  if (r.ok || !r.failed) problems.push(`a sim where buying is free still passed its tests (${r.problems.join('; ') || 'no failure counted'})`);
+  if (r.ok || !r.failed)
+    problems.push(`a sim where buying is free still passed its tests (${r.problems.join('; ') || 'no failure counted'})`);
   else console.log(`[unity-template] tests: a planted rule break fails ${r.failed} of ${r.total} sim test(s)`);
   fs.rmSync(copy, { recursive: true, force: true });
 }

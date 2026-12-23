@@ -15,9 +15,8 @@ import { importSettings, textureRuleFor } from '../../asset-intake.mjs';
 import quality, {
   ASSET_CLASSES, BUDGET_NUMBERS, DEFAULT_CLASS, PRESET_BUDGETS, budgetsChosen, presetOf,
 } from '../../config-schemas/quality.mjs';
-import { QUALITY_PRESETS } from '../../config-schemas/hardware.mjs';
+import { QUALITY_PRESETS } from '../../config-schemas/quality.mjs';
 import { readJson } from '../../fsafe.mjs';
-import { hardwareProfile } from '../../hardware-profile.mjs';
 import { git } from '../../helpers.mjs';
 import { meshFacts } from './mesh-facts.mjs';
 
@@ -172,25 +171,6 @@ export function judgeAsset(rel, { root, game, row = null, base = null, cfg = {},
     figures: Object.fromEntries(figures.map(([k, v]) => [k, v]).sort((a, b) => Number(a[1]) - Number(b[1]))) };
 }
 
-/** What this machine will show badly: hints only, the game's own budgets stand. profile: harness/hardware-profile.mjs. */
-export function hardwareHints(game, assets, profile) {
-  const preset = presetOf(game);
-  const best = profile.derivedEnvelope.recommendedQualityPreset;
-  const card = profile.host.gpu;
-  const rank = (p) => QUALITY_PRESETS.indexOf(p);
-  const out = [];
-  const heavier = preset !== 'pixel-crisp' && best !== 'pixel-crisp' && rank(preset) < rank(best);
-  if (!card) out.push('hardware: this machine\'s graphics memory is not known, so the budgets are not compared with it');
-  if (heavier) out.push(`hardware: ${preset} asks for more than this machine shows well (it suggests ${best}); your setting stands`);
-  for (const a of card ? assets : []) {
-    const mb = a.figures.maxVramMb || 0;
-    if (mb > card.vramGb * 1024 * CARD_SHARE) {
-      out.push(`hardware: ${a.file} takes ${mb.toFixed(0)} MB of this machine's ${card.vramGb} GB graphics memory; its budget stands`);
-    }
-  }
-  return out;
-}
-
 const FIX = `make it lighter, name what it is ("assetClass" in its .asset.json: ${ASSET_CLASSES.join(', ')}), or ask the owner for`
   + ` more in ${GAME} (assets.budgets, assets.assetBudgets)`;
 
@@ -206,8 +186,7 @@ export function classBudgets(files, { root, rows = new Map(), base = null, cfg =
   const assets = files.map((f) => judgeAsset(f, { root, game, row: rows.get(f), base, cfg, settings }));
   const lines = (strict, make) => assets.filter((a) => a.strict === strict).flatMap((a) => a.problems.map((why) => make(a.file, why)));
   const chosen = budgetsChosen(game.assets);
-  const hints = chosen && game.assets.hardwareAdvisory !== false ? hardwareHints(game, assets, profile || hardwareProfile({ root })) : [];
   return { problems: lines(true, (file, why) => ({ check: 'class-budget', file, why, fix: FIX })),
-    warn: [...lines(false, (file, why) => `${file}: ${why} (a warning: ${GAME} sets no assets.qualityPreset)`), ...hints],
+    warn: [...lines(false, (file, why) => `${file}: ${why} (a warning: ${GAME} sets no assets.qualityPreset)`)],
     data: { preset: presetOf(game), chosen, assets: assets.map(({ file, cls, by, figures }) => ({ file, cls, by, figures })) } };
 }

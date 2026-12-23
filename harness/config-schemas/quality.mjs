@@ -5,12 +5,11 @@
  *   assets.budgets           { <asset class>: { <budget field>: value } }: over the preset's figures for that class
  *   assets.assetBudgets      { <asset path>: { assetClass, <budget field>: value } }: one file, over its class
  *   assets.spritePpu         sprite pixels per world unit (100)
- *   assets.hardwareAdvisory  false: no hint when the budgets are more than this machine shows well
  *   lookdev.vfx              { <LOOK_FIELDS>: number }: over the preset's particle ceilings
  *   lookdev.approvedOverrides  [{ file, why, bloomIntensity, bloomThreshold, exposure }]: a profile with values of its own
  * scripts/scaffold-unity-systems.mjs gives a new Unity game its preset.
  */
-import { QUALITY_PRESETS } from './hardware.mjs';
+export const QUALITY_PRESETS = Object.freeze(['best-graphics', 'high', 'standard', 'mobile-light', 'pixel-crisp']);
 
 export const ASSET_CLASSES = Object.freeze([
   'hero', 'main-character', 'boss', 'environment-focal', 'standard-prop', 'background-prop', 'ui-element', 'vfx-particle',
@@ -111,9 +110,6 @@ function assetProblems(a) {
   if (a.spritePpu !== undefined && !(Number.isInteger(a.spritePpu) && a.spritePpu > 0 && a.spritePpu <= 4096)) {
     out.push(`assets.spritePpu ${said(a.spritePpu)} is not a whole number from 1 to 4096`);
   }
-  if (a.hardwareAdvisory !== undefined && typeof a.hardwareAdvisory !== 'boolean') {
-    out.push(`assets.hardwareAdvisory ${said(a.hardwareAdvisory)} is not true or false`);
-  }
   for (const [key, isName, what] of [['budgets', (k) => ASSET_CLASSES.includes(k), `an asset class (${ASSET_CLASSES.join(', ')})`],
     ['assetBudgets', (k) => /\.\w+$/.test(k) && !k.includes('\\'), 'an asset\'s path with forward slashes']]) {
     if (a[key] !== undefined && !isObj(a[key])) out.push(`assets.${key} ${said(a[key])} is not an object`);
@@ -150,7 +146,7 @@ function lookProblems(l) {
 
 export default {
   id: 'quality',
-  keys: ['assets.qualityPreset', 'assets.budgets', 'assets.assetBudgets', 'assets.spritePpu', 'assets.hardwareAdvisory', 'lookdev'],
+  keys: ['assets.qualityPreset', 'assets.budgets', 'assets.assetBudgets', 'assets.spritePpu', 'lookdev'],
   starterDefaults: {},
   validate(cfg) {
     return [...(isObj(cfg?.assets) ? assetProblems(cfg.assets) : []), ...(cfg?.lookdev === undefined ? [] : lookProblems(cfg.lookdev))];

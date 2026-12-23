@@ -15,7 +15,7 @@ import { readJson } from './fsafe.mjs';
 import { sha256Hex } from './helpers.mjs';
 import { parseImageSize } from './image-size.mjs';
 import { decodePng } from './png.mjs';
-import { projectDirOf } from './pipelines/lane-hardware/lifecycle.mjs';
+import { projectDirOf } from './engine-tracks.mjs';
 import { playerOf } from './engines/player.mjs';
 import { projectOf } from './engines/project.mjs';
 
@@ -219,7 +219,7 @@ function disclosureRow(d) {
     + ' an agent wrote into the code) and pastes it into the content survey');
 }
 
-export function steamPreflight({ root, project = projectDirOf(root), packageDir, now = Date.now() }) {
+export function steamPreflight({ root, project = projectDirOf(root, 'unity'), packageDir, now = Date.now() }) {
   const steam = readJson(path.join(root, 'studio', 'game.json'), null)?.release?.steam;
   const at = { root, project, packageDir, steam, now };
   const disclosure = aiDisclosure({ root, project });

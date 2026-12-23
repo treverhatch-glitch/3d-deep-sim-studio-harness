@@ -1,6 +1,6 @@
 /**
  * harness/engines/unity/checks/docs.mjs — a Unity project's scenes, prefabs and assets as objects,
- * read from their YAML text for the 2D and look-dev rules (unity-2d.mjs, unity-lookdev.mjs).
+ * read from their YAML text for the 2D and look-dev rules (2d.mjs, lookdev.mjs).
  *   projectFiles(dir, ext)   the files under Assets/ with these endings, with forward slashes, without folders Unity skips
  *   docsOf(text)             [{ cls, id, body }]: the class number, the file id and the fields as nested objects
  *   numberAt / isOn          one field by its path; a curve is its scalar (its largest value). Not there: null

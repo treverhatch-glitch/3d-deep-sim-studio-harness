@@ -1,5 +1,5 @@
 /**
- * harness/eol-only.mjs — 2.58.3 (crew P-035): tracked files whose only difference is line endings.
+ * harness/eol-only.mjs — tracked files whose only difference is line endings.
  *
  * On Windows a tool that rewrites a committed file with other line endings (a test runner's snapshot, an editor)
  * leaves it "modified" in `git status` though nothing in it changed. The harness's dirty checks (task done, the
@@ -12,7 +12,13 @@
  */
 import { spawnSync } from 'node:child_process';
 
-const diff = (cwd, args) => spawnSync('git', ['-c', 'core.quotepath=off', 'diff', '--no-ext-diff', '--no-color', '--no-textconv', ...args], { windowsHide: true, cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+const diff = (cwd, args) =>
+  spawnSync('git', ['-c', 'core.quotepath=off', 'diff', '--no-ext-diff', '--no-color', '--no-textconv', ...args], {
+    windowsHide: true,
+    cwd,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
 
 /**
  * One side (the index against HEAD, or the working tree against the index) differs only in line endings: its diff
@@ -55,7 +61,10 @@ export function splitEolOnly(cwd, lines, { limit = 200 } = {}) {
   for (const line of lines) {
     if (line && line.length > 3 && checked < limit && /^[ M][ M]/.test(line)) {
       checked += 1;
-      if (isEolOnlyLine(cwd, line)) { eol.push(line.slice(3)); continue; }
+      if (isEolOnlyLine(cwd, line)) {
+        eol.push(line.slice(3));
+        continue;
+      }
     }
     real.push(line);
   }
@@ -63,7 +72,8 @@ export function splitEolOnly(cwd, lines, { limit = 200 } = {}) {
 }
 
 /** The note shown when files were skipped. */
-export const eolNote = (eol) => `${eol.length} file${eol.length === 1 ? '' : 's'} differ${eol.length === 1 ? 's' : ''} in line endings only, ignored (${eol.slice(0, 3).join(', ')}${eol.length > 3 ? ` and ${eol.length - 3} more` : ''}); add \`* text=auto\` or \`*.snap text eol=lf\` to .gitattributes to stop it`;
+export const eolNote = (eol) =>
+  `${eol.length} file${eol.length === 1 ? '' : 's'} differ${eol.length === 1 ? 's' : ''} in line endings only, ignored (${eol.slice(0, 3).join(', ')}${eol.length > 3 ? ` and ${eol.length - 3} more` : ''}); add \`* text=auto\` or \`*.snap text eol=lf\` to .gitattributes to stop it`;
 
 /**
  * PHANTOM entries: a tracked file that a `.gitattributes` filter (Git LFS, a clean filter) routes while committed as a
@@ -78,13 +88,25 @@ export function splitPhantom(cwd, lines, { limit = 200 } = {}) {
     // change the committed blob, so it counts as the session's.
     const cand = all.filter((l) => l.length > 3 && l.slice(0, 2) === ' M' && porcelainPath(l));
     if (!cand.length || cand.length > limit) return { real: all, phantom: [] };
-    const git = (args, input) => spawnSync('git', ['-c', 'core.quotepath=off', ...args], { windowsHide: true, cwd, encoding: 'utf8', input, maxBuffer: 64 * 1024 * 1024 });
+    const git = (args, input) =>
+      spawnSync('git', ['-c', 'core.quotepath=off', ...args], {
+        windowsHide: true,
+        cwd,
+        encoding: 'utf8',
+        input,
+        maxBuffer: 64 * 1024 * 1024,
+      });
     const top = git(['rev-parse', '--show-toplevel']);
     if (top.status !== 0) return { real: all, phantom: [] };
     const root = top.stdout.trim();
     const paths = cand.map(porcelainPath);
     // The committed blobs (ls-tree --full-tree takes repo-relative paths from any folder; -z keeps names as they are).
-    const ls = spawnSync('git', ['ls-tree', '-r', '-z', '--full-tree', 'HEAD', '--', ...paths], { windowsHide: true, cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const ls = spawnSync('git', ['ls-tree', '-r', '-z', '--full-tree', 'HEAD', '--', ...paths], {
+      windowsHide: true,
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    });
     if (ls.status !== 0) return { real: all, phantom: [] };
     const blob = new Map();
     for (const rec of String(ls.stdout || '').split('\0')) {
@@ -94,20 +116,32 @@ export function splitPhantom(cwd, lines, { limit = 200 } = {}) {
     const known = paths.filter((p) => blob.has(p));
     if (!known.length) return { real: all, phantom: [] };
     // The working-tree bytes as they are, no clean filter and no line-ending rule (one call for all the paths).
-    const ho = spawnSync('git', ['hash-object', '--no-filters', '--stdin-paths'], { windowsHide: true, cwd: root, encoding: 'utf8', input: `${known.join('\n')}\n`, maxBuffer: 64 * 1024 * 1024 });
+    const ho = spawnSync('git', ['hash-object', '--no-filters', '--stdin-paths'], {
+      windowsHide: true,
+      cwd: root,
+      encoding: 'utf8',
+      input: `${known.join('\n')}\n`,
+      maxBuffer: 64 * 1024 * 1024,
+    });
     if (ho.status !== 0) return { real: all, phantom: [] };
-    const hashes = String(ho.stdout || '').trim().split(/\r?\n/);
+    const hashes = String(ho.stdout || '')
+      .trim()
+      .split(/\r?\n/);
     if (hashes.length !== known.length) return { real: all, phantom: [] };
     const same = new Set(known.filter((p, i) => hashes[i] === blob.get(p)));
     const real = [];
     const phantom = [];
     for (const l of all) {
       const p = l.length > 3 && /^[ M][ M]/.test(l) ? porcelainPath(l) : null;
-      if (p && same.has(p)) phantom.push(p); else real.push(l);
+      if (p && same.has(p)) phantom.push(p);
+      else real.push(l);
     }
     return { real, phantom };
-  } catch { return { real: all, phantom: [] }; }
+  } catch {
+    return { real: all, phantom: [] };
+  }
 }
 
-/** 2.84 (m): the one line a command prints when it dropped phantom files (said once per command). */
-export const phantomNote = (phantom) => `ignored ${phantom.length} file(s) git reports as modified whose content equals the committed version (a filter or line-ending rule): ${phantom.slice(0, 3).join(', ')}${phantom.length > 3 ? ` and ${phantom.length - 3} more` : ''}`;
+/** The one line a command prints when it dropped phantom files (said once per command). */
+export const phantomNote = (phantom) =>
+  `ignored ${phantom.length} file(s) git reports as modified whose content equals the committed version (a filter or line-ending rule): ${phantom.slice(0, 3).join(', ')}${phantom.length > 3 ? ` and ${phantom.length - 3} more` : ''}`;

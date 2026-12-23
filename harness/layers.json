@@ -1,20 +1,22 @@
 {
-  "note": "The harness's four layers (scripts/check-layers.mjs). An import goes down or stays in its layer: Studio (4) > Work (3) > Engine (2) > Kernel (1). Engine is harness/engines/; everything not named here is Work. exceptions: imports that still go up, per kind; the numbers may only fall.",
+  "note": "The harness's four layers (scripts/check-layers.mjs). An import goes down or stays in its layer: Studio (4) > Work (3) > Engine (2) > Kernel (1). Kernel knows no engine, no task and no agent. Engine is harness/engines/. Everything not named here is Work. exceptions: imports that still go up, per kind; the numbers only fall.",
   "kernel": [
-    "comm-notice", "config-registry", "cs-strip", "disk-floor", "dotenv", "env-reload", "eol-only", "event", "exit-drain", "families",
-    "fsafe", "gate-env", "gate-spawn", "git-files", "glb-write", "hash", "helpers", "holder-lock", "image-size", "is-main", "jobs",
-    "launch", "list-retry", "native", "nunit", "path-same", "png", "proc-identity", "secrets", "signals", "telemetry", "untrusted",
-    "whole-ms"
+    "agent-env", "allowlist", "build-marks", "busy", "codeindex", "config-registry", "cs-strip", "dotenv", "engine-tracks",
+    "eol-only", "event", "fails-before", "families", "fsafe", "game", "gate-env", "gate-fix", "gate-trust", "git-files",
+    "glb-write", "globs", "hash", "heavy", "helpers", "holder-lock", "image-size", "infra-red", "is-main", "jobs", "launch",
+    "machine", "main-root", "mode", "models", "money", "nunit", "playthrough-wire-list", "png", "proc-identity", "run-limited",
+    "secrets", "sim-iteration", "style-dna", "trailers", "untrusted", "vertex", "visual-golden", "walkable",
+    "walkable-gate", "walkable-graph", "walkable-map", "whole-ms"
   ],
-  "engine": ["engine-facts", "engine-proof", "engine-table"],
+  "engine": ["engine-facts","engine-proof","engine-table"],
   "studio": [
-    "director-console/*", "supervisor*", "boot*", "owner-page", "digest", "studio-passes", "studio-facts", "report-post",
-    "line-producer*", "producer-log", "producer-wake", "media-job", "director*", "overseer*", "next-board", "watch", "watchdog", "self-watchdog", "daemon-watchers",
-    "features-doctor", "dormant-doctor", "upgrade-*", "kickoff-interview", "crew-watch", "dispatcher-*"
+    "director-console/*", "loop", "digest", "clean", "upgrade-*", "release-package", "steam-preflight", "ai-disclosure",
+    "release-licences"
   ],
   "engineScripts": [
-    "scripts/check-system-ownership.mjs", "scripts/check-unity-template.mjs", "scripts/new-unity-game.mjs", "scripts/scaffold-unity-systems.mjs",
-    "scripts/unity-bridge-check.mjs", "scripts/unity-real.mjs", "scripts/unity-statics.mjs", "scripts/ut1-baseline.mjs"
+    "scripts/check-system-ownership.mjs", "scripts/check-unity-template.mjs", "scripts/new-unity-game.mjs",
+    "scripts/scaffold-unity-systems.mjs", "scripts/unity-bridge-check.mjs", "scripts/unity-real.mjs",
+    "scripts/unity-statics.mjs", "scripts/ut1-baseline.mjs"
   ],
-  "exceptions": { "engine-up": 67, "work-up": 29 }
+  "exceptions": { "engine-up": 30, "work-up": 0 }
 }

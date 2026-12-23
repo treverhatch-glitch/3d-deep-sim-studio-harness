@@ -15,27 +15,31 @@ import { isMain } from './is-main.mjs';
 import { readJson } from './fsafe.mjs';
 import { git, slash } from './helpers.mjs';
 import { takeLock } from './holder-lock.mjs';
-import { contractLine } from './land-contract.mjs';
 import { recordCounts } from './land-kept.mjs';
 import { STAGES } from './land-stages.mjs';
-import { mainRoot } from './worktree.mjs';
+import { mainRoot } from './main-root.mjs';
 import { editorOf } from './engines/editor.mjs';
 
-export const HONOURS = Object.freeze(['STUDIO_HEAVY_HELD', 'STUDIO_LAND_ONLY', 'STUDIO_LAND_PROBE', 'STUDIO_LAND_RESULT',
-  'STUDIO_PLAY_FILTER',
-  'STUDIO_PLAY_MODE', 'STUDIO_QUARANTINE', 'STUDIO_RULES_GREEN', 'STUDIO_UNITY_EDITMODE_ARGS', 'STUDIO_UNITY_PLAYMODE_ARGS',
-  'STUDIO_UNITY_QUARANTINE_FILTER']);
 const WHO = ['-c', 'user.name=launcher', '-c', 'user.email=launcher@studio.local', '-c', 'merge.ff=true', '-c', 'core.longpaths=true'];
 const EXIT = Object.freeze({ landed: 0, red: 1, conflict: 2, refused: 3, error: 4 });
 const SAID = Object.freeze({ red: 'RED', conflict: 'CONFLICT', refused: 'REFUSED', error: 'ERROR' });
-class Stop extends Error { constructor(kind, why) { super(why); this.kind = kind; } }
+class Stop extends Error {
+  constructor(kind, why) {
+    super(why);
+    this.kind = kind;
+  }
+}
 
 const out = (r) => String(r.stdout || '').trim();
-const saidBy = (r, lines = 1) => String(r.stderr || r.stdout || '').trim().split('\n').slice(0, lines).join(' ');
+const saidBy = (r, lines = 1) =>
+  String(r.stderr || r.stdout || '')
+    .trim()
+    .split('\n')
+    .slice(0, lines)
+    .join(' ');
 const must = (dir, ...args) => {
   const r = git(dir, ...args);
-  if (r.status !== 0) throw new Stop('error',
-    `git ${args.filter((a) => !/^-c$|=/.test(a))[0]}: ${saidBy(r)}`);
+  if (r.status !== 0) throw new Stop('error', `git ${args.filter((a) => !/^-c$|=/.test(a))[0]}: ${saidBy(r)}`);
   return out(r);
 };
 
@@ -43,10 +47,12 @@ const must = (dir, ...args) => {
 export function projectAt(root, engine, cfg) {
   const named = readJson(path.join(root, 'studio', 'game.json'), {}) || {};
   const game = named.game || named.cartridge || '';
-  const folder = [cfg.folder, cfg.cwd, game && `engine/${game}`].filter((d) => typeof d === 'string' && d.trim())
-    .map((d) => path.resolve(root, d)).find((d) => fs.existsSync(path.join(d, 'ProjectSettings', 'ProjectVersion.txt')));
-  if (!folder) throw new Stop('error',
-    `no Unity project: set engines.${engine}.folder in studio/game.json (looked in engine/${game || '<game>'})`);
+  const folder = [cfg.folder, cfg.cwd, game && `engine/${game}`]
+    .filter((d) => typeof d === 'string' && d.trim())
+    .map((d) => path.resolve(root, d))
+    .find((d) => fs.existsSync(path.join(d, 'ProjectSettings', 'ProjectVersion.txt')));
+  if (!folder)
+    throw new Stop('error', `no Unity project: set engines.${engine}.folder in studio/game.json (looked in engine/${game || '<game>'})`);
   const repo = must(folder, 'rev-parse', '--show-toplevel');
   return { repo, project: slash(path.relative(fs.realpathSync(repo), fs.realpathSync(folder))) };
 }
@@ -70,7 +76,9 @@ function mergeAll(dir, branches) {
   for (const b of branches) {
     const r = git(dir, ...WHO, 'merge', '--no-ff', '--no-edit', '-m', `land ${b}`, /^[0-9a-f]{40}$/.test(b) ? b : `refs/heads/${b}`);
     if (r.status === 0) continue;
-    const files = out(git(dir, 'diff', '--name-only', '--diff-filter=U')).split('\n').filter(Boolean);
+    const files = out(git(dir, 'diff', '--name-only', '--diff-filter=U'))
+      .split('\n')
+      .filter(Boolean);
     git(dir, 'merge', '--abort');
     if (files.length) throw new Stop('conflict', `${b} conflicts in ${files.slice(0, 8).join(', ')}`);
     throw new Stop('error', `${b} could not be merged: ${saidBy(r)}`);
@@ -82,7 +90,10 @@ function advance(repo, target, from, to) {
   if (must(repo, 'rev-parse', `refs/heads/${target}`) !== from) throw new Stop('error', `${target} moved while this land ran: land again`);
   const trees = out(git(repo, 'worktree', 'list', '--porcelain')).split('\n\n');
   const open = trees.find((t) => t.split('\n').includes(`branch refs/heads/${target}`));
-  if (!open) { must(repo, 'update-ref', `refs/heads/${target}`, to, from); return; }
+  if (!open) {
+    must(repo, 'update-ref', `refs/heads/${target}`, to, from);
+    return;
+  }
   const dir = open.split('\n')[0].replace(/^worktree /, '');
   const r = git(dir, ...WHO, 'merge', '--ff-only', '-q', to);
   if (r.status !== 0) {
@@ -98,16 +109,23 @@ function locked(root, engine, fn) {
   const file = path.join(root, '.studio', 'land', `${engine}.lock`);
   const lock = takeLock(file, { what: 'land' });
   if (lock.busy) throw new Stop('refused', `another land runs (pid ${lock.busy.pid || '?'})`);
-  try { return fn(); } finally { lock.release(); }
+  try {
+    return fn();
+  } finally {
+    lock.release();
+  }
 }
 
-/** The stages this run is for, from the train's hints. */
-export function stagesFor({ only = '', probe = false, build = '' } = {}) {
-  if (only === 'compile') return ['static', 'validators'];
-  if (only === 'post-land') return build ? ['build'] : ['play'];
-  const all = ['static', 'sim', 'holdout', 'validators', 'edit', 'play'];
-  return build && !probe && only !== 'pre-land' ? [...all, 'build'] : all;
-}
+/** The stages of a run. A probe asks whether the target itself is green: it builds nothing. */
+export const stagesFor = ({ probe = false, build = '' } = {}) => [
+  'static',
+  'sim',
+  'holdout',
+  'validators',
+  'edit',
+  'play',
+  ...(build && !probe ? ['build'] : []),
+];
 
 function settingsOf(root, engine) {
   const cfg = readJson(path.join(root, 'studio', 'game.json'), {})?.engines?.[engine] || {};
@@ -117,8 +135,7 @@ function settingsOf(root, engine) {
 
 function run({ root, engine, branches, env, log, stages }) {
   const cfg = settingsOf(root, engine);
-  const only = env.STUDIO_LAND_ONLY || '';
-  const probe = env.STUDIO_LAND_PROBE === '1' || only === 'post-land';
+  const probe = env.STUDIO_LAND_PROBE === '1';
   const { repo, project } = projectAt(root, engine, cfg);
   const tip = must(repo, 'rev-parse', '--verify', `refs/heads/${cfg.target}^{commit}`);
   const dir = gateTree(root, engine, repo, tip);
@@ -126,38 +143,62 @@ function run({ root, engine, branches, env, log, stages }) {
   const stage = (name, fn) => {
     const t0 = Date.now();
     let r;
-    try { r = fn(); } catch (e) { if (e instanceof Stop) throw e; r = { ok: false, why: `${name} crashed: ${e.message}` }; }
+    try {
+      r = fn();
+    } catch (e) {
+      if (e instanceof Stop) throw e;
+      r = { ok: false, why: `${name} crashed: ${e.message}` };
+    }
     const seconds = Math.round((Date.now() - t0) / 1000);
     const status = r.skipped ? 'skip' : r.ok ? 'pass' : r.kind || 'red';
-    report.stages[name] = { status, seconds, ...(r.total ? { total: r.total } : {}), ...(r.output ? { output: r.output } : {}),
-      ...(r.why ? { why: r.why } : {}) };
+    report.stages[name] = {
+      status,
+      seconds,
+      ...(r.total ? { total: r.total } : {}),
+      ...(r.output ? { output: r.output } : {}),
+      ...(r.why ? { why: r.why } : {}),
+    };
     log(`[land-stage] ${name} ${status} ${seconds}`);
     if (r.why) log(`[land] ${name}: ${r.why}`);
-    if (!r.ok && !r.skipped) { report.failures.push(...(r.failures || [])); throw new Stop(r.kind || 'red', `${name}: ${r.why || 'red'}`); }
+    if (!r.ok && !r.skipped) {
+      report.failures.push(...(r.failures || []));
+      throw new Stop(r.kind || 'red', `${name}: ${r.why || 'red'}`);
+    }
   };
   try {
     if (!probe) mergeAll(dir, branches);
     const head = must(dir, 'rev-parse', 'HEAD');
     report.commit = head;
-    if (!probe && head === tip) throw new Stop('error',
-      `nothing to land: ${cfg.target} already has every commit of ${branches.join(', ')}`);
-    const at = { root, engine, cfg, env, log, tree: dir, dir: path.join(dir, project), quarantine: env.STUDIO_UNITY_QUARANTINE_FILTER || '',
-      project, base: tip, head, target: cfg.target, counts: {}, review: [] };
+    if (!probe && head === tip)
+      throw new Stop('error', `nothing to land: ${cfg.target} already has every commit of ${branches.join(', ')}`);
+    const at = {
+      root,
+      engine,
+      cfg,
+      env,
+      log,
+      tree: dir,
+      dir: path.join(dir, project),
+      quarantine: env.STUDIO_UNITY_QUARANTINE_FILTER || '',
+      project,
+      base: tip,
+      head,
+      target: cfg.target,
+      counts: {},
+      review: [],
+    };
     report.review = at.review;
-    for (const name of stagesFor({ only, probe, build: cfg.landBuild || '' })) stage(name, () => stages[name](at));
+    for (const name of stagesFor({ probe, build: cfg.landBuild || '' })) stage(name, () => stages[name](at));
     for (const x of at.review) log(`[land-review] a person should look at this: ${x}`);
-    if (only === 'post-land') log('[post-land] green');
-    if (probe || only === 'compile') return report;
+    if (probe) return report;
     const wrote = must(dir, 'status', '--porcelain', '--untracked-files=no');
     if (wrote) log(`[land] note: the editor changed tracked files; the commit that was tested lands as it is:\n${wrote}`);
     advance(repo, cfg.target, tip, head);
     recordCounts(at, at.counts);
     report.stages.land = { status: 'pass', seconds: 0 };
     log(`[land] ${cfg.target} is ${head.slice(0, 10)}: ${branches.join(', ')}`);
-    if (only === 'pre-land' && cfg.landBuild) log('[post-land] deferred build');
     return report;
   } catch (e) {
-    if (only === 'post-land') log('[post-land] red');
     e.report = report;
     throw e;
   }
@@ -185,12 +226,10 @@ export function validateMerged({ root = mainRoot(), engine = 'unity', commits, e
 }
 
 export function land({ root = mainRoot(), engine = 'unity', branches = [], env = process.env, log = console.log, stages = STAGES } = {}) {
-  log(contractLine(HONOURS));
   let report = { stages: {}, failures: [] };
   let result;
   try {
-    const needs = env.STUDIO_LAND_PROBE !== '1' && env.STUDIO_LAND_ONLY !== 'post-land';
-    if (needs && !branches.length) throw new Stop('error', 'no branch to land');
+    if (env.STUDIO_LAND_PROBE !== '1' && !branches.length) throw new Stop('error', 'no branch to land');
     const bad = branches.find((b) => !/^[A-Za-z0-9][\w./-]*$/.test(b) || b.includes('..'));
     if (bad) throw new Stop('error', `"${bad}" is not a branch name`);
     report = locked(root, engine, () => run({ root, engine, branches, env, log, stages }));
@@ -210,6 +249,8 @@ export function land({ root = mainRoot(), engine = 'unity', branches = [], env =
 
 if (isMain(import.meta.url)) {
   const [engine, ...branches] = process.argv.slice(2);
-  if (engine !== 'unity') { console.error('Usage: node harness/land.mjs unity <branch> [<branch> ...]'); process.exitCode = 4; }
-  else process.exitCode = land({ engine, branches }).code;
+  if (engine !== 'unity') {
+    console.error('Usage: node harness/land.mjs unity <branch> [<branch> ...]');
+    process.exitCode = 4;
+  } else process.exitCode = land({ engine, branches }).code;
 }

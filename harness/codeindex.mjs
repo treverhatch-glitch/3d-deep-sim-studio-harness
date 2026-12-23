@@ -1,5 +1,5 @@
 /**
- * harness/codeindex.mjs — functions and top-level names in a code file, with their line ranges (2.29).
+ * harness/codeindex.mjs — functions and top-level names in a code file, with their line ranges.
  *
  * A real parse (the TypeScript compiler reads JavaScript too), used by `npm run map -- find <name>` (one
  * call answers "where is X and what does it take") and by the function-size check. Jed's sandbox test:
@@ -39,22 +39,35 @@ const lastCode = (lines, from, to) => {
 
 /** Where a C# file can't be followed: its index is then this problem and nothing else. */
 class CsLost extends Error {
-  constructor(at, what) { super(what); this.at = at; }
+  constructor(at, what) {
+    super(what);
+    this.at = at;
+  }
 }
 
 /** C# with its comments, literals and directives blank, or a CsLost whose `line` is the #if it can't take both parts of. */
 function csCode(text) {
-  const src = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
+  const src = text
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n?/g, '\n')
     .replace(/^([ \t]*#[ \t]*(?:region|endregion|error|warning|pragma|else|endif)\b)(?![^\n]*(?:"|\*\/))[^\n]*/gm, '$1');
   const lines = stripCs(src).split('\n');
-  const lost = (line, what) => { throw Object.assign(new CsLost(0, what), { line }); };
+  const lost = (line, what) => {
+    throw Object.assign(new CsLost(0, what), { line });
+  };
   if (lines.length !== src.split('\n').length) lost(1, 'a string or comment is not closed');
   const open = [];
-  const endPart = (g) => { g.odd = g.odd || g.net !== 0 || g.low < 0; };
+  const endPart = (g) => {
+    g.odd = g.odd || g.net !== 0 || g.low < 0;
+  };
   lines.forEach((l, i) => {
     const d = l.match(/^\s*#\s*(\w*)/);
     if (!d) {
-      for (const c of l.match(/[{}]/g) || []) for (const g of open) { g.net += c === '{' ? 1 : -1; g.low = Math.min(g.low, g.net); }
+      for (const c of l.match(/[{}]/g) || [])
+        for (const g of open) {
+          g.net += c === '{' ? 1 : -1;
+          g.low = Math.min(g.low, g.net);
+        }
       return;
     }
     lines[i] = '';
@@ -79,7 +92,10 @@ function csClose(code, at) {
   const c = { '{': '}', '[': ']', '(': ')', '<': '>' }[o];
   for (let i = at, n = 0; i < code.length; i += 1) {
     if (code[i] === o) n += 1;
-    else if (code[i] === c) { n -= 1; if (!n) return i; }
+    else if (code[i] === c) {
+      n -= 1;
+      if (!n) return i;
+    }
   }
   throw new CsLost(at, `${o} is not closed`);
 }
@@ -91,8 +107,10 @@ function csHead(code, from) {
   for (let i = from; i < code.length; i += 1) {
     const c = code[i];
     if (c === '(' || c === '[') depth += 1;
-    else if (c === ')' || c === ']') { depth -= 1; if (depth < 0) throw new CsLost(i, `${c} closes nothing`); }
-    else if (c === '{' && (depth || cut >= 0)) i = csClose(code, i);
+    else if (c === ')' || c === ']') {
+      depth -= 1;
+      if (depth < 0) throw new CsLost(i, `${c} closes nothing`);
+    } else if (c === '{' && (depth || cut >= 0)) i = csClose(code, i);
     else if (c === '}' && depth) throw new CsLost(i, '} comes while a ( or [ is open');
     else if (depth) continue;
     else if (c === '{' || c === ';' || c === '}') return { end: i, by: c, cut };
@@ -115,14 +133,20 @@ function csCallable(head) {
   let end = head.length;
   for (let i = 0; i < head.length; i += 1) {
     if (head[i] === '(' || head[i] === '[') i = csClose(head, i);
-    else if (/^ where /.test(head.slice(i, i + 7)) || (head[i] === ':' && head[i + 1] !== ':' && head[i - 1] !== ':')) { end = i; break; }
+    else if (/^ where /.test(head.slice(i, i + 7)) || (head[i] === ':' && head[i + 1] !== ':' && head[i - 1] !== ':')) {
+      end = i;
+      break;
+    }
   }
   const sig = head.slice(0, end).trim();
   const close = sig.at(-1);
   if (close !== ')' && !(close === ']' && /\bthis ?\[/.test(sig))) return null;
   let at = 0;
   while (at < sig.length) {
-    if (sig[at] !== '(' && sig[at] !== '[') { at += 1; continue; }
+    if (sig[at] !== '(' && sig[at] !== '[') {
+      at += 1;
+      continue;
+    }
     const e = csClose(sig, at);
     if (e === sig.length - 1) break;
     at = e + 1;
@@ -133,7 +157,10 @@ function csCallable(head) {
   if (op) return { name: op[0], params };
   if (before.endsWith('>')) {
     let i = before.length - 1;
-    for (let n = 0; i >= 0; i -= 1) { n += before[i] === '>' ? 1 : before[i] === '<' ? -1 : 0; if (!n) break; }
+    for (let n = 0; i >= 0; i -= 1) {
+      n += before[i] === '>' ? 1 : before[i] === '<' ? -1 : 0;
+      if (!n) break;
+    }
     before = before.slice(0, Math.max(0, i)).trim();
   }
   const m = before.match(/^(.*?)(~ ?)?@?([A-Za-z_]\w*)$/);
@@ -152,10 +179,16 @@ function csFieldNames(text) {
   }
   for (let was = ''; was !== t;) {
     was = t;
-    t = t.replace(/<([\w\s,.?:*[\]()@]*)>(?=(\s*)(.?))/g, (x, inner, gap, next, at) => (
-      t.slice(0, at).includes('=') && /["\w]/.test(next) ? x : ' '.repeat(x.length)));
+    t = t.replace(/<([\w\s,.?:*[\]()@]*)>(?=(\s*)(.?))/g, (x, inner, gap, next, at) =>
+      t.slice(0, at).includes('=') && /["\w]/.test(next) ? x : ' '.repeat(x.length),
+    );
   }
-  const parts = t.split(',').map((x) => x.replace(/=[\s\S]*$/, '').replace(/\[\s*\]\s*$/, (x2, at, all) => (/\w\s*$/.test(all.slice(0, at)) ? '' : x2)).trim());
+  const parts = t.split(',').map((x) =>
+    x
+      .replace(/=[\s\S]*$/, '')
+      .replace(/\[\s*\]\s*$/, (x2, at, all) => (/\w\s*$/.test(all.slice(0, at)) ? '' : x2))
+      .trim(),
+  );
   const first = parts[0].match(/^[\s\S]*[^\w@][\s]*@?([A-Za-z_]\w*)$/);
   if (!first || !parts.slice(1).every((x) => /^@?[A-Za-z_]\w*$/.test(x))) return null;
   return [first[1], ...parts.slice(1).map((x) => x.replace('@', ''))];
@@ -165,14 +198,23 @@ function csFieldNames(text) {
 function csMember(st, d) {
   const { code, line } = st;
   const { end, by, cut } = csHead(code, d.at);
-  const head = code.slice(d.at, cut >= 0 ? cut : end).replace(/\s+/g, ' ').trim();
+  const head = code
+    .slice(d.at, cut >= 0 ? cut : end)
+    .replace(/\s+/g, ' ')
+    .trim();
   if (by === ';' && !head) return end + 1;
   if (by === '' || by === '}') throw new CsLost(d.at, `${by || 'the end of the file'} comes before this declaration ends`);
   const last = by === '{' ? csClose(code, end) : end;
   const add = (list, row, to = last) => {
     const start = line(d.from);
-    list.push({ ...row, start, end: line(to), ...(list === st.functions ? { lines: line(to) - start + 1 } : {}), sig: row.sig || head,
-      ...(d.owner ? { in: d.owner.path } : {}) });
+    list.push({
+      ...row,
+      start,
+      end: line(to),
+      ...(list === st.functions ? { lines: line(to) - start + 1 } : {}),
+      sig: row.sig || head,
+      ...(d.owner ? { in: d.owner.path } : {}),
+    });
     return to + 1;
   };
   if (/^(?:global )?using\b|^extern alias\b/.test(head) && !d.owner) return last + 1;
@@ -229,7 +271,11 @@ function csType(st, d) {
 /** The members from `from` to the } of `scope` (or to the end of the file, with none). Returns the index after it. */
 function csMembers(st, from, scope = null) {
   const { code } = st;
-  const skip = (i) => { let k = i; while (/\s/.test(code[k] || '')) k += 1; return k; };
+  const skip = (i) => {
+    let k = i;
+    while (/\s/.test(code[k] || '')) k += 1;
+    return k;
+  };
   for (let i = skip(from); ; i = skip(i)) {
     if (i >= code.length) {
       if (scope) throw new CsLost(scope.open, '{ is not closed');
@@ -259,7 +305,11 @@ function indexCs(text) {
     const breaks = [...st.code.matchAll(/\n/g)].map((m) => m.index);
     st.line = (at) => {
       let [lo, hi] = [0, breaks.length];
-      while (lo < hi) { const mid = (lo + hi) >> 1; if (breaks[mid] < at) lo = mid + 1; else hi = mid; }
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (breaks[mid] < at) lo = mid + 1;
+        else hi = mid;
+      }
       return lo + 1;
     };
     csMembers(st, 0);
@@ -278,8 +328,14 @@ export function indexFile(file, text = fs.readFileSync(file, 'utf8')) {
   if (/\.cs$/i.test(file)) return indexCs(text);
   if (!JS.test(file)) return { functions: [], names: [] };
   const t = compiler();
-  if (!t) throw Object.assign(new Error(NO_PARSER), { code: 'STUDIO_NO_PARSER' });
-  const sf = t.createSourceFile(file, text, t.ScriptTarget.Latest, true, /x$/i.test(file) ? t.ScriptKind.TSX : /ts$/i.test(file) ? t.ScriptKind.TS : t.ScriptKind.JS);
+  if (!t) throw Object.assign(new Error(NO_PARSER), { code: 'NO_PARSER' });
+  const sf = t.createSourceFile(
+    file,
+    text,
+    t.ScriptTarget.Latest,
+    true,
+    /x$/i.test(file) ? t.ScriptKind.TSX : /ts$/i.test(file) ? t.ScriptKind.TS : t.ScriptKind.JS,
+  );
   const line = (pos) => sf.getLineAndCharacterOfPosition(pos).line + 1;
   const functions = [];
   const names = [];
@@ -293,10 +349,17 @@ export function indexFile(file, text = fs.readFileSync(file, 'utf8')) {
     if (p && t.isBinaryExpression(p)) return p.left.getText(sf).slice(0, 40);
     return null;
   };
-  // 2.58.3 (crew P-034): a key for an anonymous function that survives lines inserted above it: the calls and named
+  // A key for an anonymous function that survives lines inserted above it: the calls and named
   // functions it sits in (a test's describe/it titles), the call it is an argument to, else its first line's text.
   // A repeat of the same key in one file gets "#2", "#3"… in file order.
-  const fnLike = (n) => t.isFunctionDeclaration(n) || t.isMethodDeclaration(n) || t.isFunctionExpression(n) || t.isArrowFunction(n) || t.isGetAccessor(n) || t.isSetAccessor(n) || t.isConstructorDeclaration(n);
+  const fnLike = (n) =>
+    t.isFunctionDeclaration(n) ||
+    t.isMethodDeclaration(n) ||
+    t.isFunctionExpression(n) ||
+    t.isArrowFunction(n) ||
+    t.isGetAccessor(n) ||
+    t.isSetAccessor(n) ||
+    t.isConstructorDeclaration(n);
   const callLabel = (call) => {
     const a0 = call.arguments[0];
     const label = a0 && (t.isStringLiteral(a0) || t.isNoSubstitutionTemplateLiteral(a0)) ? JSON.stringify(a0.text.slice(0, 80)) : '';
@@ -304,11 +367,21 @@ export function indexFile(file, text = fs.readFileSync(file, 'utf8')) {
   };
   const keysSeen = new Map();
   const anonKey = (node, start) => {
-    const own = node.parent && t.isCallExpression(node.parent) && node.parent.arguments.includes(node) ? callLabel(node.parent) : (text.split('\n')[start - 1] || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+    const own =
+      node.parent && t.isCallExpression(node.parent) && node.parent.arguments.includes(node)
+        ? callLabel(node.parent)
+        : (text.split('\n')[start - 1] || '').trim().replace(/\s+/g, ' ').slice(0, 80);
     const outer = [];
     for (let a = node.parent && t.isCallExpression(node.parent) ? node.parent.parent : node.parent; a && a !== sf; a = a.parent) {
-      if (fnLike(a) && (t.isConstructorDeclaration(a) || nameOf(a))) outer.unshift(t.isConstructorDeclaration(a) ? 'constructor' : nameOf(a));
-      else if (t.isCallExpression(a) && a.arguments.some((x) => fnLike(x)) && a.arguments[0] && (t.isStringLiteral(a.arguments[0]) || t.isNoSubstitutionTemplateLiteral(a.arguments[0]))) outer.unshift(callLabel(a));
+      if (fnLike(a) && (t.isConstructorDeclaration(a) || nameOf(a)))
+        outer.unshift(t.isConstructorDeclaration(a) ? 'constructor' : nameOf(a));
+      else if (
+        t.isCallExpression(a) &&
+        a.arguments.some((x) => fnLike(x)) &&
+        a.arguments[0] &&
+        (t.isStringLiteral(a.arguments[0]) || t.isNoSubstitutionTemplateLiteral(a.arguments[0]))
+      )
+        outer.unshift(callLabel(a));
     }
     const base = [...outer, own].join(' > ');
     const n = (keysSeen.get(base) || 0) + 1;
@@ -316,14 +389,32 @@ export function indexFile(file, text = fs.readFileSync(file, 'utf8')) {
     return n > 1 ? `${base} #${n}` : base;
   };
   const visit = (node) => {
-    if (t.isFunctionDeclaration(node) || t.isMethodDeclaration(node) || t.isFunctionExpression(node) || t.isArrowFunction(node) || t.isGetAccessor(node) || t.isSetAccessor(node) || t.isConstructorDeclaration(node)) {
+    if (
+      t.isFunctionDeclaration(node) ||
+      t.isMethodDeclaration(node) ||
+      t.isFunctionExpression(node) ||
+      t.isArrowFunction(node) ||
+      t.isGetAccessor(node) ||
+      t.isSetAccessor(node) ||
+      t.isConstructorDeclaration(node)
+    ) {
       const start = line(node.getStart(sf));
       const end = line(node.getEnd());
       const name = t.isConstructorDeclaration(node) ? 'constructor' : nameOf(node);
       // Small anonymous callbacks are noise in a lookup; long ones still count for the size check.
-      if (name || end - start + 1 > 20) functions.push({ kind: 'function', name: name || `(anonymous, line ${start})`, params: params(node), start, end, lines: end - start + 1, ...(name ? {} : { key: anonKey(node, start) }) });
+      if (name || end - start + 1 > 20)
+        functions.push({
+          kind: 'function',
+          name: name || `(anonymous, line ${start})`,
+          params: params(node),
+          start,
+          end,
+          lines: end - start + 1,
+          ...(name ? {} : { key: anonKey(node, start) }),
+        });
     }
-    if (t.isClassDeclaration(node) && node.name) names.push({ kind: 'class', name: node.name.text, start: line(node.getStart(sf)), end: line(node.getEnd()) });
+    if (t.isClassDeclaration(node) && node.name)
+      names.push({ kind: 'class', name: node.name.text, start: line(node.getStart(sf)), end: line(node.getEnd()) });
     t.forEachChild(node, visit);
   };
   visit(sf);
@@ -333,8 +424,17 @@ export function indexFile(file, text = fs.readFileSync(file, 'utf8')) {
     for (const d of st.declarationList.declarations) {
       if (!t.isIdentifier(d.name)) continue;
       let init = d.initializer;
-      while (init && (t.isAsExpression?.(init) || t.isParenthesizedExpression(init) || (t.isCallExpression(init) && /freeze$/.test(init.expression.getText(sf))))) init = t.isCallExpression(init) ? init.arguments[0] : init.expression;
-      const keys = init && t.isObjectLiteralExpression(init) ? init.properties.filter((p) => p.name).map((p) => ({ name: p.name.getText(sf), line: line(p.getStart(sf)) })) : null;
+      while (
+        init &&
+        (t.isAsExpression?.(init) ||
+          t.isParenthesizedExpression(init) ||
+          (t.isCallExpression(init) && /freeze$/.test(init.expression.getText(sf))))
+      )
+        init = t.isCallExpression(init) ? init.arguments[0] : init.expression;
+      const keys =
+        init && t.isObjectLiteralExpression(init)
+          ? init.properties.filter((p) => p.name).map((p) => ({ name: p.name.getText(sf), line: line(p.getStart(sf)) }))
+          : null;
       names.push({ kind: 'const', name: d.name.text, start: line(d.getStart(sf)), end: line(d.getEnd()), ...(keys ? { keys } : {}) });
     }
   }

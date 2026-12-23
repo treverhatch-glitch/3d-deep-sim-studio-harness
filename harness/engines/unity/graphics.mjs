@@ -3,7 +3,6 @@
  * categories that need a real graphics device, the headless and device -testCategory values, the run hints, the
  * judging of failures against the flaky list, and the merge of a split platform's two halves.
  */
-import { judgeRed } from '../../red-verdict.mjs';
 import { readTextOrNull as read } from '../../helpers.mjs';
 
 /** The test categories that need a real graphics device. FullVisual is the new tag; Graphics stays valid during the move. */
@@ -33,13 +32,13 @@ export function graphicsSplitHint(split) {
 
 /**
  * A run's failing tests judged against engines.<x>.flakyTests (a full name, or a prefix ending in *). Pure: { red, real, flaky }.
- * A failure on a listed test is flaky; red only on a real failure. Failures are names or { name } objects. The judge is
- * judgeRed (harness/red-verdict.mjs).
+ * A failure on a listed test is flaky; red only on a real failure. Failures are names or { name } objects.
  */
 export function judgeFailures({ failures = [], flakyTests = [] } = {}) {
-  const v = judgeRed({ failures, flaky: flakyTests });
-  const real = v.blocking.map((x) => x.test);
-  return { red: real.length > 0, real, flaky: v.flaky.map((x) => x.test) };
+  const names = failures.map((f) => (typeof f === 'string' ? f : f.name));
+  const listed = (n) => flakyTests.some((p) => (p.endsWith('*') ? n.startsWith(p.slice(0, -1)) : n === p));
+  const real = names.filter((n) => !listed(n));
+  return { red: real.length > 0, real, flaky: names.filter(listed) };
 }
 
 const sumResults = (rs) => {
