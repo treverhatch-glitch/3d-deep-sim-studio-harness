@@ -1,9 +1,7 @@
 #!/usr/bin/env node
 /**
- * scripts/check-harness-size.mjs — the harness under its own size checks (3.5.0): a ratchet on harness/ and scripts/.
- *
+ * scripts/check-harness-size.mjs — a ratchet on the size of harness/ and scripts/.
  *   node scripts/check-harness-size.mjs [--init | --prune] [--root <dir>] [--baseline <file>]
- *
  * "total" is all of the code in harness/, in lines and in characters: longer lines hide nothing. Both
  * have a ceiling (CEILING), so a feature has room and the whole does not grow back; raise it only with the owner.
  * docs/harness-size-baseline.json holds today's numbers for what is already over a limit: a file's lines (over 400),
