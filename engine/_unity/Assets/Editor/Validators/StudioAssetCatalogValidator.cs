@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using UnityEditor;
 using UnityEngine;
@@ -37,6 +38,7 @@ public sealed class StudioAssetCatalogValidator : IStudioValidator
     {
         var problems = new List<string>();
         if (!AssetDatabase.IsValidFolder(Art)) return ValidatorResult.Of(Id, problems);
+        if (Directory.GetFiles(Art, "*", SearchOption.AllDirectories).All(f => f.EndsWith(".meta"))) return ValidatorResult.Of(Id, problems);
         var studio = StudioFolder(ctx.ProjectPath);
         var file = studio == null ? null : Path.Combine(studio, "studio", "asset-library.json");
         if (file == null || !File.Exists(file))

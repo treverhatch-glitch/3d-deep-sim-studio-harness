@@ -53,6 +53,7 @@ public class ValidatorsLiveTests
     [TestCase("Assets/Art/Live/Characters/crate.glb", 2)]
     public void AGlbGetsThePresetsAtItsFirstImport(string path, int clips)
     {
+        bool hadArt = AssetDatabase.IsValidFolder("Assets/Art");
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
@@ -66,7 +67,20 @@ public class ValidatorsLiveTests
             AssetImporter.GetAtPath(path).SaveAndReimport();
             Assert.IsFalse(new SerializedObject(AssetImporter.GetAtPath(path)).FindProperty("importSettings.generateMipMaps").boolValue, "a person's choice is kept");
         }
-        finally { AssetDatabase.DeleteAsset("Assets/Art/Live"); }
+        finally { AssetDatabase.DeleteAsset(hadArt ? "Assets/Art/Live" : "Assets/Art"); }
+    }
+
+    [Test]
+    public void AnArtFolderWithNothingInItIsNotAFault()
+    {
+        Assume.That(AssetDatabase.IsValidFolder("Assets/Art"), Is.False, "the template ships no art");
+        try
+        {
+            AssetDatabase.CreateFolder("Assets", "Art");
+            AssetDatabase.CreateFolder("Assets/Art", "Props");
+            CollectionAssert.IsEmpty(Ask("asset-catalog"));
+        }
+        finally { AssetDatabase.DeleteAsset("Assets/Art"); }
     }
 
     [Test]
