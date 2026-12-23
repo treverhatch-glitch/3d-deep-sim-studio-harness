@@ -1,13 +1,14 @@
 # The Unity template in a real editor of every version the studio supports, not only the one it is pinned to: the
 # scripts compile, Edit Mode and Play Mode tests pass. A version the project is not pinned to opens a throwaway copy
-# (harness/unity-run.mjs copy). Needs the UNITY_LICENSE, UNITY_EMAIL and UNITY_PASSWORD secrets (docs/UNITY-TRACK.md);
-# without them each job says so and passes.
+# (harness/unity-run.mjs copy). Then a new game is made, built and played: the job built-player. Needs the UNITY_LICENSE,
+# UNITY_EMAIL and UNITY_PASSWORD secrets (docs/UNITY-TRACK.md); without them each job says so, and is red on this repository.
 name: unity-versions
 on:
   push:
     branches: ['unity-probe/**'] # a quick look at the editors alone, without the rest of CI
   pull_request:
-    paths: ['engine/_unity/**', 'qa/fixtures/unity-live/**', 'harness/unity-run.mjs', 'harness/unity-meta.mjs', '.github/workflows/unity-versions.yml']
+    paths: ['engine/_unity/**', 'qa/fixtures/unity-live/**', 'harness/unity*.mjs', 'harness/land*.mjs', 'harness/nunit.mjs', 'harness/sim-gates.mjs',
+      'harness/playthrough-wire*', 'scripts/new-*game*.mjs', 'scripts/built-player-smoke.mjs', '.github/workflows/unity-versions.yml']
   workflow_dispatch:
 concurrency:
   group: unity-versions-${{ github.ref }}
@@ -31,10 +32,14 @@ jobs:
       UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
       UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
       UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+      OWN: ${{ github.repository == 'treverhatch-glitch/3d-deep-sim-studio-harness' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     steps:
       - name: No Unity licence here
         if: env.UNITY_LICENSE == ''
-        run: echo "::notice::No UNITY_LICENSE secret, so Unity ${{ matrix.version }} did not run (docs/UNITY-TRACK.md)"
+        run: |
+          echo "::notice::No UNITY_LICENSE secret, so Unity ${{ matrix.version }} did not run (docs/UNITY-TRACK.md)"
+          # On the harness's own repository a Unity job that did not run is a failure, but for a pull request from a fork.
+          if [ "$OWN" = "true" ]; then echo "::error::this repository has a Unity licence, and the secret is missing"; exit 1; fi
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -52,7 +57,7 @@ jobs:
           node harness/unity-meta.mjs unity-copy
           (cd unity-copy && git init -q . && git add -A && git -c user.name=ci -c user.email=ci@example.invalid commit -qm copy)
           (cd unity-copy && find Assets -name '*.meta' -exec sha256sum {} + | sort -k2) > metas-before.txt
-      - uses: game-ci/unity-test-runner@v4.3.2
+      - uses: game-ci/unity-test-runner@fa6ced25861c16ef56187828c43f76d00df43a23 # v4.3.2
         id: tests
         if: env.UNITY_LICENSE != ''
         with:
@@ -85,4 +90,69 @@ jobs:
             unity-copy/Packages/packages-lock.json
             unity-copy/Packages/manifest.json
             unity-copy/ProjectSettings/ProjectVersion.txt
+          if-no-files-found: ignore
+
+  # A game somebody just made, as a player gets it: new-game writes it, Unity builds it, and it is played for a minute of its own
+  # time with real clicks and keys, on software graphics. It says that the build plays, not how fast it is on a graphics card.
+  built-player:
+    name: a new game, built and played
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+      UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+      UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+      OWN: ${{ github.repository == 'treverhatch-glitch/3d-deep-sim-studio-harness' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    steps:
+      - name: No Unity licence here
+        if: env.UNITY_LICENSE == ''
+        run: |
+          echo "::notice::No UNITY_LICENSE secret, so no player was built (docs/UNITY-TRACK.md)"
+          # On the harness's own repository a Unity job that did not run is a failure, but for a pull request from a fork.
+          if [ "$OWN" = "true" ]; then echo "::error::this repository has a Unity licence, and the secret is missing"; exit 1; fi
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Free disk on the runner for the Unity editor image
+        if: env.UNITY_LICENSE != ''
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force > /dev/null
+          df -h / | tail -1
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: npm ci --no-audit --no-fund
+      - name: A new game
+        run: |
+          node scripts/new-game.mjs smoke-run --engine unity
+          node harness/sim-gates.mjs playtest engine/smoke-run
+      - uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4.8.2
+        if: env.UNITY_LICENSE != ''
+        with:
+          projectPath: engine/smoke-run
+          customImage: unityci/editor:ubuntu-6000.3.26f1-linux-il2cpp-3
+          targetPlatform: StandaloneLinux64
+          buildMethod: StudioBuild.Linux
+          customParameters: -out Build/Linux
+          versioning: None
+          allowDirtyBuild: true
+      - name: Played for a minute
+        if: env.UNITY_LICENSE != ''
+        run: |
+          sudo chown -R "$(id -u)" engine/smoke-run
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglx-mesa0 libegl1 libasound2t64 > /dev/null
+          ls -la engine/smoke-run/Build/Linux
+          chmod +x engine/smoke-run/Build/Linux/Game.x86_64
+          xvfb-run -a -s "-screen 0 1280x720x24" node scripts/built-player-smoke.mjs --exe engine/smoke-run/Build/Linux/Game.x86_64 \
+            --out player-out --seconds 60 -- -force-glcore -screen-width 1280 -screen-height 720 -screen-fullscreen 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: built-player
+          path: |
+            player-out/*.png
+            player-out/*.log
+            player-out/report.json
           if-no-files-found: ignore

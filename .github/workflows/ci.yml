@@ -172,10 +172,14 @@ jobs:
       UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
       UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
       UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+      OWN: ${{ github.repository == 'treverhatch-glitch/3d-deep-sim-studio-harness' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     steps:
       - name: No Unity licence yet
         if: env.UNITY_LICENSE == ''
-        run: echo "::notice::No UNITY_LICENSE secret, so the Unity editor tests were skipped (docs/UNITY-TRACK.md)"
+        run: |
+          echo "::notice::No UNITY_LICENSE secret, so the Unity editor tests were skipped (docs/UNITY-TRACK.md)"
+          # On the harness's own repository a Unity job that did not run is a failure, but for a pull request from a fork.
+          if [ "$OWN" = "true" ]; then echo "::error::this repository has a Unity licence, and the secret is missing"; exit 1; fi
       - uses: actions/checkout@v7
         if: env.UNITY_LICENSE != ''
       # 3.4.0: the hosted runner ran out of disk while pulling the Unity editor image (twice on 8 December, before any
@@ -187,7 +191,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           sudo docker image prune --all --force > /dev/null
           df -h / | tail -1
-      - uses: game-ci/unity-test-runner@v4.3.2
+      - uses: game-ci/unity-test-runner@fa6ced25861c16ef56187828c43f76d00df43a23 # v4.3.2
         if: env.UNITY_LICENSE != ''
         with:
           projectPath: engine/_unity
@@ -203,10 +207,14 @@ jobs:
       UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
       UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
       UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+      OWN: ${{ github.repository == 'treverhatch-glitch/3d-deep-sim-studio-harness' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     steps:
       - name: No Unity licence here
         if: env.UNITY_LICENSE == ''
-        run: echo "::notice::No UNITY_LICENSE secret (none is set, or this is a pull request from a fork), so the real-editor checks were skipped (docs/UNITY-TRACK.md)"
+        run: |
+          echo "::notice::No UNITY_LICENSE secret, so the real-editor checks were skipped (docs/UNITY-TRACK.md)"
+          # On the harness's own repository a Unity job that did not run is a failure, but for a pull request from a fork.
+          if [ "$OWN" = "true" ]; then echo "::error::this repository has a Unity licence, and the secret is missing"; exit 1; fi
       - uses: actions/checkout@v7
         if: env.UNITY_LICENSE != ''
       - uses: actions/setup-node@v7
@@ -227,7 +235,7 @@ jobs:
         if: env.UNITY_LICENSE != ''
         run: node scripts/unity-real.mjs prepare
       - name: "plan: Edit Mode with the harness's own arguments"
-        uses: game-ci/unity-test-runner@v4.3.2
+        uses: game-ci/unity-test-runner@fa6ced25861c16ef56187828c43f76d00df43a23 # v4.3.2
         if: env.UNITY_LICENSE != ''
         continue-on-error: true
         with:
@@ -236,7 +244,7 @@ jobs:
           artifactsPath: .unity-real/out/plan
           customParameters: ${{ steps.prep.outputs.plan_args }}
       - name: "red: one test fails on purpose"
-        uses: game-ci/unity-test-runner@v4.3.2
+        uses: game-ci/unity-test-runner@fa6ced25861c16ef56187828c43f76d00df43a23 # v4.3.2
         if: env.UNITY_LICENSE != ''
         continue-on-error: true
         with:
@@ -244,7 +252,7 @@ jobs:
           testMode: editmode
           artifactsPath: .unity-real/out/red
       - name: "broken: one file does not compile"
-        uses: game-ci/unity-test-runner@v4.3.2
+        uses: game-ci/unity-test-runner@fa6ced25861c16ef56187828c43f76d00df43a23 # v4.3.2
         if: env.UNITY_LICENSE != ''
         continue-on-error: true
         with:
@@ -252,7 +260,7 @@ jobs:
           testMode: editmode
           artifactsPath: .unity-real/out/broken
       - name: "quarantine: the red copy, the harness's own filter leaves the failing test out"
-        uses: game-ci/unity-test-runner@v4.3.2
+        uses: game-ci/unity-test-runner@fa6ced25861c16ef56187828c43f76d00df43a23 # v4.3.2
         if: env.UNITY_LICENSE != ''
         continue-on-error: true
         with:
@@ -261,7 +269,7 @@ jobs:
           artifactsPath: .unity-real/out/quarantine
           customParameters: ${{ steps.prep.outputs.quarantine_args }}
       - name: "mixed: a positive name and a negation in one filter (records what ran)"
-        uses: game-ci/unity-test-runner@v4.3.2
+        uses: game-ci/unity-test-runner@fa6ced25861c16ef56187828c43f76d00df43a23 # v4.3.2
         if: env.UNITY_LICENSE != ''
         continue-on-error: true
         with:
@@ -288,10 +296,14 @@ jobs:
       UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
       UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
       UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+      OWN: ${{ github.repository == 'treverhatch-glitch/3d-deep-sim-studio-harness' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     steps:
       - name: No Unity licence yet
         if: env.UNITY_LICENSE == ''
-        run: echo "::notice::No UNITY_LICENSE secret, so no Unity build was made (docs/UNITY-TRACK.md)"
+        run: |
+          echo "::notice::No UNITY_LICENSE secret, so no Unity build was made (docs/UNITY-TRACK.md)"
+          # On the harness's own repository a Unity job that did not run is a failure, but for a pull request from a fork.
+          if [ "$OWN" = "true" ]; then echo "::error::this repository has a Unity licence, and the secret is missing"; exit 1; fi
       - uses: actions/checkout@v7
         if: env.UNITY_LICENSE != ''
       - name: Free disk on the runner for the Unity editor image
@@ -301,7 +313,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           sudo docker image prune --all --force > /dev/null
           df -h / | tail -1
-      - uses: game-ci/unity-builder@v4
+      - uses: game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4.8.2
         if: env.UNITY_LICENSE != ''
         with:
           projectPath: engine/_unity
