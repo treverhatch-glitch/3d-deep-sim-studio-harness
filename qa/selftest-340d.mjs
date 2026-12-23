@@ -40,11 +40,12 @@ export async function selftest340D({ dir, report, tmpRoot }) {
     const wrote = ['push', 'reset', 'checkout'].filter((v) => runs(withEng, deny, `git -C ${own} ${v} x`));
     return [!ownOk.length && !same.length && !wrote.length, J({ ownOk, same, wrote })];
   });
+  const tools = await imp('tool-adapters.mjs');
   await guard('3.40 (d3) git -C <own lane> show --output=x (and its abbreviation --out=x, and git grep -O<cmd>) is refused, a plain show is not; the launcher passes the deny rules as --disallowedTools (fails before: no deny rules)', () => {
     const bad = [`git -C ${own} show --output=x HEAD`, `git -C ${own} show --out=x HEAD`, `git -C ${own} grep -Ocmd foo`, `git -C ${own} cat-file --output=x HEAD`];
     const open = bad.filter((c) => runs(withEng, deny, c));
-    const argv = agentM.toolCommand('claude', { model: 'm', file: 'f', prompt: 'p', engineDir: own }).argv;
-    const plain = agentM.toolCommand('claude', { model: 'm', file: 'f', prompt: 'p' }).argv;
+    const argv = tools.toolCommand('claude', { model: 'm', file: 'f', prompt: 'p', engineDir: own }).argv;
+    const plain = tools.toolCommand('claude', { model: 'm', file: 'f', prompt: 'p' }).argv;
     return [!open.length && runs(withEng, deny, `git -C ${own} show HEAD:a.txt`) && argv.includes('--disallowedTools') && !plain.includes('--disallowedTools'), J({ open, flag: argv.includes('--disallowedTools') })];
   });
 

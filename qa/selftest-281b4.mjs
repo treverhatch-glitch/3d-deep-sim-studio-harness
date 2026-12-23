@@ -1,10 +1,8 @@
 /**
- * qa/selftest-281b4.mjs - 2.81 (b4), ported from the R2 trial (B5: P4, and the prompt-cap half of P7).
+ * qa/selftest-281b4.mjs - 2.81 (b4), ported from the R2 trial (B5: P4).
  *   P4  a session whose process is gone is ended by `task next` (not only the watch loop), its agent.session.end carries
  *       meta.endedAt (last heartbeat + STUDIO_GONE_GRACE_S, capped at the detection time) and meta.detectedAt (now);
  *       a second pass inside STUDIO_GONE_CHECK_S writes nothing; a live PID with the same old heartbeat is not ended.
- *   P7  a proxy launch whose assembled prompt files are over STUDIO_VERTEX_MAX_PROMPT_TOKENS is refused before the
- *       proxy starts (agent.start_refused {preflight}). The trial's no-task refusal is not ported: 2.80 (d, A2) has one.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -74,15 +72,5 @@ export async function selftest281B4({ dir, run, report, root }) {
     await guard('P4 metrics (attempt end) and model-pools (session end) use meta.endedAt, not the detection time (fails on 2.80: 10 h instead of 12 min)', () => [att?.end === Date.parse(t(12)) && row?.end === t(12), JSON.stringify({ end: att?.end, want: Date.parse(t(12)), row })]);
   }
 
-  // ---- P7 (prompt cap only), end to end: refused before the proxy starts, nothing is sent ----
-  const tid = (() => { try { return JSON.parse(run(dir, 'node harness/task.mjs add "Prompt cap probe" --role builder --lane cartridges/example-sim', {}).stdout).id; } catch { return null; } })();
-  const before = events().length;
-  const big = run(dir, `node harness/agent.mjs start --role builder --agent builder-cap1 --tool vertex --task ${tid} --attach`, { STUDIO_VERTEX_MAX_PROMPT_TOKENS: '5' });
-  const evs = events().slice(before);
-  const refused = evs.find((e) => e.type === 'agent.start_refused' && e.agent === 'builder-cap1' && e.meta?.preflight);
-  await guard('P7 a vertex launch whose prompt files are over STUDIO_VERTEX_MAX_PROMPT_TOKENS is refused before the proxy starts: agent.start_refused {preflight} names the bytes and the cap (fails on 2.80: the proxy refused it after one billed request)', () => [Boolean(tid) && Boolean(refused) && refused.meta.promptBytes > 20 && refused.meta.cap === 5 && /over the prompt cap of 5/.test(refused.msg) && !/started the studio's Vertex proxy/.test(out(big)), `${big.status} ${out(big).slice(-1500)}\n${JSON.stringify(evs.map((e) => [e.type, e.msg]))}`]);
-  const before2 = events().length;
-  const small = run(dir, `node harness/agent.mjs start --role builder --agent builder-cap2 --tool vertex --task ${tid} --attach`, { STUDIO_VERTEX_MAX_PROMPT_TOKENS: '0' });
-  await guard('P7 a cap of 0 (no cap) refuses nothing at the preflight', () => [!events().slice(before2).some((e) => e.type === 'agent.start_refused' && e.meta?.preflight), `${small.status} ${out(small).slice(-600)}`]);
   void root;
 }

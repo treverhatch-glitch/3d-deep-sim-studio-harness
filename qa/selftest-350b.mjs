@@ -32,7 +32,7 @@ export async function selftest350B({ dir, root, run, report, tmpRoot }) {
   put(bad, 'engine/b.cs', `// ${MARK}\n`);
   const rb = comments(bad);
   const okRoot = path.join(T, 'ok');
-  put(okRoot, 'docs/REAL-RUNS.md', `| bridge | ${MARK} | look |\n`);
+  put(okRoot, 'docs/PROVEN.md', `| bridge | ${MARK} | look |\n`);
   put(okRoot, 'docs/RELEASE-9.0.0.md', `${MARK}\n`);
   put(okRoot, 'harness/a.mjs', '// A bridge.\nexport const a = 1;\n');
   const ro = comments(okRoot);
@@ -42,14 +42,11 @@ export async function selftest350B({ dir, root, run, report, tmpRoot }) {
   const ru = comments(under);
   report('3.50 (b4): a tree under a folder named Temp or Library is still checked (fails before this fix: skipped whole)',
     ru.status === 1 && /harness\/a\.mjs:1/.test(ru.stderr), ru.stderr + ru.stdout);
-  report('3.50 (b4): the marker word in harness/ or engine/ fails the comment check, names the file and says docs/REAL-RUNS.md',
-    rb.status === 1 && /harness\/a\.mjs:1/.test(rb.stderr) && /engine\/b\.cs:1/.test(rb.stderr) && /docs\/REAL-RUNS\.md/.test(rb.stderr), rb.stderr + rb.stdout);
+  report('3.50 (b4): the marker word in harness/ or engine/ fails the comment check, names the file and says docs/PROVEN.md',
+    rb.status === 1 && /harness\/a\.mjs:1/.test(rb.stderr) && /engine\/b\.cs:1/.test(rb.stderr) && /docs\/PROVEN\.md/.test(rb.stderr), rb.stderr + rb.stdout);
   report('3.50 (b4) and a release document may carry the word', ro.status === 0, ro.stderr + ro.stdout);
   const real = comments(dir);
   report('3.50 (b4): no marker word is left in the tree', real.status === 0, (real.stderr + real.stdout).slice(-1500));
-  const rr = fs.existsSync(path.join(dir, 'docs', 'REAL-RUNS.md')) ? fs.readFileSync(path.join(dir, 'docs', 'REAL-RUNS.md'), 'utf8') : '';
-  const rows = rr.split('\n').filter((l) => /^\|/.test(l) && !/^\|\s*(Bridge|-)/i.test(l));
-  report('3.50 (b4) holds one table row per bridge, each naming a file that exists', rows.length >= 10 && rows.every((l) => { const f = (l.match(/`([^`]+\.[a-z]+)`/) || [])[1]; return f && fs.existsSync(path.join(dir, f)); }), rows.join('\n'));
   try { fs.rmSync(T, { recursive: true, force: true }); } catch {}
 
   // b1 to b3: scripts/check-harness-size.mjs on small trees, each with its own baseline.

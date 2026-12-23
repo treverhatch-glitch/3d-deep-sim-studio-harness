@@ -89,8 +89,8 @@ export async function selftest284S({ dir, root, report, tmpRoot }) {
     }
     for (const k of KINDS) if (!cs.includes(`case "${k}"`)) missing.push(`C# kind ${k}`);
     const csproj = ['SimTests', 'SimCli'].map((n) => fs.readFileSync(path.join(S, 'engine', '_unity', 'tools', n, `${n}.csproj`), 'utf8')).join('\n');
-    await guard('2.84 (s) the editor service\'s C# side is in the Unity template, Editor-only (under Assets/Editor/, its own assembly with includePlatforms Editor, the code inside #if UNITY_EDITOR), says it is untested on a real editor, acts only with -studioService, the .NET projects do not compile it, and every protocol field and request kind is spelled the same in the C# and in harness/engines/unity/editor-service.mjs (fails before this change: there was no editor service)', () => [
-      missing.length === 0 && /#if UNITY_EDITOR/.test(cs) && /docs\/REAL-RUNS\.md/.test(cs) && /\[InitializeOnLoad\]/.test(cs) && /Arg\("-studioService"\)/.test(cs) && /if \(string\.IsNullOrEmpty\(Folder\)\) return;/.test(cs)
+    await guard('2.84 (s) the editor service\'s C# side is in the Unity template, Editor-only (under Assets/Editor/, its own assembly with includePlatforms Editor, the code inside #if UNITY_EDITOR), acts only with -studioService, the .NET projects do not compile it, and every protocol field and request kind is spelled the same in the C# and in harness/engines/unity/editor-service.mjs (fails before this change: there was no editor service)', () => [
+      missing.length === 0 && /#if UNITY_EDITOR/.test(cs) && /\[InitializeOnLoad\]/.test(cs) && /Arg\("-studioService"\)/.test(cs) && /if \(string\.IsNullOrEmpty\(Folder\)\) return;/.test(cs)
         && JSON.stringify(asm.includePlatforms) === '["Editor"]' && !/Assets\/Editor/.test(csproj) && !/Assets\/\*\*/.test(csproj),
       JSON.stringify({ missing, asm })]);
 

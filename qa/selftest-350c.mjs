@@ -61,7 +61,7 @@ export async function selftest350C({ dir, report }) {
       delete env.STUDIO_AGENT_CLEAN;
       delete env.ENABLE_CLAUDEAI_MCP_SERVERS;
       Object.assign(env, extra);
-      const src = `import { toolCommand } from ${JSON.stringify(u('harness/agent.mjs'))}; import { agentEnv, agentClean } from ${JSON.stringify(u('harness/agent-env.mjs'))};
+      const src = `import { toolCommand } from ${JSON.stringify(u('harness/tool-adapters.mjs'))}; import { agentEnv, agentClean } from ${JSON.stringify(u('harness/agent-env.mjs'))};
 const c = toolCommand('claude', { model: 'claude-test', prompt: 'P', role: 'builder' });
 const e = agentEnv({ tool: 'claude', role: 'builder', model: 'm', agent: 'a' });
 console.log(JSON.stringify({ argv: c.argv, mcp: e.ENABLE_CLAUDEAI_MCP_SERVERS ?? null, mode: agentClean() }));`;

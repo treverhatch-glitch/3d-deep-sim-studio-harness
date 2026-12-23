@@ -11,7 +11,7 @@ a family. A new setting needs a tier in `scripts/settings-tiers.json`; the panel
 
 ## Who runs (tools and models)
 
-- `STUDIO_AGENT_TOOL` (default `claude`): The tool every agent runs on (claude, codex, cursor, grok, or one in studio/tools.json). Unset: claude.
+- `STUDIO_AGENT_TOOL` (default `claude`): The tool every agent runs on: claude, codex, cursor, grok or your own (studio/tools.json).
 - `STUDIO_AGENT_MODEL` (default `-`): The model every agent runs on. Unset: each tool's own default (codex needs one set).
 - `STUDIO_<ROLE>_TOOL` (default `-`): One role's tool, e.g. STUDIO_BUILDER_TOOL. Unset: STUDIO_AGENT_TOOL.
 - `STUDIO_<ROLE>_MODEL` (default `-`): One role's model, e.g. STUDIO_REVIEWER_MODEL. Unset: STUDIO_AGENT_MODEL.

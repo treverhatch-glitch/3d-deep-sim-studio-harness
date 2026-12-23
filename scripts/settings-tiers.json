@@ -5,7 +5,7 @@
   "needs": {"STUDIO_EARLY_RED":{"file":"studio/game.json","key":"engines.<x>.play.watch"},"STUDIO_STORM_GUARD":{"file":"studio/game.json","key":"engines.<x>.play.watch"}},
   "panel": [
     { "group": "Who runs (tools and models)", "rows": {
-      "STUDIO_AGENT_TOOL": ["claude","The tool every agent runs on (claude, codex, cursor, grok, or one in studio/tools.json). Unset: claude."],
+      "STUDIO_AGENT_TOOL": ["claude","The tool every agent runs on: claude, codex, cursor, grok or your own (studio/tools.json)."],
       "STUDIO_AGENT_MODEL": ["-","The model every agent runs on. Unset: each tool's own default (codex needs one set)."],
       "STUDIO_<ROLE>_TOOL": ["-","One role's tool, e.g. STUDIO_BUILDER_TOOL. Unset: STUDIO_AGENT_TOOL."],
       "STUDIO_<ROLE>_MODEL": ["-","One role's model, e.g. STUDIO_REVIEWER_MODEL. Unset: STUDIO_AGENT_MODEL."],
