@@ -216,7 +216,7 @@
       "id": "AS-22",
       "name": "the graphics split takes every graphics category the project uses",
       "triggerEvent": "engine.gate.start",
-      "codeLocation": "harness/unity.mjs#graphicsSplit",
+      "codeLocation": "harness/engines/unity/unity.mjs#graphicsSplit",
       "contractVersion": 1,
       "status": "autonomous",
       "lastVerifiedAt": null,

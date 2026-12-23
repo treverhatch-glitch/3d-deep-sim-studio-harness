@@ -12,7 +12,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cleanEnv, onPath } from '../harness/helpers.mjs';
-import { declaredValidators } from '../harness/unity-validator-batch.mjs';
+import { declaredValidators } from '../harness/engines/unity/validator-batch.mjs';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RECORD = path.join(HERE, 'qa', 'fixtures', 'replay', 'tasks.json');

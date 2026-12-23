@@ -139,7 +139,7 @@ async function landingsOf() {
 
 /** Each shot of the newest tour beside the approved picture of the same shot. */
 async function lookOf({ root, files }) {
-  const { captureReportPath } = await import('../unity-capture.mjs');
+  const captureReportPath = (await import('../engines/player.mjs')).playerOf().capture.reportPath;
   const report = readJson(captureReportPath(root), null);
   if (!report) return null;
   const golden = readJson(path.join(root, 'studio', 'game.json'), {})?.visual?.goldenDir || '';

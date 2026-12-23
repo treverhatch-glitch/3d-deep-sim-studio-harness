@@ -66,7 +66,7 @@ try {
 
   const { globs } = JSON.parse(fs.readFileSync(path.join(HERE, 'studio', 'protected.json'), 'utf8'));
   const open = ['harness/land.mjs', 'harness/land-stages.mjs', 'harness/land-kept.mjs', 'harness/land-direct.mjs', 'harness/base-judge.mjs', 'harness/sim-gates.mjs',
-    'harness/nunit.mjs', 'harness/unity-run.mjs', 'harness/engine-weakening.mjs', 'harness/holdout.mjs', 'harness/holdout-land.mjs', 'harness/lane-judges.mjs',
+    'harness/nunit.mjs', 'harness/engines/unity/run.mjs', 'harness/engine-weakening.mjs', 'harness/holdout.mjs', 'harness/holdout-land.mjs', 'harness/lane-judges.mjs',
     '.claude/settings.json', '.claude/hooks/guard-paths.mjs', 'engine/moth-run/golden.json'].filter((f) => !matchAny(f, globs));
   ok('every file that judges a land is protected', !open.length, open);
 } catch (e) { ok('the suite ran to its end', false, e.stack); } finally { fs.rmSync(T, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }

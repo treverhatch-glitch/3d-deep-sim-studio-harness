@@ -9,8 +9,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import l10n from '../harness/config-schemas/l10n.mjs';
-import { readFont } from '../harness/pipelines/unity-validation/adapters/unity-fonts.mjs';
-import { l10nRules, readTables, writtenTexts } from '../harness/pipelines/unity-validation/adapters/unity-l10n.mjs';
+import { readFont } from '../harness/engines/unity/checks/fonts.mjs';
+import { l10nRules, readTables, writtenTexts } from '../harness/engines/unity/checks/l10n.mjs';
 import { checker, laneKit } from './verify-v4-10-save-migration.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

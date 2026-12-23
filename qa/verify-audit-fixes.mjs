@@ -13,7 +13,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cleanEnv, git, gitTimeoutMs, GIT_NETWORK_TIMEOUT_MS, GIT_TIMEOUT_MS, onPath, walkFiles } from '../harness/helpers.mjs';
 import { tierOrRefusal } from '../harness/tiers.mjs';
-import { manifestRules } from '../harness/unity-mcp-guard.mjs';
+import { manifestRules } from '../harness/engines/unity/mcp-guard.mjs';
 import { applicationId } from '../scripts/new-unity-game.mjs';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -137,7 +137,7 @@ function laneCopy() {
 function linked() {
   const link = path.join(T, 'linked');
   fs.symlinkSync(HERE, link, 'junction');
-  const mute = ['harness/map.mjs', 'scripts/check-names.mjs', 'harness/unity-meta.mjs', 'harness/upgrade-guard.mjs'].filter((f) => {
+  const mute = ['harness/map.mjs', 'scripts/check-names.mjs', 'harness/engines/unity/meta.mjs', 'harness/upgrade-guard.mjs'].filter((f) => {
     const args = f === 'harness/map.mjs' ? ['find', 'isMain', '--harness'] : f === 'harness/upgrade-guard.mjs' ? ['--check'] : [];
     return !node(link, [path.join(link, f), ...args]).text.trim();
   });

@@ -3,7 +3,7 @@
  * over its .Keys/.Values. A SortedDictionary, SortedList, SortedSet, List or array has a fixed order and passes, as does
  * a loop that sorts first (.OrderBy, .Order). A name is resolved by the declaration nearest above the loop in its file,
  * then by the other files' declarations; .Keys/.Values of a name nobody declares counts as hash order (unknown is no).
- * A line reader, not a compiler. Used by harness/unity.mjs simPurity.
+ * A line reader, not a compiler. Used by harness/engines/unity/unity.mjs simPurity.
  */
 const HASH = 'Dictionary|IDictionary|IReadOnlyDictionary|ConcurrentDictionary|HashSet|ISet|IReadOnlySet';
 const ARGS = '<(?:[^<>;(){}=]|<(?:[^<>;(){}=]|<[^<>;(){}=]*>)*>)*>';

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * qa/verify-prefab-refinery.mjs — harness/prefab-refinery.mjs from a sentence to a stamped prefab, in a studio copied to a
+ * qa/verify-prefab-refinery.mjs — harness/engines/unity/prefab-refinery.mjs from a sentence to a stamped prefab, in a studio copied to a
  * temp folder with a new Unity game. The generators, the gates, the Asset studio and the catalog are real; the editor is a
  * stand-in (qa/fixtures/refine-editor.mjs). The real editor builds the same files in RefineryLiveTests.cs, whose fixtures
  * this suite holds to what the generators make now (--write makes them again).

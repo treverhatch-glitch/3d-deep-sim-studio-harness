@@ -221,7 +221,7 @@ reads `-sliceShotTour`; without them the run is red and says so.
 
 **Rubric** (harness/visual-rubric.mjs): six fields, 0 to 5, measured from the frames, at no model cost. A field under
 `visual.rubric.minScore` (3.5) fails, and so does more than `visual.rubric.tonedMagentaMaxPct` (0.1) percent magenta. A
-field nothing measured is never a pass. **Smoke** (harness/unity-smoke.mjs) takes `visual.smoke.press` (buttons, none),
+field nothing measured is never a pass. **Smoke** (harness/engines/unity/smoke.mjs) takes `visual.smoke.press` (buttons, none),
 `keys` (`w`, `a`, `s`, `d`, `space`), `bootSec` (30) and `timeoutSec` (120).
 
 **The capture report** (`visual.report`, default `.studio/gates/{engine}-visual-capture.json`; `{engine}` is filled in):

@@ -48,7 +48,7 @@ import { studioZone } from './autonomy.mjs'; import { classMeta } from './breake
 import { dropCause, engineFileOf, flagOf, foldRealOf, git, num, parseUntil, realOrResolved as real, short8 as short, stampId as stamp, stdoutOf as out, baseRedOn, stormGuardOn, retrySameTreeOn, opsBasicsOn, doorV2, fullRedLanesOn, guiltyLaneOn, playMapFillOn, devSpeedOn, isOff } from './helpers.mjs';
 import { targetRedTask, targetRedSeen, targetRedLine, targetCheckSay, taskOpen } from './engine-target-red.mjs';
 import { causeCap, causeOwners, gateFacts, noteCulprit, noteRed, orderFound, redLines, redSaid } from './eject-evidence.mjs'; import { clearOwes, ownCodeBack, owedDoor, owedLines } from './owed-tests.mjs'; import { mainFixPick } from './pipelines/train-verify/main-red.mjs';
-import { quarantineEnv, unsafeQuarantineNames, noteAck, quarantineAck, activeQuarantine, liftDue, judged, quarantineLines, quarantineTargetRed } from './engine-quarantine.mjs'; import { unityPositiveFilterArg, editModeQuarantineArgs } from './unity-quarantine-filter.mjs'; import { commonStep, retryNote, retrySkip, byNameCheck, runKind, targetSay, noteTarget, targetKind, notePlayRun, playFullAt, overdueAdds } from './red-repeat.mjs';
+import { quarantineEnv, noteAck, quarantineAck, activeQuarantine, liftDue, judged, quarantineLines, quarantineTargetRed } from './engine-quarantine.mjs'; import { projectOf } from './engines/project.mjs'; import { commonStep, retryNote, retrySkip, byNameCheck, runKind, targetSay, noteTarget, targetKind, notePlayRun, playFullAt, overdueAdds } from './red-repeat.mjs';
 import { stateFileOf, stormOf, earlyOf, speedOf, speedFileOf, speedMiss } from './land-watch.mjs';
 import { speedNotes } from './speed-say.mjs';
 import { autoFlakyNames, flakyIn, flakyMatcher, readFlakes, editFlakes, noteFlakes, flakeLines, noteTimeoutFlake } from './engine-flakes.mjs';
@@ -101,7 +101,7 @@ const headOf = (repo, branch) => out(git(repo, 'rev-parse', '--verify', '--quiet
 const isAncestor = (repo, a, b) => git(repo, 'merge-base', '--is-ancestor', a, b).status === 0;
 /** The Play Mode variables a land run is told for a selection (playSelection). */
 // A Unity -testFilter of names: the quarantined ones are left out of a positive list (all quarantined: the list as it was).
-const unityFilterArg = (tests, q = []) => unityPositiveFilterArg(tests, q);
+const unityFilterArg = (tests, q = []) => projectOf().quarantine.positive(tests, q);
 export const playEnvOf = (play, engine, q = []) => ({ STUDIO_PLAY_MODE: play.mode, ...(play.mode === 'focus' ? { STUDIO_PLAY_FILTER: play.filter, ...(engine === 'unity' ? { STUDIO_UNITY_PLAYMODE_ARGS: unityFilterArg(play.filter.split(';'), q) } : {}) } : {}) });
 
 /** 2.90: engines.<x>.preQueue, checked: [{ touches: [glob], titles: [regex], run, say, timeoutMin, env }]; an entry needs a run and touches or titles (2.93); a bad regex leaves it out and is added to `bad`. */
@@ -1296,8 +1296,8 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
   const qActive = activeQuarantine(root, engine).map((e) => e.test);
   const trainQ = new Set();
   // A Unity name with ; " or a newline cannot be in the filter: it stays judged (not quarantined) and the train says so once.
-  const qNames = () => [...new Set([...qActive, ...trainQ])].filter((n) => engine !== 'unity' || !unsafeQuarantineNames([n]).length);
-  if (engine === 'unity' && !dryRun) { const bad = unsafeQuarantineNames([...qActive, ...trainQ]); if (bad.length) log(`[unity-train] ${id}: WARN quarantine: ${bad.length} name(s) with ; " or a newline cannot go in a -testFilter and stay judged (not quarantined): ${bad.slice(0, 3).map((n) => JSON.stringify(n)).join(', ')}`); }
+  const qNames = () => [...new Set([...qActive, ...trainQ])].filter((n) => engine !== 'unity' || !projectOf().quarantine.unsafe([n]).length);
+  if (engine === 'unity' && !dryRun) { const bad = projectOf().quarantine.unsafe([...qActive, ...trainQ]); if (bad.length) log(`[unity-train] ${id}: WARN quarantine: ${bad.length} name(s) with ; " or a newline cannot go in a -testFilter and stay judged (not quarantined): ${bad.slice(0, 3).map((n) => JSON.stringify(n)).join(', ')}`); }
   const L = labelOf(engine);
   const UNITY_REF_PREFIX = refPrefix(engine);
   const ev = (type, idd, msg, extra = {}) => evTop(type, idd, msg, { engine, ...extra });
@@ -1949,10 +1949,10 @@ async function unityTrainBody({ engine = 'unity', root, log, deps, id, by, s, up
         }
         if (!noLand && knownRedUsed) landEnv.STUDIO_LAND_KNOWN_RED = knownRedUsed.join(';');
         for (const k of ['STUDIO_QUARANTINE', 'STUDIO_QUARANTINE_FILE', 'STUDIO_UNITY_QUARANTINE_FILTER']) delete landEnv[k];
-        const qn = qNames(); const posPlay = Boolean(landEnv.STUDIO_UNITY_PLAYMODE_ARGS); Object.assign(landEnv, quarantineEnv(root, engine, qn, Boolean(posPlay || opts.retry?.tests?.length))); if (engine === 'unity' && posPlay && !opts.retry?.tests?.length && qn.length && !fullWhy && landEnv.STUDIO_LAND_ONLY !== 'compile') { const ea = editModeQuarantineArgs(landEnv.STUDIO_UNITY_EDITMODE_ARGS, qn); if (ea) landEnv.STUDIO_UNITY_EDITMODE_ARGS = ea; }
-        // The warm editor (engines.<x>.warm, harness/editor-service.mjs): offered to the land script, never required. Not healthy after one restart:
+        const qn = qNames(); const posPlay = Boolean(landEnv.STUDIO_UNITY_PLAYMODE_ARGS); Object.assign(landEnv, quarantineEnv(root, engine, qn, Boolean(posPlay || opts.retry?.tests?.length))); if (engine === 'unity' && posPlay && !opts.retry?.tests?.length && qn.length && !fullWhy && landEnv.STUDIO_LAND_ONLY !== 'compile') { const ea = projectOf().quarantine.editMode(landEnv.STUDIO_UNITY_EDITMODE_ARGS, qn); if (ea) landEnv.STUDIO_UNITY_EDITMODE_ARGS = ea; }
+        // The warm editor (engines.<x>.warm): offered to the land script, never required. Not healthy after one restart:
         // the variables stay unset (the cold path) and engine.warm.fallback says why.
-        if (s.cfg.warm && !dryRun) { try { Object.assign(landEnv, await (await import('./editor-service.mjs')).warmLandEnv({ root, engine, cfg: s.cfg, env, log })); } catch { /* the cold path */ } }
+        if (s.cfg.warm && !dryRun) { try { Object.assign(landEnv, await (await (await import('./engines/editor.mjs')).editorOf().service()).warmLandEnv({ root, engine, cfg: s.cfg, env, log })); } catch { /* the cold path */ } }
         // 3.10 (l): the very tree a land run ahead on gate 2 passed: the land script is told so and may land it without its tests.
         if (a === 0 && !noLand && !fullWhy && !opts.retry && group.length && !dryRun && landAheadAsked(s.cfg)) {
           const c = merged ? null : chainOnTarget(repo, tip, group, id, engine, { union });

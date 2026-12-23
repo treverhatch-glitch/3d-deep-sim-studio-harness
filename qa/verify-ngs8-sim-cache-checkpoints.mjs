@@ -52,7 +52,7 @@ await check('PR09-02', 'no C# file of the template uses a member SimState and Si
   assert(!hits.length, `will not compile: ${hits.join(', ')}`);
 });
 
-const { simPurity } = await load('harness/unity.mjs');
+const { simPurity } = await load('harness/engines/unity/unity.mjs');
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'pr09-'));
 let k = 0;
 const purity = (files) => {
@@ -113,7 +113,7 @@ if (spawnSync(dotnet, ['--version'], { windowsHide: true, encoding: 'utf8', time
   console.log('SKIP PR09-07: dotnet not found: the C# sim, its helpers and SimTests.cs were NOT compiled or run');
 } else {
   await check('PR09-07', 'the sim, its helpers and their tests compile and pass on .NET', async () => {
-    const { runSim } = await load('harness/unity.mjs');
+    const { runSim } = await load('harness/engines/unity/unity.mjs');
     const r = runSim(TPL, { log: () => {} });
     assert(r.ok, r.problems);
   });

@@ -26,7 +26,7 @@ To add an entry, add the entry in the same change as the behaviour and its test;
 | AS-19 | the land script's contract echo is kept and ignored hints are reported | train.land.end | harness/land-contract.mjs#recordEcho | autonomous | selftest:c6-doctor |
 | AS-20 | the features doctor audits the 14 features and this registry | digest.daily | harness/features-doctor.mjs#doctorScan | autonomous | selftest:c6-doctor |
 | AS-21 | tests wait in game time on a fixed, seeded tick | train.land.start | harness/game-clock.mjs#clockHints | autonomous | selftest:c5-clock |
-| AS-22 | the graphics split takes every graphics category the project uses | engine.gate.start | harness/unity.mjs#graphicsSplit | autonomous | selftest:c4-graphics |
+| AS-22 | the graphics split takes every graphics category the project uses | engine.gate.start | harness/engines/unity/unity.mjs#graphicsSplit | autonomous | selftest:c4-graphics |
 | AS-23 | a hashed result store lets unchanged tests be skipped on a sampled proof | train.landing | harness/play-cartridge.mjs#recordHook | P0_gap | selftest:c6-cartridge |
 | AS-24 | classes over five minutes are queued for a split | rules.times.recorded | harness/shard-times.mjs#overLimit | P0_gap | selftest:c4-shards |
 | AS-25 | the post-land build and the after-land tour never overlap | train.post_land.start | harness/heavy-budget.mjs#GPU_CLAIM | P0_gap | selftest:c4-residue |

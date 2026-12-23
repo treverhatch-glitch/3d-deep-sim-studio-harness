@@ -17,7 +17,7 @@ const { judgeRed, judgeRun, nameRule, wholeList } = await imp('harness/red-verdi
 const { judged } = await imp('harness/engine-quarantine.mjs');
 const { flakyMatcher } = await imp('harness/engine-flakes.mjs');
 const { classifyRedRulesPart } = await imp('harness/rules-red-verdict.mjs');
-const { judgeFailures } = await imp('harness/unity-graphics.mjs');
+const { judgeFailures } = await imp('harness/engines/unity/graphics.mjs');
 const { probe } = await imp('qa/pipeline-probes/train-verify.mjs');
 
 let n = 0;

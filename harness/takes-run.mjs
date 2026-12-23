@@ -19,8 +19,9 @@ import { spawnAgent } from './launch.mjs';
 import { liveAs, spawnedIdentity } from './proc-identity.mjs';
 import { JUDGES, simGate } from './sim-gates.mjs';
 import { readStop } from './task.mjs';
-import { build } from './unity.mjs';
-import { runUnityCapture } from './unity-capture.mjs';
+import { editorOf } from './engines/editor.mjs';
+import { playerOf } from './engines/player.mjs';
+import { projectOf } from './engines/project.mjs';
 
 const SESSION_MAX_MS = 90 * 60000;
 const STOP_LOOK_MS = 10000;
@@ -144,8 +145,7 @@ function measure(set, v) {
 /** The rules: played again, recorded, and judged. A take whose rules are broken stays, marked red. The recording is not a verdict:
  *  which games a take changed is said beside it (runTakes, from the two commits), whoever recorded them. */
 async function gates(set, v) {
-  const { writeMissingMetas } = await import('./unity-meta.mjs');
-  writeMissingMetas(path.join(v.dir, set.project));
+  projectOf().writeIds(path.join(v.dir, set.project));
   const project = path.join(v.dir, set.project);
   const why = [];
   for (const g of Object.keys(JUDGES)) {
@@ -158,10 +158,11 @@ async function gates(set, v) {
 /** The pictures: a player built from the take, then the shot tour with the set's seed. */
 async function shoot(set, v) {
   const project = path.join(v.dir, set.project);
-  const b = build(project, 'windows', { heavyRoot: set.root, log: () => {} });
+  const b = editorOf().build(project, 'windows', { heavyRoot: set.root, log: () => {} });
   if (!b.ok) return { ok: false, why: b.problems.join('; ') };
   const outDir = path.join(set.home, 'shots', v.key);
-  const r = runUnityCapture({ root: set.root, outDir, exe: path.join(project, 'Build', 'Windows', 'Game.exe'), shotList: set.shotList,
+  const exe = path.join(project, 'Build', 'Windows', 'Game.exe');
+  const r = playerOf().capture.run({ root: set.root, outDir, exe, shotList: set.shotList,
     commit: v.commit, seed: set.seed });
   return { ok: r.ok, why: (r.problems || []).join('; '), dir: outDir };
 }

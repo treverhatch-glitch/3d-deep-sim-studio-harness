@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fragment from '../harness/config-schemas/unity-cache.mjs';
 import { loadFragments, validateConfig } from '../harness/config-registry.mjs';
-import { cacheConfig, dedupLibrary, gcStore, linkTypeFor, lockOf, releaseLibrary, shareLibrary } from '../harness/unity-cache-dedup.mjs';
+import { cacheConfig, dedupLibrary, gcStore, linkTypeFor, lockOf, releaseLibrary, shareLibrary } from '../harness/engines/unity/cache-dedup.mjs';
 
 const TMP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'unity-dedup-')));
 const DAY = 86400000;

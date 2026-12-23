@@ -88,7 +88,7 @@ await check('2. StudioShotTour.cs and studio/world/visual-presets.json define 6 
 });
 
 await check('3a. the player launch: measured RAM first, its own log folder, hidden, and a crash is told from an exit', async () => {
-  const uc = await imp('harness/unity-capture.mjs');
+  const uc = await imp('harness/engines/unity/capture.mjs');
   const { spawnSync: real } = await import('node:child_process');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pr10-run-'));
   try {
@@ -159,8 +159,8 @@ await check('3. the Unity track has a capture command, unity-capture validates 1
   if (!ENGINES.unity?.capture) {
     return [false, `ENGINES.unity.capture=${ENGINES.unity?.capture}`];
   }
-  if (!exists('harness/unity-capture.mjs')) return [false, 'harness/unity-capture.mjs missing'];
-  const uc = await imp('harness/unity-capture.mjs');
+  if (!exists('harness/engines/unity/capture.mjs')) return [false, 'harness/engines/unity/capture.mjs missing'];
+  const uc = await imp('harness/engines/unity/capture.mjs');
   const { encodePng } = await imp('harness/png.mjs');
   const { checkVisualBudgets } = await imp('harness/visual-budgets.mjs');
   const { blessFrames } = await imp('harness/visual-golden.mjs');

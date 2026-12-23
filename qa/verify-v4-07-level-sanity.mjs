@@ -10,9 +10,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadFragments, validateConfig } from '../harness/config-registry.mjs';
-import { unityStaticStage } from '../harness/unity-craft.mjs';
-import { declaredValidators } from '../harness/unity-validator-batch.mjs';
-import { levelRules } from '../harness/pipelines/unity-validation/adapters/unity-level.mjs';
+import { unityStaticStage } from '../harness/engines/unity/craft.mjs';
+import { declaredValidators } from '../harness/engines/unity/validator-batch.mjs';
+import { levelRules } from '../harness/engines/unity/checks/level.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TPL = path.join(ROOT, 'engine', '_unity');

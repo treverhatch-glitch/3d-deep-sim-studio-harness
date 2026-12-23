@@ -355,7 +355,7 @@ console.log(JSON.stringify({ en, text: engineText(en, { minutesPerLanded: 320.3,
     write(P, 'Assets/Tests/PlayMode/Play.Tests.asmdef', JSON.stringify({ name: 'Game.Play.Tests', defineConstraints: ['UNITY_INCLUDE_TESTS'] }));
     write(P, 'Assets/Tests/PlayMode/PlayTests.cs', 'class PlayTests {}\n');
     write(P, 'tools/SimTests/SimTests.csproj', '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Compile Include="../../Assets/Tests/EditMode/**/*.cs" /></ItemGroup></Project>\n');
-    const p = probe(`import { editModePlan } from ${u('harness/unity.mjs')};
+    const p = probe(`import { editModePlan } from ${u('harness/engines/unity/unity.mjs')};
 import fs from 'node:fs';
 const P = ${JSON.stringify(fwd(P))};
 const part = editModePlan(P);

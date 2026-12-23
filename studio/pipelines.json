@@ -289,7 +289,7 @@
      "id": "lane",
      "module": "harness/pipelines/audio/lane.mjs",
      "symbol": "laneSounds",
-     "at": "harness/pipelines/unity-validation/adapters/unity.mjs#sounds"
+     "at": "harness/engines/unity/checks/index.mjs#sounds"
     },
     {
      "id": "outputs",
@@ -371,24 +371,24 @@
     "passed": []
    },
    "adapters": [
-    "harness/pipelines/unity-validation/adapters/unity.mjs"
+    "harness/engines/unity/checks/index.mjs"
    ],
    "stages": [
     {
      "id": "static",
-     "module": "harness/unity-craft.mjs",
+     "module": "harness/engines/unity/craft.mjs",
      "symbol": "unityStaticStage"
     },
     {
      "id": "csharp",
-     "module": "harness/pipelines/unity-validation/adapters/unity-csharp-syntax.mjs",
+     "module": "harness/engines/unity/checks/csharp-syntax.mjs",
      "symbol": "csharpSyntax"
     },
     {
      "id": "system-lanes",
      "module": "harness/pipelines/lane-hardware/lifecycle.mjs",
      "symbol": "laneOwnership",
-     "at": "harness/pipelines/unity-validation/adapters/unity.mjs#systemLanes"
+     "at": "harness/engines/unity/checks/index.mjs#systemLanes"
     },
     {
      "id": "groups",
@@ -402,25 +402,25 @@
     },
     {
      "id": "text-assets",
-     "module": "harness/unity-yaml-lint.mjs",
+     "module": "harness/engines/unity/yaml-lint.mjs",
      "symbol": "unityPreLint"
     },
     {
      "id": "editor",
-     "module": "harness/unity-validator-batch.mjs",
+     "module": "harness/engines/unity/validator-batch.mjs",
      "symbol": "runValidatorBatchSync"
     },
     {
      "id": "ownership",
      "module": "scripts/check-system-ownership.mjs",
      "symbol": "checkSystemOwnership",
-     "at": "harness/unity-craft.mjs#unityStaticStage"
+     "at": "harness/engines/unity/craft.mjs#unityStaticStage"
     },
     {
      "id": "purity",
-     "module": "harness/unity-modularity.mjs",
+     "module": "harness/engines/unity/modularity.mjs",
      "symbol": "checkPurity",
-     "at": "harness/unity.mjs#simPurity"
+     "at": "harness/engines/unity/unity.mjs#simPurity"
     },
     {
      "id": "compile",
@@ -436,77 +436,77 @@
     },
     {
      "id": "dimension-rules",
-     "module": "harness/pipelines/unity-validation/adapters/unity-2d.mjs",
+     "module": "harness/engines/unity/checks/2d.mjs",
      "symbol": "dimensionRules",
-     "at": "harness/unity-craft.mjs#unityStaticStage"
+     "at": "harness/engines/unity/craft.mjs#unityStaticStage"
     },
     {
      "id": "look-dev",
-     "module": "harness/pipelines/unity-validation/adapters/unity-lookdev.mjs",
+     "module": "harness/engines/unity/checks/lookdev.mjs",
      "symbol": "lookDevRules",
-     "at": "harness/unity-craft.mjs#unityStaticStage"
+     "at": "harness/engines/unity/craft.mjs#unityStaticStage"
     },
     {
      "id": "project-text",
-     "module": "harness/pipelines/unity-validation/adapters/unity-docs.mjs",
+     "module": "harness/engines/unity/checks/docs.mjs",
      "symbol": "docsOf",
-     "at": "harness/pipelines/unity-validation/adapters/unity-lookdev.mjs#lookDevRules"
+     "at": "harness/engines/unity/checks/lookdev.mjs#lookDevRules"
     },
     {
      "id": "animation",
-     "module": "harness/pipelines/unity-validation/adapters/unity-anim.mjs",
+     "module": "harness/engines/unity/checks/anim.mjs",
      "symbol": "animRules",
-     "at": "harness/unity-craft.mjs#unityStaticStage"
+     "at": "harness/engines/unity/craft.mjs#unityStaticStage"
     },
     {
      "id": "levels",
-     "module": "harness/pipelines/unity-validation/adapters/unity-level.mjs",
+     "module": "harness/engines/unity/checks/level.mjs",
      "symbol": "levelRules",
-     "at": "harness/unity-craft.mjs#unityStaticStage"
+     "at": "harness/engines/unity/craft.mjs#unityStaticStage"
     },
     {
      "id": "saves",
-     "module": "harness/pipelines/unity-validation/adapters/unity-saves.mjs",
+     "module": "harness/engines/unity/checks/saves.mjs",
      "symbol": "saveRules"
     },
     {
      "id": "l10n",
-     "module": "harness/pipelines/unity-validation/adapters/unity-l10n.mjs",
+     "module": "harness/engines/unity/checks/l10n.mjs",
      "symbol": "l10nRules"
     },
     {
      "id": "fonts",
-     "module": "harness/pipelines/unity-validation/adapters/unity-fonts.mjs",
+     "module": "harness/engines/unity/checks/fonts.mjs",
      "symbol": "readFont",
-     "at": "harness/pipelines/unity-validation/adapters/unity-l10n.mjs#shippedFonts"
+     "at": "harness/engines/unity/checks/l10n.mjs#shippedFonts"
     },
     {
      "id": "release-text",
-     "module": "harness/pipelines/unity-validation/adapters/unity-release.mjs",
+     "module": "harness/engines/unity/checks/release.mjs",
      "symbol": "releaseRules"
     },
     {
      "id": "packages",
-     "module": "harness/unity-mcp-guard.mjs",
+     "module": "harness/engines/unity/mcp-guard.mjs",
      "symbol": "manifestRules"
     },
     {
      "id": "import-cache",
-     "module": "harness/unity-accelerator.mjs",
+     "module": "harness/engines/unity/accelerator.mjs",
      "symbol": "acceleratorEndpoint",
-     "at": "harness/unity.mjs#acceleratorConfig"
+     "at": "harness/engines/unity/unity.mjs#acceleratorConfig"
     },
     {
      "id": "art-catalog",
      "module": "harness/pipelines/asset/catalog.mjs",
      "symbol": "laneCatalog",
-     "at": "harness/pipelines/unity-validation/adapters/unity.mjs#artCatalog"
+     "at": "harness/engines/unity/checks/index.mjs#artCatalog"
     },
     {
      "id": "sound",
      "module": "harness/pipelines/audio/lane.mjs",
      "symbol": "laneSounds",
-     "at": "harness/pipelines/unity-validation/adapters/unity.mjs#sounds"
+     "at": "harness/engines/unity/checks/index.mjs#sounds"
     },
     {
      "id": "outputs",
@@ -537,7 +537,7 @@
      "why": "audio's: the sound stage asks it about the sound files of a lane's commit"
     }
    ],
-   "rationale": "runLaneChecks runs for every lane and hands back one lane with a cause; a game's own land script need not call harness/unity.mjs. The check needs no setting and no editor: it reads the lane's text from git, judges only what the lane changed, and a lane that touches no Unity project is skipped with the reason"
+   "rationale": "runLaneChecks runs for every lane and hands back one lane with a cause; a game's own land script need not call harness/engines/unity/unity.mjs. The check needs no setting and no editor: it reads the lane's text from git, judges only what the lane changed, and a lane that touches no Unity project is skipped with the reason"
   },
   {
    "id": "visual-qa",
@@ -635,7 +635,7 @@
     }
    ],
    "adapters": [
-    "harness/pipelines/visual-qa/adapters/unity.mjs"
+    "harness/engines/unity/visual.mjs"
    ],
    "stages": [
     {
@@ -646,13 +646,13 @@
     },
     {
      "id": "hooks",
-     "module": "harness/pipelines/visual-qa/adapters/unity-paths.mjs",
+     "module": "harness/engines/unity/visual-paths.mjs",
      "symbol": "hooksOf",
-     "at": "harness/pipelines/visual-qa/adapters/unity.mjs#hooks"
+     "at": "harness/engines/unity/visual.mjs#hooks"
     },
     {
      "id": "tour",
-     "module": "harness/unity-capture.mjs",
+     "module": "harness/engines/unity/capture.mjs",
      "symbol": "runUnityCapture"
     },
     {
@@ -663,9 +663,9 @@
     },
     {
      "id": "pixels-goldens",
-     "module": "harness/unity-capture.mjs",
+     "module": "harness/engines/unity/capture.mjs",
      "symbol": "validateTourOutput",
-     "at": "harness/unity-capture.mjs#runUnityCapture"
+     "at": "harness/engines/unity/capture.mjs#runUnityCapture"
     },
     {
      "id": "budgets",
@@ -690,7 +690,7 @@
     },
     {
      "id": "smoke",
-     "module": "harness/unity-smoke.mjs",
+     "module": "harness/engines/unity/smoke.mjs",
      "symbol": "runUnitySmoke"
     },
     {
@@ -1246,7 +1246,7 @@
      "harness/engine-flakes.mjs#flakyMatcher",
      "harness/engine-quarantine.mjs#namesInForce",
      "harness/engine-quarantine.mjs#judged",
-     "harness/unity-graphics.mjs#judgeFailures",
+     "harness/engines/unity/graphics.mjs#judgeFailures",
      "harness/rules-red-verdict.mjs#classifyRedRulesPart",
      "harness/engine-flakes.mjs#flakyIn"
     ],

@@ -8,8 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from '../harness/is-main.mjs';
-import { analyzeAsmGraph, owningAsmdefOf, scanAsmdefs } from '../harness/unity-modularity.mjs';
-import { simPurity } from '../harness/unity.mjs';
+import { analyzeAsmGraph, owningAsmdefOf, scanAsmdefs } from '../harness/engines/unity/modularity.mjs';
+import { simPurity } from '../harness/engines/unity/unity.mjs';
 import { slash } from '../harness/helpers.mjs';
 
 const OWNED_ROOTS = ['Assets/Core', 'Assets/Sim', 'Assets/Systems'];

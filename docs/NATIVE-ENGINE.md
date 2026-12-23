@@ -1313,7 +1313,7 @@ event in the order given. A command that reports nothing changes nothing.
 **Edit Mode after a green .NET run.** For a Unity land the harness also sets `STUDIO_UNITY_EDITMODE_ARGS`: the
 arguments that make the editor run only the Edit Mode test assemblies the .NET project doesn't compile (for example
 `-assemblyNames Game.Art.Tests`), or `SKIP` when .NET compiles them all. A land script adds them to its Edit Mode
-start after its own .NET tests passed. `node harness/unity.mjs editmode-plan <project> [--args|--json]` prints the
+start after its own .NET tests passed. `node harness/engines/unity/unity.mjs editmode-plan <project> [--args|--json]` prints the
 same. `STUDIO_UNITY_EDITMODE_PLAN=off` leaves the variable unset. This rests on the Unity Test Framework's
 `-assemblyNames` argument and is UNVERIFIED on a real editor from the harness's side: a script that uses it should
 fall back to a full Edit Mode run when the filtered run finds no test, and keep one full run a day.
@@ -1353,7 +1353,7 @@ compiled. Everything is off by default, and any failure falls back to today's co
 - **Warm land runs** (`engines.<x>.warm: "land"`, or `true`): the engine train opens the `land` instance on the land
   tree (`gateWorktree`, else `cwd`) before its first land run and keeps it between runs. When it is healthy the land
   command gets `STUDIO_EDITOR_SERVICE` (the service folder) and `STUDIO_EDITOR_SERVICE_CLI` (a command line); the land
-  script may then run `node harness/editor-service.mjs request test --engine <x> --instance land --mode EditMode --results <file>`
+  script may then run `node harness/engines/unity/editor-service.mjs request test --engine <x> --instance land --mode EditMode --results <file>`
   instead of starting Unity (exit 3: no healthy editor, start Unity as before). Not healthy after one restart: the
   variables are not set and `engine.warm.fallback` says why. The land script still owns the land; see
   `docs/examples/land-warm.md`. An editor of the service is not counted as a heavy program outside the lock:
@@ -1367,7 +1367,7 @@ compiled. Everything is off by default, and any failure falls back to today's co
 
 A request kind is `ping`, `refresh`, `compile`, `test`, `capture`, `validate-batch` or `quit`. `validate-batch` runs the
 project's C# validators (`IStudioValidator`, `engine/_unity/Assets/Editor/Validators/`) in one editor.
-`node harness/unity-validator-batch.mjs --dir <project> [--ids a,b]` asks a warm editor that has the project open, else
+`node harness/engines/unity/validator-batch.mjs --dir <project> [--ids a,b]` asks a warm editor that has the project open, else
 starts one batch-mode editor. If the editor gives no verdict (busy, no RAM figure, timed out, compile errors) the run is
 not ok and nobody's project is blamed. The lane check's `editor` stage uses it, only in a checkout at the lane's commit.
 It is not compiled or run on a real editor.

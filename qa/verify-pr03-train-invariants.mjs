@@ -175,7 +175,7 @@ await check('PR03-06 overseer window honors engines.unity.overseer.windowMin (de
 });
 
 await check('PR03-07 porterPlayAccess routes through shared editor-service check slot or pure-C# SimCli', async () => {
-  const { porterPlayAccess } = await imp('harness/editor-service.mjs');
+  const { porterPlayAccess } = await imp('harness/engines/unity/editor-service.mjs');
   const viaSvc = await porterPlayAccess({
     root: REPO, engine: 'unity', mode: 'auto', filter: 'SmokeTests',
     deps: {

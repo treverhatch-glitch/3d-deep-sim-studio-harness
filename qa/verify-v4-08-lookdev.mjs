@@ -11,10 +11,10 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PRESET_LOOK } from '../harness/config-schemas/quality.mjs';
 import quality from '../harness/config-schemas/quality.mjs';
-import { unityStaticStage } from '../harness/unity-craft.mjs';
-import { docsOf, numberAt } from '../harness/pipelines/unity-validation/adapters/unity-docs.mjs';
-import { LOOKS, emitterCost, lookDevRules } from '../harness/pipelines/unity-validation/adapters/unity-lookdev.mjs';
-import { writeMissingMetas } from '../harness/unity-meta.mjs';
+import { unityStaticStage } from '../harness/engines/unity/craft.mjs';
+import { docsOf, numberAt } from '../harness/engines/unity/checks/docs.mjs';
+import { LOOKS, emitterCost, lookDevRules } from '../harness/engines/unity/checks/lookdev.mjs';
+import { writeMissingMetas } from '../harness/engines/unity/meta.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-v408-'));
@@ -121,7 +121,7 @@ function looks() {
   ok('V408-15: an override that is switched off is not one', !off.problems.length, off);
 }
 
-const ADAPTER = 'harness/pipelines/unity-validation/adapters/unity.mjs';
+const ADAPTER = 'harness/engines/unity/checks/index.mjs';
 const TEXT_OLD = String.raw`const TEXT = /\.(?:cs|asmdef|asmref|mixer|unity|asset)(?:\.meta)?$|^Packages\/manifest\.json$|^ProjectSettings\//;`;
 const TEXT_NEW = String.raw`const TEXT = new RegExp(String.raw${'`'}\.(?:cs|asmdef|asmref|mixer|unity|asset|prefab|mat|shader|vfx|spriteatlas|spriteatlasv2)(?:\.meta)?$${'`'}
   + String.raw${'`'}|\.(?:png|jpg|tga|psd)\.meta$|^Packages/(?:manifest|packages-lock)\.json$|^ProjectSettings/${'`'});`;

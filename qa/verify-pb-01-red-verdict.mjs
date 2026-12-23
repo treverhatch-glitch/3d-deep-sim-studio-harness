@@ -22,7 +22,7 @@ process.env.STUDIO_ENGINE_TARGET_RED_TASK = 'off';
 const url = (rel) => pathToFileURL(path.join(REPO, rel)).href;
 const imp = (rel, root = REPO) => import(pathToFileURL(path.join(root, rel)).href);
 const { judgeStage } = await imp('harness/red-verdict.mjs');
-const unity = await imp('harness/unity.mjs');
+const unity = await imp('harness/engines/unity/unity.mjs');
 const tp = await imp('harness/two-phase.mjs');
 const { plainEnv } = await imp('qa/pipeline-probes/unity-validation.mjs');
 

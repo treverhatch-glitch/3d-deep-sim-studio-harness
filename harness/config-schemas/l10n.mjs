@@ -1,5 +1,5 @@
 /**
- * harness/config-schemas/l10n.mjs — studio/game.json `l10n` (harness/pipelines/unity-validation/adapters/unity-l10n.mjs):
+ * harness/config-schemas/l10n.mjs — studio/game.json `l10n` (harness/engines/unity/checks/l10n.mjs):
  *   locales   the languages the game ships, the source language first (["en", "th", "ja"]). Unset: one language, and a
  *             text written in the code is a warning; set: it is a problem, and every table and font is held to the list
  *   pseudo    how much longer a text may get in translation when its place on the screen is measured (1.4)

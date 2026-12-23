@@ -14,10 +14,8 @@ import { REPO_ROOT, emitEvent } from '../harness/event.mjs';
 import { readTrack, ENGINES, engineBin, engineCommand, logEngine } from '../harness/engine.mjs';
 import { readJson } from '../harness/fsafe.mjs';
 import { onPath } from '../harness/helpers.mjs';
-import { liveEditorDrift, unityStaticStage } from '../harness/unity-craft.mjs';
-import { projectVersion } from '../harness/unity.mjs';
+import { editorOf } from '../harness/engines/editor.mjs';
 import { runLimitedSync } from '../harness/run-limited.mjs';
-import { GATE_LIMIT_MIN } from '../harness/unity-run.mjs';
 
 const t = readTrack();
 if (!t) {
@@ -36,11 +34,11 @@ if (!t) {
 // A Unity project's own files first, as text: this needs neither the editor nor .NET, and a failure stops here.
 const unityDir = t.engine === 'unity' && t.folder ? path.resolve(REPO_ROOT, t.folder) : null;
 if (unityDir && fs.existsSync(path.join(unityDir, 'ProjectSettings'))) {
-  const st = unityStaticStage(unityDir, { root: REPO_ROOT });
+  const st = editorOf().statics.stage(unityDir, { root: REPO_ROOT });
   for (const n of st.notes) console.log(`[engine] static: ${n}`);
   for (const w of st.warnings) console.error(`[engine] static WARN ${w}`);
   const live = (engineBin('unity').match(/\d+\.\d+\.\d+[abfp]\d+/) || [])[0];
-  const drift = live ? liveEditorDrift({ pinned: projectVersion(unityDir), live }) : null;
+  const drift = live ? editorOf().statics.drift({ pinned: editorOf().version(unityDir), live }) : null;
   if (drift?.level === 'warn') console.error(`[engine] static WARN ${drift.why}`);
   for (const p of st.problems) console.error(`[engine] static FAIL ${p}`);
   if (!st.ok) {
@@ -61,7 +59,7 @@ if (!found) {
 const start = Date.now();
 // Longer than every limit inside the gate, and the whole tree ends with it: a limit that fires first here would call a
 // slow first import a failure and leave its editor holding the project.
-const minutes = t.engine === 'unity' ? GATE_LIMIT_MIN : 20;
+const minutes = t.engine === 'unity' ? editorOf().limitMin : 20;
 const r = runLimitedSync(cmd, { timeoutMs: minutes * 60000, cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 const out = `${r.stdout || ''}${r.stderr || ''}`;
 fs.mkdirSync(path.join(REPO_ROOT, 'qa', 'reports'), { recursive: true });
@@ -69,7 +67,7 @@ const logFile = path.join('qa', 'reports', `engine_${Date.now()}.log`);
 fs.writeFileSync(path.join(REPO_ROOT, logFile), out);
 // Unhandled exceptions and script errors: any one fails the gate.
 const scriptErrors = (out.match(/SCRIPT ERROR|Unhandled exception/gi) || []).length;
-// 2.73.2 (e, B-73): the engine's gate exited 3 with a NOT RUN line (harness/unity.mjs gate: an infrastructure abort,
+// 2.73.2 (e, B-73): the engine's gate exited 3 with a NOT RUN line (harness/engines/unity/unity.mjs gate: an infrastructure abort,
 // free RAM under STUDIO_UNITY_MIN_FREE_GB, machine:heavy busy): nothing was tested, so this gate says "not run", not FAIL.
 const notRun = r.status === 3 ? (out.match(/^\[(?:unity|engine-gate|heavy)\] NOT RUN\b[^\n]*/m) || [])[0] : null;
 if (notRun) {

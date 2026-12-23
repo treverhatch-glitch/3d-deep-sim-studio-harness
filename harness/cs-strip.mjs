@@ -1,7 +1,7 @@
 /**
  * harness/cs-strip.mjs — strip C# comments and string/char literal text while preserving executable code inside
  * interpolated string holes ($"...", $@"...", @$"...", $"""...""", $$"""...""") and exact line breaks so
- * harness/unity.mjs#simPurity reports banned APIs at their original line numbers.
+ * harness/engines/unity/unity.mjs#simPurity reports banned APIs at their original line numbers.
  */
 
 function countRun(src, pos, ch) {

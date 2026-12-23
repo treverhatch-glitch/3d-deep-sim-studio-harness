@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * scripts/check-unity-template.mjs — 2.46.0: prove the shipped Unity template (engine/_unity/) without the
- * editor: the sim is pure (harness/unity.mjs purity), its tests pass with .NET, the C# port matches the web
+ * editor: the sim is pure (harness/engines/unity/unity.mjs purity), its tests pass with .NET, the C# port matches the web
  * template game seed by seed (outcome, tick, credits), and the purity check catches a planted
  * UnityEngine.Random and Time.deltaTime in a copy.
  *
@@ -17,8 +17,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { REPO_ROOT } from '../harness/event.mjs';
 import { loadCartridge, runScenario } from '../harness/cartridge.mjs';
-import { dotnetBin, runSim, simPurity } from '../harness/unity.mjs';
-import { unityStaticStage } from '../harness/unity-craft.mjs';
+import { dotnetBin, runSim, simPurity } from '../harness/engines/unity/unity.mjs';
+import { unityStaticStage } from '../harness/engines/unity/craft.mjs';
 import { BRIDGE_FILES, bridgeProblems, gameNames } from './unity-bridge-check.mjs';
 
 // The playthrough bridge needs no .NET: it is checked as text here and compiled by the online Unity job.

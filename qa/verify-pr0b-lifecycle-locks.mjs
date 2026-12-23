@@ -448,8 +448,8 @@ try {
     try {
       // Pass 1: checks out feat/a and starts fake check editor (pid1)
       const p1 = runProbe(`
-        import { enqueueCheck, editorServicePass } from ${JSON.stringify(u(S, 'harness/editor-service.mjs'))};
-        import { readInstance } from ${JSON.stringify(u(S, 'harness/editor-client.mjs'))};
+        import { enqueueCheck, editorServicePass } from ${JSON.stringify(u(S, 'harness/engines/unity/editor-service.mjs'))};
+        import { readInstance } from ${JSON.stringify(u(S, 'harness/engines/unity/editor-client.mjs'))};
         enqueueCheck(${JSON.stringify(S)}, { engine: 'unity', lane: 'b1', branch: 'feat/a' });
         const r = await editorServicePass({ root: ${JSON.stringify(S)} });
         const rec = readInstance(${JSON.stringify(S)}, 'unity', 'check');
@@ -459,8 +459,8 @@ try {
 
       // Pass 2: switches to feat/b (different commit) -> the same editor, still alive, answers for the new commit
       const p2 = runProbe(`
-        import { enqueueCheck, editorServicePass } from ${JSON.stringify(u(S, 'harness/editor-service.mjs'))};
-        import { readInstance } from ${JSON.stringify(u(S, 'harness/editor-client.mjs'))};
+        import { enqueueCheck, editorServicePass } from ${JSON.stringify(u(S, 'harness/engines/unity/editor-service.mjs'))};
+        import { readInstance } from ${JSON.stringify(u(S, 'harness/engines/unity/editor-client.mjs'))};
         enqueueCheck(${JSON.stringify(S)}, { engine: 'unity', lane: 'b2', branch: 'feat/b' });
         const r = await editorServicePass({ root: ${JSON.stringify(S)} });
         const rec = readInstance(${JSON.stringify(S)}, 'unity', 'check');
@@ -480,7 +480,7 @@ try {
       // Pass 3: stop pid2, then point check record at a live decoy PID with no identity/heartbeat so stopEditor refuses as unconfirmed -> must REFUSE checkout (HEAD stays headB)
       const sf = path.join(S, '.studio', 'editor-service', 'unity.json');
       const savedCheck = { ...JSON.parse(fs.readFileSync(sf, 'utf8')).instances.check };
-      runProbe(`import { stopEditor } from ${JSON.stringify(u(S, 'harness/editor-client.mjs'))}; await stopEditor('unity', { root: ${JSON.stringify(S)}, instance: 'check' }); console.log('{}');`);
+      runProbe(`import { stopEditor } from ${JSON.stringify(u(S, 'harness/engines/unity/editor-client.mjs'))}; await stopEditor('unity', { root: ${JSON.stringify(S)}, instance: 'check' }); console.log('{}');`);
       const decoy = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', windowsHide: true });
       if (decoy.pid) spawnedPids.push(decoy.pid);
       await sleep(150);
@@ -490,7 +490,7 @@ try {
       const hbFile = path.join(treeDir, 'Temp', 'StudioService', 'heartbeat.json');
       try { fs.rmSync(hbFile, { force: true }); } catch {}
       const p3 = runProbe(`
-        import { enqueueCheck, editorServicePass } from ${JSON.stringify(u(S, 'harness/editor-service.mjs'))};
+        import { enqueueCheck, editorServicePass } from ${JSON.stringify(u(S, 'harness/engines/unity/editor-service.mjs'))};
         enqueueCheck(${JSON.stringify(S)}, { engine: 'unity', lane: 'b3', branch: 'feat/a' });
         const r = await editorServicePass({ root: ${JSON.stringify(S)} });
         console.log(JSON.stringify({ ok: r.engines?.[0]?.result?.ok, why: r.engines?.[0]?.result?.why || '' }));

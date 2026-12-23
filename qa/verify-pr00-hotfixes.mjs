@@ -292,7 +292,7 @@ async function testReviewHooksConfigDeadAndStrip({ dir, imp, T, ok }) {
     J({ visExists: fs.existsSync(path.join(dir, 'qa', 'visual-check.mjs')), hasExport: 'restartReuseOf' in rr }));
 
   // STRIPCS: interpolation holes preserved, escaped braces & plain/verbatim literals blanked, line numbers intact
-  const un = await imp('harness/unity.mjs');
+  const un = await imp('harness/engines/unity/unity.mjs');
   const s1 = un.stripCs('var a = $"t={DateTime.Now}";');
   const s2 = un.stripCs('var b = $"x={f($"{Guid.NewGuid()}")}";');
   const s3 = un.stripCs('var c = $"{{DateTime.Now}}";');

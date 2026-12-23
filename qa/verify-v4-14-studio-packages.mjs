@@ -15,7 +15,7 @@ import { sha256File, sha256Hex, walkFiles } from '../harness/helpers.mjs';
 import { catalogGate, catalogOfChange, libraryText, readCatalog, verifyCatalog } from '../harness/pipelines/asset/catalog.mjs';
 import { findShared } from '../harness/pipelines/asset/library.mjs';
 import { MODULES, buildPackage, installPackage, packageProblems, renderPackage } from '../harness/studio-packages.mjs';
-import { analyzeAsmGraph } from '../harness/unity-modularity.mjs';
+import { analyzeAsmGraph } from '../harness/engines/unity/modularity.mjs';
 import { mediaStudio, png } from './pipeline-probes/asset.mjs';
 import { onLf } from './verify-v4-10-save-migration.mjs';
 

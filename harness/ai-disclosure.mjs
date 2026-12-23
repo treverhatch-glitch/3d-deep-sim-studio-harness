@@ -17,7 +17,7 @@ import { flagValueOf, isObj, slash } from './helpers.mjs';
 import { readCatalog } from './pipelines/asset/catalog.mjs';
 import { readFileJson, voicePlaces, wavPathOf } from './pipelines/audio/voice/script.mjs';
 import { projectDirOf } from './pipelines/lane-hardware/lifecycle.mjs';
-import { shippedFiles } from './pipelines/unity-validation/adapters/unity-release.mjs';
+import { projectOf } from './engines/project.mjs';
 
 const KINDS = ['art', 'sound', 'music', 'text', 'voice'];
 const NAMES = { art: 'Art', sound: 'Sound effects', music: 'Music', text: 'Text', voice: 'Voice' };
@@ -35,7 +35,7 @@ const COMMENT_OR_TEXT = /(@"(?:[^"]|"")*"|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*
 /** A C# file's code with its comments taken out. */
 export const codeOf = (file) => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n').replace(COMMENT_OR_TEXT, (_, t) => t || ' ');
 /** The C# a build takes along: [{ file, code }], without Editor and Tests folders. */
-export const shippedCode = (project) => (project ? shippedFiles(project, ['.cs']) : [])
+export const shippedCode = (project) => (project ? projectOf().shipped.files(project, ['.cs']) : [])
   .map((file) => ({ file, code: codeOf(path.join(project, file)) }));
 
 function kindOf(row) {

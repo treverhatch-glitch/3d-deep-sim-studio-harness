@@ -14,9 +14,9 @@ import { fileURLToPath } from 'node:url';
 import { isMain } from '../harness/is-main.mjs';
 import { createInitialState, nextUnitCost, step } from '../cartridges/example-sim/index.mjs';
 import { onPath } from '../harness/helpers.mjs';
-import { writeMissingMetas } from '../harness/unity-meta.mjs';
+import { writeMissingMetas } from '../harness/engines/unity/meta.mjs';
 import { validateLane } from '../harness/pipelines/unity-validation/core.mjs';
-import { classesOf, saveRules } from '../harness/pipelines/unity-validation/adapters/unity-saves.mjs';
+import { classesOf, saveRules } from '../harness/engines/unity/checks/saves.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TPL = path.join(ROOT, 'engine', '_unity');

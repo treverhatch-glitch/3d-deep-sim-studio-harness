@@ -1,4 +1,4 @@
-// What the harness asks of the refinery and what it answers (harness/prefab-refinery.mjs writes and reads both as JSON).
+// What the harness asks of the refinery and what it answers (harness/engines/unity/prefab-refinery.mjs writes and reads both as JSON).
 using System;
 
 namespace Studio.Editor.Refinery

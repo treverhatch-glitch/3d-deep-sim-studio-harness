@@ -4,7 +4,7 @@
  * copies of the Unity template (engine/_unity), each with one more Edit Mode test assembly the .NET project
  * does not compile; the online job engine-unity-real (.github/workflows/ci.yml) runs the real editor on each and the
  * harness's functions are held against what it wrote:
- * plan: the editor starts with harness/unity.mjs editModePlan's arguments (-assemblyNames); only those tests may have
+ * plan: the editor starts with harness/engines/unity/unity.mjs editModePlan's arguments (-assemblyNames); only those tests may have
  * run. red: one test fails on purpose; failingTests must name it. broken: one file does not compile; compileErrorFiles
  * must name it. quarantine: the red copy with the harness's own "!<name>" filter: green, that test not run. mixed: the
  * same with a positive name and a negation in one filter; it only records what ran (never fails the job).
@@ -15,9 +15,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from '../harness/is-main.mjs';
-import { editModePlan, parseNUnit } from '../harness/unity.mjs';
+import { editModePlan, parseNUnit } from '../harness/engines/unity/unity.mjs';
 import { failingTests, compileErrorFiles } from '../harness/unity-gate.mjs';
-import { unityQuarantineFilter } from '../harness/engine-quarantine.mjs';
+import { unityQuarantineFilter } from '../harness/engines/unity/quarantine-filter.mjs';
 import { flagOf, slash } from '../harness/helpers.mjs';
 import { testCases } from '../harness/nunit.mjs';
 

@@ -18,7 +18,7 @@ for (const k of ['STUDIO_ROLE', 'STUDIO_LOCK_OWNER']) delete process.env[k];
 const { cleanEnv, onPath } = await import('../harness/helpers.mjs');
 const { allSets, DIRECTIONS, dropTakes, landPicked, pickTake, readSet, setText, startTakes } = await import('../harness/takes.mjs');
 const { promptFor, runTakes } = await import('../harness/takes-run.mjs');
-const { runUnityCapture } = await import('../harness/unity-capture.mjs');
+const { runUnityCapture } = await import('../harness/engines/unity/capture.mjs');
 const { TUNING } = await import('../harness/sim-gates.mjs');
 const { pidAlive, spawnedIdentity } = await import('../harness/proc-identity.mjs');
 const { writeJson } = await import('../harness/fsafe.mjs');

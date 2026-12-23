@@ -1,5 +1,5 @@
 /**
- * qa/selftest-c4-graphics.mjs: the Unity graphics split (harness/unity.mjs).
+ * qa/selftest-c4-graphics.mjs: the Unity graphics split (harness/engines/unity/unity.mjs).
  * 1. detection: a test tagged FullVisual or Graphics turns the split on; no tag leaves it off;
  *    STUDIO_UNITY_GRAPHICS_SPLIT=off wins.
  * 2. the arguments of the two starts: the headless start excludes both categories, the graphics start includes both (a fake
@@ -51,7 +51,7 @@ function nunit(passed, failedNames = []) {
 }
 
 export async function selftestC4Graphics({ dir, report, tmpRoot }) {
-  const mod = await import(pathToFileURL(path.join(dir, 'harness', 'unity.mjs')).href);
+  const mod = await import(pathToFileURL(path.join(dir, 'harness', 'engines', 'unity', 'unity.mjs')).href);
   const T = path.join(tmpRoot, `c4-graphics-${process.pid}`);
   fs.mkdirSync(T, { recursive: true });
   const check = (name, fn) => {

@@ -29,7 +29,7 @@ export async function selftest272C({ dir, run, report, tmpRoot }) {
   // ---------- 1. engine gates prove they ran ----------
   const jr = probe('judge', `import fs from 'node:fs';
 import path from 'node:path';
-import { judgeRun } from ${u('harness/unity.mjs')};
+import { judgeRun } from ${u('harness/engines/unity/unity.mjs')};
 const d = ${JSON.stringify(T)};
 const f = path.join(d, 'TestResults-EditMode-x.xml');
 const pass = '<test-run total="3" passed="3" failed="0" skipped="0" result="Passed"><test-case name="T" result="Passed"/><test-case name="T" result="Passed"/><test-case name="T" result="Passed"/></test-run>';
@@ -86,10 +86,10 @@ if (plan === 'abort') { console.log('Aborting batchmode due to failure:'); conso
     fs.chmodSync(fake, 0o755);
     const uenv = { ...base, STUDIO_UNITY: fake };
     fs.writeFileSync(planF, 'abort');
-    const ab = run(dir, `node harness/unity.mjs gate "${p}" --platform EditMode`, uenv);
+    const ab = run(dir, `node harness/engines/unity/unity.mjs gate "${p}" --platform EditMode`, uenv);
     const seen1 = fs.existsSync(seenF) ? fs.readFileSync(seenF, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
     fs.writeFileSync(planF, 'pass');
-    const ok = run(dir, `node harness/unity.mjs gate "${p}" --platform EditMode`, uenv);
+    const ok = run(dir, `node harness/engines/unity/unity.mjs gate "${p}" --platform EditMode`, uenv);
     const left = fs.readdirSync(p).filter((n) => /^TestResults-/.test(n));
     report('2.72.0 (c)(1): the Unity gate with a stand-in editor that writes green results, then prints "Aborting batchmode" and exits 1, is red with "[engine-gate] FAIL aborted" and "exit-mismatch" lines and their Fix lines; the results file it was told to write carries this run\'s nonce; a clean run passes and leaves only its own results file',
       ab.status === 1 && /\[engine-gate\] FAIL aborted \(unity\): EditMode: the editor aborted batch mode/.test(out(ab)) && /\[engine-gate\] FAIL exit-mismatch \(unity\)/.test(out(ab)) && /\[engine-gate\] Fix: the editor aborted batch mode/.test(out(ab))

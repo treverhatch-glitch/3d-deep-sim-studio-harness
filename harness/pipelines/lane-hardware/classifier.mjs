@@ -13,7 +13,7 @@ import path from 'node:path';
 import { escapeRe, git, listCut, relPosix, slash } from '../../helpers.mjs';
 import { filesAt } from '../../git-files.mjs';
 import { globRe } from '../../merge-lane.mjs';
-import { analyzeAsmGraph, owningAsmdefOf, resolveAsmRef, scanAsmdefs } from '../../unity-modularity.mjs';
+import { projectOf } from '../../engines/project.mjs';
 
 const ROOT_OF = /^(.*?\/)?Assets(?:\/|$)/;
 const kept = new Map(); // a commit's assemblies never change: one read per commit in this process
@@ -27,7 +27,7 @@ function prefixOf(nodes) {
 }
 
 function readProject({ dir, repo, ref }) {
-  const all = dir ? scanAsmdefs(dir) : scanAsmdefs(null, { repo, ref });
+  const all = dir ? projectOf().modules.scan(dir) : projectOf().modules.scan(null, { repo, ref });
   const { prefix, why } = prefixOf(all);
   if (prefix === undefined) return { ok: false, why, nodes: [], prefix: '', dir: dir || null };
   const texts = dir ? null : filesAt(repo, ref, all.map((n) => n.file));
@@ -64,7 +64,7 @@ function closureOf(node, graph) {
   const walk = (n) => {
     if (seen.has(n.name)) return;
     seen.set(n.name, n);
-    for (const r of n.refs) { const t = resolveAsmRef(r, graph.byName, graph.byGuid); if (t) walk(t); }
+    for (const r of n.refs) { const t = projectOf().modules.resolve(r, graph.byName, graph.byGuid); if (t) walk(t); }
   };
   walk(node);
   return [...seen.values()];
@@ -76,7 +76,7 @@ function ownerOf(node, doc, named, graph) {
   const under = [...named.keys()].filter((a) => a.includes('.') && node.name.startsWith(`${a}.`)).sort((a, b) => b.length - a.length)[0];
   if (under) return named.get(under);
   if (!node.test) return null;
-  const refs = node.refs.map((r) => resolveAsmRef(r, graph.byName, graph.byGuid)).filter((n) => n && !n.test);
+  const refs = node.refs.map((r) => projectOf().modules.resolve(r, graph.byName, graph.byGuid)).filter((n) => n && !n.test);
   const lanes = [...new Set(refs.map((n) => named.get(n.name)).filter(Boolean))];
   const base = doc.lanes.find((l) => l.laneClass === 'core-sim')?.laneId;
   const own = lanes.length > 1 ? lanes.filter((id) => id !== base) : lanes;
@@ -89,7 +89,7 @@ function ownerOf(node, doc, named, graph) {
  * dataReads: game.json shards, the globs a test assembly reads besides its code (harness/config-schemas/shards.mjs).
  */
 export function laneIndex(doc, project, { shards = null } = {}) {
-  const graph = analyzeAsmGraph(project.nodes);
+  const graph = projectOf().modules.graph(project.nodes);
   const lanes = new Map(doc.lanes.map((l) => [l.laneId, l]));
   const named = new Map(doc.lanes.flatMap((l) => l.asmdefs.map((a) => [a, l.laneId])));
   const laneOfAsm = new Map(project.nodes.map((n) => [n.name, ownerOf(n, doc, named, graph)]));
@@ -209,7 +209,7 @@ export function fixturesIn(index) {
   const problems = [];
   for (const file of csFiles(path.join(project.dir, 'Assets')).sort()) {
     const rel = relPosix(project.dir, file);
-    const asm = owningAsmdefOf(rel, project.nodes);
+    const asm = projectOf().modules.ownerOf(rel, project.nodes);
     if (asm && !asm.test) continue;
     for (const c of classesIn(fs.readFileSync(file, 'utf8'))) found.push({ ...c, rel, asm: asm ? by.get(asm.name) : null,
       own: TEST_ATTR.test(c.body) });

@@ -1,0 +1,20 @@
+{
+  "note": "The harness's four layers (scripts/check-layers.mjs). An import goes down or stays in its layer: Studio (4) > Work (3) > Engine (2) > Kernel (1). Engine is harness/engines/; everything not named here is Work. exceptions: imports that still go up, per kind; the numbers may only fall.",
+  "kernel": [
+    "comm-notice", "config-registry", "cs-strip", "disk-floor", "dotenv", "env-reload", "eol-only", "event", "exit-drain", "families",
+    "fsafe", "gate-env", "gate-spawn", "git-files", "glb-write", "hash", "helpers", "holder-lock", "image-size", "is-main", "jobs",
+    "launch", "list-retry", "native", "nunit", "path-same", "png", "proc-identity", "secrets", "signals", "telemetry", "untrusted",
+    "whole-ms"
+  ],
+  "engine": ["engine-facts", "engine-proof", "engine-table"],
+  "studio": [
+    "director-console/*", "supervisor*", "boot*", "owner-page", "digest", "studio-passes", "studio-facts", "report-post",
+    "line-producer*", "producer-log", "producer-wake", "media-job", "director*", "overseer*", "next-board", "watch", "watchdog", "self-watchdog", "daemon-watchers",
+    "features-doctor", "dormant-doctor", "upgrade-*", "kickoff-interview", "crew-watch", "dispatcher-*"
+  ],
+  "engineScripts": [
+    "scripts/check-system-ownership.mjs", "scripts/check-unity-template.mjs", "scripts/new-unity-game.mjs", "scripts/scaffold-unity-systems.mjs",
+    "scripts/unity-bridge-check.mjs", "scripts/unity-real.mjs", "scripts/unity-statics.mjs", "scripts/ut1-baseline.mjs"
+  ],
+  "exceptions": { "engine-up": 68, "work-up": 29 }
+}

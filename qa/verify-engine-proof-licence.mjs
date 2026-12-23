@@ -22,7 +22,7 @@ async function check(id, fn) {
 const must = (ok, why) => { if (!ok) throw new Error(why); };
 
 const { infraAbort, logSignatures } = await load('harness/engine-proof.mjs');
-const { judgeRun } = await load('harness/unity.mjs');
+const { judgeRun } = await load('harness/engines/unity/unity.mjs');
 const GREEN = { total: 3, passed: 3, failed: 0, skipped: 0, result: 'Passed' };
 const GRANTED = '[Licensing::Client] Successfully resolved entitlement: com.unity.editor.headless';
 const NAMED = '  Entitlements: com.unity.editor.headless';

@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { indexFile, lintUnityFiles, unityPreLint } from '../harness/unity-yaml-lint.mjs';
+import { indexFile, lintUnityFiles, unityPreLint } from '../harness/engines/unity/yaml-lint.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'unity-lint-'));

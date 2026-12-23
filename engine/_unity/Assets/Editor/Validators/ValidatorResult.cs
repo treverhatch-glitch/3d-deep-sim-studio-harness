@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 
-/// <summary>One validator's verdict, as JsonUtility writes it (harness/unity-validator-batch.mjs reads these names).</summary>
+/// <summary>One validator's verdict, as JsonUtility writes it (harness/engines/unity/validator-batch.mjs reads these names).</summary>
 [Serializable]
 public sealed class ValidatorResult
 {

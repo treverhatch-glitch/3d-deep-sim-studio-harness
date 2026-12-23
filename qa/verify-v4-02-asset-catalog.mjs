@@ -15,7 +15,7 @@ import settings, { entryProblems } from '../harness/config-schemas/asset-catalog
 import { sha256File, sha256Hex } from '../harness/helpers.mjs';
 import { catalogGate, catalogOfChange, hashFile, laneCatalog, libraryText, readCatalog, verifyCatalog } from '../harness/pipelines/asset/catalog.mjs';
 import { validateLane } from '../harness/pipelines/unity-validation/core.mjs';
-import { lintUnityFiles } from '../harness/unity-yaml-lint.mjs';
+import { lintUnityFiles } from '../harness/engines/unity/yaml-lint.mjs';
 import { closeWith, mediaStudio, png } from './pipeline-probes/asset.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

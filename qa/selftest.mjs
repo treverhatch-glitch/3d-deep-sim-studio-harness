@@ -4787,7 +4787,7 @@ if (inShard('selftest-284x')) {
   try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 }); } catch {}
 }
 
-// 2.84 (s): one harness-owned engine editor that stays open (harness/editor-service.mjs), used
+// 2.84 (s): one harness-owned engine editor that stays open (harness/engines/unity/editor-service.mjs), used
 if (inShard('selftest-284s')) {
   const dir = copyRepo();
   const { selftest284S } = await import(pathToFileURL(path.join(dir, 'qa', 'selftest-284s.mjs')).href);

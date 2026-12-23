@@ -13,8 +13,8 @@ import { AUDIO_EXT } from './audio-wav.mjs';
 import { isObj, relPosix, slash } from './helpers.mjs';
 import { filesOf, hashFile, readCatalog } from './pipelines/asset/catalog.mjs';
 import { readFileJson, voicePlaces, wavPathOf } from './pipelines/audio/voice/script.mjs';
-import { shippedFiles, shippedPackages } from './pipelines/unity-validation/adapters/unity-release.mjs';
 import { packageProblems } from './studio-packages.mjs';
+import { projectOf } from './engines/project.mjs';
 
 export const NOTICES = 'THIRD-PARTY-NOTICES.txt';
 /** Files somebody made and may own: pictures, models, sounds, films, fonts and compiled code. */
@@ -95,8 +95,8 @@ function judgeFiles(root, dir, lists) {
   const known = records(root, dir);
   const problems = [...known.problems];
   const lines = [];
-  const content = new Set(shippedFiles(dir, CONTENT).filter((f) => !isPreview(f)));
-  const all = [...new Set([...content, ...shippedFiles(dir, ['']).filter((f) => known.inCatalog.has(f))])].sort(byName);
+  const content = new Set(projectOf().shipped.files(dir, CONTENT).filter((f) => !isPreview(f)));
+  const all = [...new Set([...content, ...projectOf().shipped.files(dir, ['']).filter((f) => known.inCatalog.has(f))])].sort(byName);
   const packed = new Set();
   for (const rel of all) {
     const sha = hashFile(path.join(dir, rel));
@@ -116,7 +116,7 @@ function judgeFiles(root, dir, lists) {
 
 /** The code packages: what one says itself, else what release.packageLicences says. A block in its own words stands. */
 function judgePackages(root, dir, lists, declared) {
-  const { packages, problems } = shippedPackages(dir);
+  const { packages, problems } = projectOf().shipped.packages(dir);
   const used = new Map(readCatalog(root).packages.map((p) => [p?.id, p]));
   const own = packageProblems({ root }).problems;
   const lines = [];

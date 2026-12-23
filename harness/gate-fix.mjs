@@ -157,7 +157,7 @@ export const ENGINE_FIXES = {
 /** The Fix text for one engine-gate failure kind. */
 export function engineFix(kind, engine = 'unity') {
   const t = ENGINE_FIXES[kind] || 'read the [engine-gate] FAIL line above and the editor\'s log for the first error and fix that';
-  const again = 'node harness/unity.mjs gate <folder>';
+  const again = 'node harness/engines/unity/unity.mjs gate <folder>';
   return `${t}; then run the gate again (${again})`;
 }
 

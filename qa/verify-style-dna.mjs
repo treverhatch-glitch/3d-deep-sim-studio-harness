@@ -16,7 +16,7 @@ import { encodePng } from '../harness/png.mjs';
 import { storyboardGenerate } from '../harness/storyboard.mjs';
 import { BRIEF_KINDS, briefFor, distance, dnaHash, initStyleDna, paletteReport, readStyleDna } from '../harness/style-dna.mjs';
 import { styleRules } from '../harness/pipelines/asset/style.mjs';
-import { lookDevRules } from '../harness/pipelines/unity-validation/adapters/unity-lookdev.mjs';
+import { lookDevRules } from '../harness/engines/unity/checks/lookdev.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-style-'));

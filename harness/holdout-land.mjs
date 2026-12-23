@@ -11,9 +11,9 @@ import { randomInt } from 'node:crypto';
 import { holdoutDir } from './holdout-dir.mjs';
 import { loadCases, runCase } from './holdout.mjs';
 import { play } from './sim-gates.mjs';
-import { dotnetBin } from './unity.mjs';
 import { readJson } from './fsafe.mjs';
 import { onPath } from './helpers.mjs';
+import { editorOf } from './engines/editor.mjs';
 
 const TICKS = 2000;
 
@@ -37,7 +37,7 @@ export function holdoutStage(at, { player = play } = {}) {
   const others = all.length ? ` (${all.length} for others)` : '';
   if (!cases.length) return { skipped: true, why: `no held-out case for this game${others}: docs/HOLDOUT.md` };
   const sims = cases.filter((c) => c.sim);
-  if (sims.length && player === play && !onPath(dotnetBin())) {
+  if (sims.length && player === play && !onPath(editorOf().dotnet())) {
     return { ok: false, kind: 'error', why: 'the held-out cases need the .NET SDK, which is not here' };
   }
   const failed = cases.filter((c) => !(c.sim ? simCase(c, at, player) : runCase(c, at.tree, at.env).ok));

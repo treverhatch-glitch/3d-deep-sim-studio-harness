@@ -11,10 +11,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import release from '../harness/config-schemas/release.mjs';
-import { build as unityBuild } from '../harness/unity.mjs';
+import { build as unityBuild } from '../harness/engines/unity/unity.mjs';
 import { sha256Hex } from '../harness/helpers.mjs';
 import { packageRelease, verifyPackage } from '../harness/release-package.mjs';
-import { releaseRules, strippingRules, visibleCode } from '../harness/pipelines/unity-validation/adapters/unity-release.mjs';
+import { releaseRules, strippingRules, visibleCode } from '../harness/engines/unity/checks/release.mjs';
 import { putPlayer } from './pipeline-probes/visual-qa.mjs';
 import { checker, laneKit, onLf } from './verify-v4-10-save-migration.mjs';
 

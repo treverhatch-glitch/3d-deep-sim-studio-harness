@@ -82,7 +82,7 @@ async function testManifestAndLinear({ dir, T, ok }) {
   ok('PR08-02: ProjectSettings.asset sets m_ActiveColorSpace: 1 (Linear)',
     /^\s*m_ActiveColorSpace:\s*1\b/m.test(ps), ps);
 
-  const { checkUnityManifestAndColorSpace } = await import(url(dir, 'harness/unity-craft.mjs'));
+  const { checkUnityManifestAndColorSpace } = await import(url(dir, 'harness/engines/unity/craft.mjs'));
   const good = checkUnityManifestAndColorSpace(tpl, { expectedPipeline: 'URP' });
   const fix = (name, d, cs) => {
     const p = mk(path.join(T, name));
@@ -100,7 +100,7 @@ async function testManifestAndLinear({ dir, T, ok }) {
 }
 
 async function testEditorPackages({ dir, T, ok }) {
-  const { editorPackageDrift, liveEditorDrift } = await import(url(dir, 'harness/unity-craft.mjs'));
+  const { editorPackageDrift, liveEditorDrift } = await import(url(dir, 'harness/engines/unity/craft.mjs'));
   const tpl = path.join(dir, 'engine', '_unity');
   const at = (name, editor, deps) => {
     const p = path.join(T, `drift-${name}`);
@@ -125,7 +125,7 @@ async function testEditorPackages({ dir, T, ok }) {
 }
 
 async function testDimensions({ dir, T, ok }) {
-  const { checkDimension, rendererKind, unityStaticStage } = await import(url(dir, 'harness/unity-craft.mjs'));
+  const { checkDimension, rendererKind, unityStaticStage } = await import(url(dir, 'harness/engines/unity/craft.mjs'));
   const { scaffoldUnitySystems, applyDimension } = await import(url(dir, 'scripts/scaffold-unity-systems.mjs'));
   const tpl = path.join(dir, 'engine', '_unity');
   const rows = {};

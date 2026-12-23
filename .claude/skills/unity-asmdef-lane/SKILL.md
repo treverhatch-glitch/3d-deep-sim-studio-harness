@@ -9,8 +9,8 @@ description: Use when adding or changing a Unity .asmdef, splitting code into as
 1. Work in your task's folder; `npm run engine -- lane <ID> --full` widens a sparse engine worktree.
 2. One `.asmdef` per owning folder, with a unique `name` and a `.meta`; reference only what the code uses, no cycles.
 3. `Assets/Sim` stays pure (`noEngineReferences: true`, no `UnityEngine`, `Time`, unseeded random or wall clock):
-   `node harness/unity.mjs purity engine/<game>`.
-4. Lint: `node harness/unity-yaml-lint.mjs engine/<game>`.
+   `node harness/engines/unity/unity.mjs purity engine/<game>`.
+4. Lint: `node harness/engines/unity/yaml-lint.mjs engine/<game>`.
 5. Compile check on your committed work: `npm run engine -- check --engine unity --task <ID>`.
 
 ### Done means

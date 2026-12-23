@@ -142,7 +142,7 @@ export function fuzzFiledLine(ev, now = Date.now()) {
   return filed.length ? `Fuzz filed ${filed.length} bug task${filed.length === 1 ? '' : 's'} in 24 h: ${filed.map((e) => e.meta?.task).filter(Boolean).slice(0, 4).join(', ')}.` : '';
 }
 
-/** 2.67.1 (k): Unity Play Mode tests that failed once and passed on retry in the last 24 h (harness/unity.mjs gate). */
+/** 2.67.1 (k): Unity Play Mode tests that failed once and passed on retry in the last 24 h (harness/engines/unity/unity.mjs gate). */
 export function unityFlakeLine(ev, now = Date.now()) {
   const fl = ev.filter((e) => e.type === 'unity.flake' && (Date.parse(e.ts) || 0) >= now - DAY);
   if (!fl.length) return '';

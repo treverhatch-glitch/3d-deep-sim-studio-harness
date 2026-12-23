@@ -153,12 +153,12 @@ function changedAt(dir) {
  */
 export async function captureLane({ root, task, exe = '', deps = {} }) {
   const no = (code, why) => ({ ok: false, code, why });
-  const [{ engineTaskDir }, { ADAPTERS }, { captureReportPath }, { visualConfig }] = await Promise.all([import('../../engine-tracks.mjs'),
-    import('./core.mjs'), import('../../unity-capture.mjs'), import('../../visual-post.mjs')]);
+  const [{ engineTaskDir }, { visualAdapters }, { playerOf }, { visualConfig }] = await Promise.all([import('../../engine-tracks.mjs'),
+    import('./core.mjs'), import('../../engines/player.mjs'), import('../../visual-post.mjs')]);
   const lane = (deps.laneDir || engineTaskDir)(task, { root });
   if (lane.error) return no('NO_LANE', lane.error);
   const { engine } = lane.rec;
-  const adapter = ADAPTERS[engine];
+  const adapter = visualAdapters()[engine];
   if (!adapter?.laneBuild) return no('NO_ADAPTER', `no player of ${engine} can be started here`);
   const head = gitOut(lane.dir, 'rev-parse', 'HEAD');
   const base = stdoutOf(git(lane.dir, 'merge-base', 'HEAD', `refs/heads/${lane.target}`));
@@ -169,7 +169,7 @@ export async function captureLane({ root, task, exe = '', deps = {} }) {
   const mine = exe ? { player: path.resolve(root, exe), commit: head }
     : await adapter.laneBuild({ ...c, dir: lane.dir, since: changedAt(lane.dir) });
   const theirs = adapter.buildOf({ root, engine, to: base });
-  const [before, after] = keepingReport(captureReportPath(root, engine), () => [
+  const [before, after] = keepingReport(playerOf(engine).capture.reportPath(root, engine), () => [
     shoot({ c, side: 'before', dir, build: theirs }), shoot({ c, side: 'after', dir, build: mine })]);
   const kept = git(lane.dir, 'check-ignore', '-q', dir).status === 0;
   return { ok: before.ok && after.ok, dir: slash(dir), before, after, head,

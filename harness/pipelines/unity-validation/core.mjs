@@ -10,10 +10,10 @@
  */
 import { definePipeline, runPipelineSync } from '../run.mjs';
 import { groupsStage, withOutputs } from '../outputs.mjs';
-import { unity } from './adapters/unity.mjs';
+import { pipelineAdapters } from '../../engines/pipelines.mjs';
 
 /** Asked for when a lane is judged, not when this file loads: an adapter may be loading it. */
-const adapters = () => [unity];
+const adapters = () => Object.values(pipelineAdapters('validation'));
 const SHOWN = 12;
 
 /** One stage: `check` gives { problems, warnings } for each project the lane touches; `applies` says true, or why not. */

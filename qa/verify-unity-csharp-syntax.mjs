@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { csharpSyntax } from '../harness/pipelines/unity-validation/adapters/unity-csharp-syntax.mjs';
+import { csharpSyntax } from '../harness/engines/unity/checks/csharp-syntax.mjs';
 import { checker, laneKit } from './verify-v4-10-save-migration.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

@@ -231,7 +231,7 @@ function statedTextures(root, unityDir) {
  * texture is a sprite; 2.5d: those in the sprite folders; 3d: only in folders the game names (assets.sprites.folders).
  */
 export function importSettings(root, unityDir = null) {
-  // Read here, not through unity-craft.mjs craftConfig: its imports reach engine.mjs, and the done gates import this file.
+  // Read here, not through engines/unity/craft.mjs craftConfig: its imports reach engine.mjs, and the done gates import this file.
   const game = readJson(path.join(root, 'studio', 'game.json'), null);
   const dimension = ['2d', '2.5d'].includes(game?.dimension) ? game.dimension : '3d';
   const own = game?.assets?.sprites || {};

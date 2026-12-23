@@ -1,5 +1,5 @@
 // The second half of prompt to prefab: a generated file that passed its gates becomes a prefab a level can use, with its
-// collider, levels of detail, material and stamp. The harness (harness/prefab-refinery.mjs) puts one <id>.order.json for each in
+// collider, levels of detail, material and stamp. The harness (harness/engines/unity/prefab-refinery.mjs) puts one <id>.order.json for each in
 // Library/StudioRefinery and reads <id>.report.json there. The orders are worked off by
 //   -batchmode -executeMethod Studio.Editor.Refinery.StudioRefinery.RunBatch   (no -quit: it ends the editor itself)
 // or, when a person has the project open, by the menu Studio > Build waiting prefabs.

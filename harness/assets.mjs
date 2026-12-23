@@ -200,7 +200,7 @@ if (isMain(import.meta.url)) {
     // The review (2.70.0 v), the factory (3.60 b) and the target (3.60 d) in their own process (they import task.mjs).
     const { spawnSync } = await import('node:child_process');
     const own = { review: './asset-review.mjs', reviews: './asset-review.mjs', target: './asset-target.mjs',
-      generate: './prefab-refinery.mjs', prefab: './prefab-refinery.mjs' };
+      generate: './engines/unity/prefab-refinery.mjs', prefab: './engines/unity/prefab-refinery.mjs' };
     const mod = CATALOG.includes(cmd) ? './asset-catalog.mjs' : own[cmd] || './asset-factory.mjs';
     const r = spawnSync(process.execPath, [fileURLToPath(new URL(mod, import.meta.url)), ...argv], { windowsHide: true, stdio: 'inherit' });
     process.exit(r.status ?? 1);

@@ -25,7 +25,7 @@ async function testAutoRefAndScene({ dir, T, ok }) {
     simAsm.autoReferenced === false && gameAsm.autoReferenced === false && edAsm.autoReferenced === false,
     J({ sim: simAsm.autoReferenced, game: gameAsm.autoReferenced, ed: edAsm.autoReferenced }));
 
-  const { TEST_SCENES, checkBuildScenes } = await import(url(dir, 'harness/unity-craft.mjs'));
+  const { TEST_SCENES, checkBuildScenes } = await import(url(dir, 'harness/engines/unity/craft.mjs'));
   const shipped = checkBuildScenes(tpl);
   const copy = mk(path.join(T, 'scenes'));
   for (const d of ['ProjectSettings', 'Assets/Scenes', 'Assets/Game']) fs.cpSync(path.join(tpl, d), path.join(copy, d), { recursive: true });
@@ -49,7 +49,7 @@ async function testAutoRefAndScene({ dir, T, ok }) {
 }
 
 async function testPurityAndRunSim({ dir, T, ok }) {
-  const u = await import(url(dir, 'harness/unity.mjs'));
+  const u = await import(url(dir, 'harness/engines/unity/unity.mjs'));
   const fix = mk(path.join(T, 'purity'));
   wf(path.join(fix, 'Assets/Sim/Sim.asmdef'), J({ name: 'Sim', references: [], autoReferenced: false, noEngineReferences: true }));
   wf(path.join(fix, 'Assets/Sim/Sub/Sub.asmdef'), J({
@@ -69,10 +69,10 @@ async function testPurityAndRunSim({ dir, T, ok }) {
     && has(/Math transcendental/) && has(/MathF/) && has(/GetHashCode/),
     J(r));
 
-  const unitySrc = rd(path.join(dir, 'harness', 'unity.mjs')) || '';
+  const unitySrc = rd(path.join(dir, 'harness', 'engines', 'unity', 'unity.mjs')) || '';
   ok('PR07-04: runSim routes dotnet test through runCompiled (compile-residue)',
     /from\s+['"]\.\/compile-residue\.mjs['"]/.test(unitySrc) && /runCompiled\s*\(/.test(unitySrc),
-    'missing runCompiled wiring in harness/unity.mjs');
+    'missing runCompiled wiring in harness/engines/unity/unity.mjs');
 }
 
 async function testScaffolderAndDotnet({ dir, T, ok, skip }) {
@@ -108,7 +108,7 @@ async function testScaffolderAndDotnet({ dir, T, ok, skip }) {
   const origBeta = rd(betaLogic);
   ok('PR07-06: SimTests.csproj compiles through ProjectReference, not a flattened source glob', noFlatten, simTestsXml);
   const isolated = 'PR07-06b: per-asmdef .csproj dotnet test isolates the Alpha lane and rejects a cross-boundary ref';
-  const { dotnetBin } = await import(url(dir, 'harness/unity.mjs'));
+  const { dotnetBin } = await import(url(dir, 'harness/engines/unity/unity.mjs'));
   if (spawnSync(dotnetBin(), ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 60000 }).status !== 0) {
     skip(isolated, 'dotnet not found');
     return ownershipCheck({ proj, checkSystemOwnership, ok });
@@ -185,12 +185,12 @@ function testTrackStartAndGate({ dir, T, ok }) {
 }
 
 async function testReadSetsAndConfig({ dir, T, ok }) {
-  const modPath = path.join(dir, 'harness', 'unity-modularity.mjs');
+  const modPath = path.join(dir, 'harness', 'engines', 'unity', 'modularity.mjs');
   if (!fs.existsSync(modPath)) {
     ok('PR07-08: lane read-sets resolve GUID/name closures, reject cycles, union dataReads, and fail closed', false, 'module missing');
     return;
   }
-  const mod = await import(url(dir, 'harness/unity-modularity.mjs'));
+  const mod = await import(url(dir, 'harness/engines/unity/modularity.mjs'));
   const { checkGameConfig } = await import(url(dir, 'harness/game-config-check.mjs'));
   const u = mk(path.join(T, 'readsets'));
   wf(path.join(u, 'Assets/Core/Game.Core.asmdef'), J({ name: 'Game.Core', references: [], autoReferenced: false, noEngineReferences: true }));

@@ -42,18 +42,18 @@ function projectsOf(files) {
 }
 
 async function unityChecks(dir, files) {
-  const { lintUnityFiles } = await import('./unity-yaml-lint.mjs');
+  const lintUnityFiles = (await import('./engines/project.mjs')).projectOf().lint;
   const problems = [...lintUnityFiles(dir, files).problems];
   for (const [project, own] of projectsOf(files)) {
     const at = path.join(dir, project);
     const say = (x) => problems.push(`${project ? `${project}/` : ''}${x}`);
     const cs = own.filter((f) => f.endsWith('.cs') && fs.existsSync(path.join(at, f)));
     if (cs.length) {
-      const { csharpSyntax } = await import('./pipelines/unity-validation/adapters/unity-csharp-syntax.mjs');
+      const csharpSyntax = (await import('./engines/project.mjs')).projectOf().syntax;
       csharpSyntax(at, { files: cs, only: true }).problems.forEach((p) => say(`${p.file}:${p.line}: ${p.what}`));
     }
     if (own.some((f) => CS_SIM.test(f))) {
-      const { simPurity } = await import('./unity.mjs');
+      const simPurity = (await import('./engines/editor.mjs')).editorOf().statics.purity;
       simPurity(at, 'Assets/Sim', { relFn: (f) => slash(path.relative(at, f)) }).problems.forEach(say);
     }
   }

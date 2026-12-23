@@ -21,12 +21,13 @@ import { judgeVerdict, postLandVisual, visualConfig } from '../../visual-post.mj
 import { fileFixTasks, fixesOf, frameProblems, gradeTour, measureFrame, measureStyle, writeReport } from '../../visual-rubric.mjs';
 import { captureAtLanding } from '../audio/core.mjs';
 import { definePipeline, runPipeline } from '../run.mjs';
-import { unity } from './adapters/unity.mjs';
+import { pipelineAdapters } from '../../engines/pipelines.mjs';
 import { keepShots } from './auto-shots.mjs';
 import { perfApplies, perfStage } from './perf-budgets.mjs';
 import { isOf, reportFile, verdictAtRun } from './request.mjs';
 
-export const ADAPTERS = Object.freeze({ unity });
+/** Each engine's side of this pipeline, by name. */
+export const visualAdapters = () => pipelineAdapters('visual');
 const NO_TOUR = 'there are no pictures of this landing';
 const toured = (c) => (c.report ? true : NO_TOUR);
 const result = (problems, more = {}) => ({ ok: !problems.length, why: problems.slice(0, 12).join('; '), ...more });
@@ -156,7 +157,7 @@ async function follow(c, r) {
  * the final judge (harness/land-judge.mjs) wrote for this train, or null. { ok, verdict, stages, failures, file, tasks }.
  */
 export async function runVisual(request, { root, engine, train, out, judgeResults = null, deps = {} }) {
-  const adapter = ADAPTERS[request.adapter] || null;
+  const adapter = visualAdapters()[request.adapter] || null;
   const c = { ...request, adapter, root, engine, train, out, judgeResults, deps, cfg: visualConfig(root),
     rubric: readJson(path.join(root, 'studio', 'game.json'), null)?.visual?.rubric || {}, dimension: adapter?.dimensionOf(root) || '3d',
     verdict: verdictAtRun({ root, engine, verdict: request.verdict, lanes: request.lanes }), report: null, frames: [] };

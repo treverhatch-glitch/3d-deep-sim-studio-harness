@@ -37,7 +37,7 @@ async function testUnityAudioScaffold({ dir, T, ok }) {
   const tpl = path.join(dir, 'engine', '_unity');
   const mf = JSON.parse(rd(path.join(tpl, 'Packages/manifest.json')) || '{}');
   const am = rd(path.join(tpl, 'ProjectSettings/AudioManager.asset')) || '';
-  const { checkUnityAudio } = await import(url(dir, 'harness/unity-craft.mjs'));
+  const { checkUnityAudio } = await import(url(dir, 'harness/engines/unity/craft.mjs'));
   const T2 = path.join(T, 'audio-proj');
   for (const d of ['Packages', 'Assets/Audio']) fs.cpSync(path.join(tpl, d), path.join(T2, d), { recursive: true });
   const shipped = checkUnityAudio(T2);

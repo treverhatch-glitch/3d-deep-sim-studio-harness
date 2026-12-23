@@ -192,7 +192,7 @@ export async function selftest281A({ dir, run, report, tmpRoot }) {
       fs.writeFileSync(path.join(R, 'broken.json'), '{ not json');
       const j = { bom: fsafe.readJson(path.join(R, 'studio', 'game.json'))?.game, none: fsafe.readJson(path.join(R, 'nope.json')), dflt: fsafe.readJson(path.join(R, 'nope.json'), 7), broken: fsafe.readJson(path.join(R, 'broken.json'), 'x') };
       const gg = await import(u('harness/game-gates.mjs'));
-      const unity = await import(u('harness/unity.mjs'));
+      const unity = await import(u('harness/engines/unity/unity.mjs'));
       const er = await import(u('harness/engine-ram.mjs'));
       const used = { perf: gg.perfTestsOf({}, R), empty: unity.unityAllowEmpty('PlayMode', { root: R }), edit: unity.unityAllowEmpty('EditMode', { root: R }), engine: er.defaultPushEngine(R) };
       const alive = [process.pid, String(process.pid), 0, -1, 'x', '', null, undefined, true].map((p) => fsafe.pidAlive(p));

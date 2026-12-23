@@ -18,8 +18,8 @@ import { takeLock } from './holder-lock.mjs';
 import { contractLine } from './land-contract.mjs';
 import { recordCounts } from './land-kept.mjs';
 import { STAGES } from './land-stages.mjs';
-import { runValidatorBatchSync } from './unity-validator-batch.mjs';
 import { mainRoot } from './worktree.mjs';
+import { editorOf } from './engines/editor.mjs';
 
 export const HONOURS = Object.freeze(['STUDIO_HEAVY_HELD', 'STUDIO_LAND_ONLY', 'STUDIO_LAND_PROBE', 'STUDIO_LAND_RESULT',
   'STUDIO_PLAY_FILTER',
@@ -168,7 +168,7 @@ function run({ root, engine, branches, env, log, stages }) {
  * of a game with a land script of its own (unity-validation's "editor" stage), whose script nobody can ask to run them.
  * { ran, results, why, kind }: kind is "conflict", "refused" or "error" when they did not run.
  */
-export function validateMerged({ root = mainRoot(), engine = 'unity', commits, env = process.env, batch = runValidatorBatchSync }) {
+export function validateMerged({ root = mainRoot(), engine = 'unity', commits, env = process.env, batch = editorOf().validators }) {
   try {
     return locked(root, engine, () => {
       const cfg = settingsOf(root, engine);

@@ -16,7 +16,7 @@ import { emitEvent } from '../harness/event.mjs';
 import { readMode, scopeOf, setScope } from '../harness/mode.mjs';
 import { hideSeeds } from '../harness/holdout-land.mjs';
 import { simGate } from '../harness/sim-gates.mjs';
-import { writeMissingMetas } from '../harness/unity-meta.mjs';
+import { writeMissingMetas } from '../harness/engines/unity/meta.mjs';
 import { newGameConfig, scaffoldEngine } from './new-game-config.mjs';
 
 export const TARGET = 'main';

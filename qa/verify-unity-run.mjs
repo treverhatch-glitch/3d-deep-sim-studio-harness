@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * qa/verify-unity-run.mjs — harness/unity-run.mjs, the one way the harness starts a Unity editor: the wrong editor is
+ * qa/verify-unity-run.mjs — harness/engines/unity/run.mjs, the one way the harness starts a Unity editor: the wrong editor is
  * refused before it touches a project, a time limit ends the editor and everything below it, no outer limit is shorter
  * than an inner one, the first compile error is the one shown, and nothing else in the harness starts an editor.
  */
@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { GATE_LIMIT_MIN, LIMIT_MIN, THROWAWAY, binaryVersion, editorMatch, firstErrors, lockFile, runEditor, throwawayCopy } from '../harness/unity-run.mjs';
+import { GATE_LIMIT_MIN, LIMIT_MIN, THROWAWAY, binaryVersion, editorMatch, firstErrors, lockFile, runEditor, throwawayCopy } from '../harness/engines/unity/run.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const T = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'unity-run-')));
@@ -76,12 +76,12 @@ try {
   // spawns something held in a variable is a starter too, and must be added here with its own version check.
   const starters = ['harness', 'scripts'].flatMap((d) => fs.readdirSync(path.join(ROOT, d), { recursive: true }).map((f) => path.join(ROOT, d, String(f))))
     .filter((f) => f.endsWith('.mjs') && startsEditor(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(ROOT, f).split(path.sep).join('/')).sort();
-  ok('only the controller and the editor service start the editor, and both ask for its version first', starters.join() === 'harness/editor-service.mjs,harness/unity-run.mjs'
+  ok('only the controller and the editor service start the editor, and both ask for its version first', starters.join() === 'harness/engines/unity/editor-service.mjs,harness/engines/unity/run.mjs'
     && starters.every((f) => /editorMatch\(/.test(fs.readFileSync(path.join(ROOT, f), 'utf8'))), starters);
   ok('a third starter would be seen', startsEditor("const bin = unityBin(); spawn(bin, ['-batchmode']);") && startsEditor('spawnSync(process.env.STUDIO_UNITY, a)')
     && !startsEditor("unityBin(); spawnSync('git', a); spawnSync(process.execPath, [f])"));
 
-  const fail = spawnSync(process.execPath, [path.join(ROOT, 'harness/unity-run.mjs'), 'match', P], { encoding: 'utf8', windowsHide: true, env: { ...process.env, STUDIO_UNITY: other } });
+  const fail = spawnSync(process.execPath, [path.join(ROOT, 'harness/engines/unity/run.mjs'), 'match', P], { encoding: 'utf8', windowsHide: true, env: { ...process.env, STUDIO_UNITY: other } });
   ok('the command line says the same and exits 1', fail.status === 1 && /REFUSED/.test(fail.stderr), fail.stderr);
 } finally { fs.rmSync(T, { recursive: true, force: true, maxRetries: 4, retryDelay: 200 }); }
 console.log(`UNITY-RUN verify summary: ${passed}/${total} PASS`);

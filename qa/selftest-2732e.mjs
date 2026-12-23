@@ -5,7 +5,7 @@
  *     when it runs out
  *   cli  `npm run heavy -- wait` (floor + slot, exit 0 / 3); `wait --hold <label>` keeps the slot until `release
  *     --label <label>`
- *   gate  harness/unity.mjs gate: out of memory, "Aborting batchmode" before results, an editor ended from outside are
+ *   gate  harness/engines/unity/unity.mjs gate: out of memory, "Aborting batchmode" before results, an editor ended from outside are
  *     NOT RUN (exit 3, "[engine-gate] NOT RUN <kind>"); a failing test or compile error stays FAIL
  *   land  harness/unity-gate.mjs: a red land run showing an infrastructure abort is not-run (exit 3); the Unity train
  *     retries it, then defers the branch
@@ -92,7 +92,7 @@ console.log(JSON.stringify({ d32: unityMinFreeGb({ env: {}, totalGb: 32 }), d16:
       [out(wLow).slice(-300), out(wOk).slice(-300), out(hold).slice(-500), JSON.stringify(stj?.holders || []).slice(0, 400), out(blocked).slice(-300), out(rel), out(after).slice(-300)].join('\n---\n')]);
     clearLocks();
 
-    // ---------- gate: harness/unity.mjs gate with a stand-in editor ----------
+    // ---------- gate: harness/engines/unity/unity.mjs gate with a stand-in editor ----------
     if (process.platform === 'win32') {
       report('2.73.2 (e, B-73): the stand-in Unity editor checks (skipped on Windows: a POSIX script stands in for the editor)', true, '');
     } else {
@@ -119,7 +119,7 @@ res(0);
 `);
       fs.chmodSync(fake, 0o755);
       const uenv = { ...base, STUDIO_UNITY: fake, STUDIO_UNITY_MIN_FREE_GB: '0' };
-      const gate = (plan, env = {}) => { fs.writeFileSync(planF, plan); return run(dir, `node harness/unity.mjs gate "${p}" --platform EditMode`, { ...uenv, ...env }); };
+      const gate = (plan, env = {}) => { fs.writeFileSync(planF, plan); return run(dir, `node harness/engines/unity/unity.mjs gate "${p}" --platform EditMode`, { ...uenv, ...env }); };
       const oom = gate('oom');
       const ab = gate('abort');
       const kl = gate('killed');

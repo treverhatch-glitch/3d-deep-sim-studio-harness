@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cleanEnv, onPath } from '../harness/helpers.mjs';
 import { ALWAYS_SHARED, canReuse, forceFullRun, judgeVerifyReuse, landingRecheckEnv } from '../harness/merge-lane.mjs';
-import { declaredValidators } from '../harness/unity-validator-batch.mjs';
+import { declaredValidators } from '../harness/engines/unity/validator-batch.mjs';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const T = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'verify-land-')));
@@ -87,7 +87,7 @@ function newGame() {
   const app = /^ {4}Standalone: (.*)$/m.exec(fs.readFileSync(path.join(G, 'ProjectSettings', 'ProjectSettings.asset'), 'utf8'))?.[1];
   ok('it has a product name and id of its own', id && !/^0+$/.test(id[1]) && id[2].trim() === 'Moth Run'
     && app?.trim() === 'com.studio.mothrun', [id, app]);
-  const metas = sh(S, process.execPath, ['harness/unity-meta.mjs', 'engine/moth-run', '--check']);
+  const metas = sh(S, process.execPath, ['harness/engines/unity/meta.mjs', 'engine/moth-run', '--check']);
   ok('every asset has its .meta', metas.code === 0, metas.text);
   const settings = sh(S, process.execPath, ['harness/game-config-check.mjs']);
   ok('every setting it starts with is one the harness knows', settings.code === 0, settings.text);
@@ -369,7 +369,7 @@ function ownLandScript() {
   const before = tip();
   const ask = (editor, more = {}) => {
     fs.rmSync(LOG, { force: true });
-    const code = `import { unity } from './harness/pipelines/unity-validation/adapters/unity.mjs';
+    const code = `import { unity } from './harness/engines/unity/checks/index.mjs';
       const c = { root: process.cwd(), repo: ${JSON.stringify(G)}, head: 'own', paths: ['Assets/Game/z.txt'] };
       const applies = unity.editorApplies(c, '');
       try { console.log(JSON.stringify(applies === true ? unity.editorValidators(c, '') : { skipped: applies })); } catch (e) { console.log(JSON.stringify({ threw: e.message })); }`;

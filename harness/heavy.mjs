@@ -878,7 +878,7 @@ export function implicitHolders(root, { env = process.env, procs = null, listPro
 /** STUDIO_HEAVY_IGNORE_ARGS: a heavy program whose command line matches this (case-insensitive) is a background service, not counted; default `(^|\s)(-?-?serve|-studioService)(\s|$)` (also when empty); off: none. A bad regex counts as the default. */
 export function heavyIgnoreArgs(env = process.env) {
   const v = env.STUDIO_HEAVY_IGNORE_ARGS;
-  // 2.84: the harness's own editor (harness/editor-service.mjs, started with -studioService) is a background service too.
+  // 2.84: the harness's own editor (harness/engines/unity/editor-service.mjs, started with -studioService) is a background service too.
   const def = '(^|\\s)(-?-?serve|-studioService)(\\s|$)';
   if (v !== undefined && off(String(v))) return null;
   try { return new RegExp(v === undefined || String(v).trim() === '' ? def : String(v), 'i'); } catch { return new RegExp(def, 'i'); }

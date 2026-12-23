@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * qa/verify-v4-04-visual-rubric-smoke.mjs — the six-field rubric (harness/visual-rubric.mjs) on made-up frames and the
- * player smoke run (harness/unity-smoke.mjs) on a stand-in player that is really started. The editor scripts under
+ * player smoke run (harness/engines/unity/smoke.mjs) on a stand-in player that is really started. The editor scripts under
  * engine/_unity/Assets/Editor/StudioSmoke*.cs are only read as text here: no Unity editor compiles them.
  *   node qa/verify-v4-04-visual-rubric-smoke.mjs [--root <checkout>]      exit 0 only when every check passes
  */
@@ -125,7 +125,7 @@ function build(dir, how, info) {
 
 let made = 0;
 async function smoke(how = {}, { info = null, ...more } = {}) {
-  const { runUnitySmoke } = await imp('unity-smoke.mjs');
+  const { runUnitySmoke } = await imp('engines/unity/smoke.mjs');
   const dir = path.join(TMP, `b${made += 1}`);
   const player = build(dir, how, info);
   const r = runUnitySmoke({ root: TMP, player, deps: direct, outDir: path.join(dir, 'runs'), ...more });
@@ -139,7 +139,7 @@ async function player() {
     return [r.ok && r.contract === 'bridge' && ['boot', 'menu', 'playable', 'input', 'log', 'exit'].every((k) => r.of(k)?.ok) && r.ui.buttons.length === 2, r];
   });
   await check('SMK-2', 'every start has its own -logFile inside its own folder, and an older run\'s exception is not read', async () => {
-    const { runUnitySmoke } = await imp('unity-smoke.mjs');
+    const { runUnitySmoke } = await imp('engines/unity/smoke.mjs');
     const a = await smoke({ log: ['NullReferenceException: old'] });
     fs.writeFileSync(path.join(a.dir, 'how.json'), '{}');
     await new Promise((r) => { setTimeout(r, 5); });
@@ -148,7 +148,7 @@ async function player() {
       && path.dirname(b.logPath).startsWith(path.join(a.dir, 'runs')), { a: a.logPath, b: b.logPath, checks: b.checks }];
   });
   await check('SMK-3', 'an exception, a native crash or a shader error in the log fails it; talk about exceptions does not', async () => {
-    const { logProblems } = await imp('unity-smoke.mjs');
+    const { logProblems } = await imp('engines/unity/smoke.mjs');
     const bad = ['NullReferenceException: Object reference not set', 'System.IO.IOException: disk', 'Crash!!!', 'Shader error in \'X\': bad', 'Unhandled exception'];
     const fine = ['0 unhandled exceptions', 'ExceptionHandler ready', 'no Exception was seen'];
     const r = await smoke({ log: [bad[0]] });
@@ -166,7 +166,7 @@ async function player() {
   await check('SMK-5', 'a release build is only toured and says its input was not tested; a dev door left in it warns, and fails a ship build', async () => {
     const info = { development: false };
     const door = (r, text) => { fs.mkdirSync(path.join(r.dir, 'Game_Data', 'Managed'), { recursive: true }); fs.writeFileSync(path.join(r.dir, 'Game_Data', 'Managed', 'Game.dll'), Buffer.from(text, 'utf16le')); };
-    const { runUnitySmoke } = await imp('unity-smoke.mjs');
+    const { runUnitySmoke } = await imp('engines/unity/smoke.mjs');
     const a = await smoke({}, { info });
     const again = (ship) => runUnitySmoke({ root: TMP, player: a.player, deps: direct, outDir: path.join(a.dir, `r-${ship}-${made += 1}`), ship });
     const blind = again(true);
@@ -183,7 +183,7 @@ async function player() {
 async function text() {
   const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   await check('CS-1', 'the editor scripts write the build info the smoke reads and refuse a release build with the cheat define, and ship with their .meta (as text)', async () => {
-    const { BUILD_INFO } = await imp('unity-smoke.mjs');
+    const { BUILD_INFO } = await imp('engines/unity/smoke.mjs');
     const dir = 'engine/_unity/Assets/Editor';
     const [info, guard] = [read(`${dir}/StudioSmokeBuildInfo.cs`), read(`${dir}/StudioSmokeReleaseGuard.cs`)];
     return [info.includes(`"${BUILD_INFO}"`) && /public bool development;/.test(info) && /IPostprocessBuildWithReport/.test(info)
@@ -191,7 +191,7 @@ async function text() {
       && !/STUDIO_\w+/.test(guard) && fs.readdirSync(path.join(ROOT, dir)).filter((f) => /^StudioSmoke.*\.cs\.meta$/.test(f)).length === 2, 'see the two files'];
   });
   await check('CS-2', 'the smoke script sends only commands of the bridge\'s wire, and the template knows both flags', async () => {
-    const { DEV_DOORS, smokeConfig, smokeScript } = await imp('unity-smoke.mjs');
+    const { DEV_DOORS, smokeConfig, smokeScript } = await imp('engines/unity/smoke.mjs');
     const wire = JSON.parse(read('harness/playthrough-wire.json')).commands.filter((c) => c.unity && !c.red).map((c) => c.name);
     const sent = smokeScript(smokeConfig({ press: ['Play'] })).map(([, q]) => q.cmd);
     return [sent.every((c) => wire.includes(c)) && sent.at(-1) === 'quit' && read('engine/_unity/Assets/Game/StudioBridge.cs').includes(`"${DEV_DOORS[0]}"`)

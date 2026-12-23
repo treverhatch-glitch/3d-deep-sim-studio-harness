@@ -13,11 +13,11 @@ export const ENGINES = {
     watch: 'Scenes and prefabs are YAML with GUIDs that agents break easily (the template builds its scene in code); the '
       + 'editor gate needs an install and an active licence on each machine that runs it; check the licence and seat '
       + 'terms.',
-    // The editor's run: purity, version pin, Edit Mode and Play Mode tests with their NUnit results read (harness/unity.mjs).
-    gate: 'node harness/unity.mjs gate {folder}',
+    // The editor's run: purity, version pin, Edit Mode and Play Mode tests with their NUnit results read (harness/engines/unity/unity.mjs).
+    gate: 'node harness/engines/unity/unity.mjs gate {folder}',
     // Parity needs no editor: the same sim source, built with .NET (engine/_unity/tools/SimCli).
     parity: 'dotnet run --project {folder}/tools/SimCli -- parity {seeds}',
-    capture: 'node harness/unity-capture.mjs --folder {folder} --out {folder}/captures',
+    capture: 'node harness/engines/unity/capture.mjs --folder {folder} --out {folder}/captures',
     // A Unity track builds a Windows .exe by default, with no browser export (the web version is the
     // browser game). npm run engine -- link unity <repo> --build web turns the WebGL export back on.
     webExport: null,

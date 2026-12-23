@@ -15,10 +15,10 @@ import quality from '../harness/config-schemas/quality.mjs';
 import { importSettings, textureRuleFor } from '../harness/asset-intake.mjs';
 import { hardwareHints, measureAsset, resolveBudget, vramMb } from '../harness/pipelines/asset/budgets.mjs';
 import { deriveEnvelope } from '../harness/hardware-profile.mjs';
-import { rendererKind, unityStaticStage } from '../harness/unity-craft.mjs';
+import { rendererKind, unityStaticStage } from '../harness/engines/unity/craft.mjs';
 import { applyDimension, scaffoldUnitySystems } from '../scripts/scaffold-unity-systems.mjs';
-import { projectFiles } from '../harness/pipelines/unity-validation/adapters/unity-docs.mjs';
-import { lintUnityFiles } from '../harness/unity-yaml-lint.mjs';
+import { projectFiles } from '../harness/engines/unity/checks/docs.mjs';
+import { lintUnityFiles } from '../harness/engines/unity/yaml-lint.mjs';
 import { mediaStudio, png } from './pipeline-probes/asset.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

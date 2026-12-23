@@ -10,12 +10,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from '../harness/is-main.mjs';
-import { analyzeAsmGraph, deriveLaneReadSets, owningAsmdefOf, resolveAsmRef, scanAsmdefs } from '../harness/unity-modularity.mjs';
+import { analyzeAsmGraph, deriveLaneReadSets, owningAsmdefOf, resolveAsmRef, scanAsmdefs } from '../harness/engines/unity/modularity.mjs';
 import { slash } from '../harness/helpers.mjs';
-import { writeMissingMetas } from '../harness/unity-meta.mjs';
-import { DIMENSIONS, FLAT_PACKAGES, checkDimension } from '../harness/unity-craft.mjs';
+import { writeMissingMetas } from '../harness/engines/unity/meta.mjs';
+import { DIMENSIONS, FLAT_PACKAGES, checkDimension } from '../harness/engines/unity/craft.mjs';
 import { budgetsChosen, presetOf } from '../harness/config-schemas/quality.mjs';
-import { DIMENSION_FILE, writeDimension } from '../harness/pipelines/unity-validation/adapters/unity-2d.mjs';
+import { DIMENSION_FILE, writeDimension } from '../harness/engines/unity/checks/2d.mjs';
 
 const SKIP_COPY = new Set(['Library', 'Temp', 'Logs', 'obj', 'bin', 'TestResults', 'UserSettings']);
 /** EditorSettings m_SpritePackerMode: sprite atlas V2, packed in the editor and in a build. */

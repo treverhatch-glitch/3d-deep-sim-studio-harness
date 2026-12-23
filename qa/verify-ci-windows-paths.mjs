@@ -144,8 +144,8 @@ await check('EOL-2', 'in a conflict a forward copy with \\r\\n line ends is know
 
 // ---- 4. the project rules on a checkout with \r\n line ends ----
 await check('EOL-3', 'the look-dev and 2D rules find the same in the template with \\n and with \\r\\n line ends, broken settings among it', async () => {
-  const { lookDevRules } = await imp('harness/pipelines/unity-validation/adapters/unity-lookdev.mjs');
-  const { dimensionRules } = await imp('harness/pipelines/unity-validation/adapters/unity-2d.mjs');
+  const { lookDevRules } = await imp('harness/engines/unity/checks/lookdev.mjs');
+  const { dimensionRules } = await imp('harness/engines/unity/checks/2d.mjs');
   const tpl = path.join(REPO, 'engine', '_unity');
   const day = 'Assets/Game/LookDev/Resources/StudioLookDev/Day.asset';
   const isText = (f) => /\.(asset|unity|prefab|meta|mat|json|cs|shader)$/.test(f);

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * qa/fixtures/fake-editor.mjs — 2.84 (s): a stand-in for a Unity editor started with -studioService <folder>, speaking
- * the editor service's file protocol (harness/editor-service.mjs), for qa/selftest-284s.mjs. Not a model of Unity:
+ * the editor service's file protocol (harness/engines/unity/editor-service.mjs), for qa/selftest-284s.mjs. Not a model of Unity:
  * only of the protocol.
  *
  * It holds <project>/Temp/UnityLockfile while it runs (and leaves it when it dies, as a crashed editor does), writes

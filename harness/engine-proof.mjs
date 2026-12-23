@@ -8,7 +8,7 @@
  *   a clean log     no compile error, licence (none counts against a green run that exited 0) or "Aborting batchmode" line;
  *   one story       the exit code agrees with the results (a non-zero exit, a kill or a timeout is not a pass).
  * Each failure kind has a plain line ([engine-gate] FAIL <kind>: …) and a Fix line (gate-fix.mjs ENGINE_FIXES). Pure
- * helpers; harness/unity.mjs judgeRun calls them.
+ * helpers; harness/engines/unity/unity.mjs judgeRun calls them.
  */
 import fs from 'node:fs';
 import crypto from 'node:crypto';

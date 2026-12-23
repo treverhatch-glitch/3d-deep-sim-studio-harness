@@ -28,17 +28,25 @@ export function toolCommand(tool, { model, prompt, effort, addDirs = [], engineD
       // STUDIO_CLAUDE_BYPASS=1 skips permission prompts (the clone is the boundary). stream-json keeps every message in the log.
       const bypass = process.env.STUDIO_CLAUDE_BYPASS === '1' && fs.existsSync(path.join(STUDIO_STATE_DIR, 'harness-frozen'));
       // harness/allowlist.mjs: the same list the kickoff prints; each pattern is its own argument after the flag.
-      const allowed = allowedToolsList({ engineDir, role }); // an engine pass may git add / commit in its own worktree; 2.99 (D): role-limited studio entries
+      // An engine pass may git add and commit in its own worktree; a role gets only its studio entries.
+      const allowed = allowedToolsList({ engineDir, role });
       const denied = deniedToolsList({ engineDir });
       const ceiling = sessionLimits().ceilingTurns;
       const lean = agentClean() ? leanArgs({ role }) : []; // only the role's tools, the project's servers, no user plugin
-      const mcp = agentClean() ? ['--strict-mcp-config', '--mcp-config', cleanMcp({ root: REPO_ROOT, stateDir: STUDIO_STATE_DIR, role }).file, ...lean] : [];
-      return { argv: ['claude', '-p', ...(bypass ? ['--dangerously-skip-permissions'] : ['--permission-mode', 'acceptEdits', '--allowedTools', ...allowed, ...(denied.length ? ['--disallowedTools', ...denied] : [])]), ...dirs, '--output-format', 'stream-json', '--verbose', ...(ceiling > 0 ? ['--max-turns', String(ceiling)] : []), ...(m ? ['--model', m] : []), ...(effort ? ['--effort', effort] : []), ...mcp, ...roleSettingsArgs({ role, bundled: lean.length ? BUNDLED_SKILLS : [] })], stdin: prompt };
+      const servers = agentClean() ? cleanMcp({ root: REPO_ROOT, stateDir: STUDIO_STATE_DIR, role }).file : '';
+      const mcp = servers ? ['--strict-mcp-config', '--mcp-config', servers, ...lean] : [];
+      const may = bypass ? ['--dangerously-skip-permissions']
+        : ['--permission-mode', 'acceptEdits', '--allowedTools', ...allowed, ...(denied.length ? ['--disallowedTools', ...denied] : [])];
+      return { argv: ['claude', '-p', ...may, ...dirs, '--output-format', 'stream-json', '--verbose',
+        ...(ceiling > 0 ? ['--max-turns', String(ceiling)] : []), ...(m ? ['--model', m] : []), ...(effort ? ['--effort', effort] : []),
+        ...mcp, ...roleSettingsArgs({ role, bundled: lean.length ? BUNDLED_SKILLS : [] })], stdin: prompt };
     }
     case 'codex': {
       // In a frozen test clone, Codex's sandbox can't write .git or bind 127.0.0.1 on macOS; the clone itself is the boundary.
       const bypass = process.env.STUDIO_CODEX_BYPASS === '1' && fs.existsSync(path.join(STUDIO_STATE_DIR, 'harness-frozen'));
-      return { argv: ['codex', 'exec', '--json', ...(bypass ? ['--dangerously-bypass-approvals-and-sandbox'] : ['--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=true']), ...(m ? ['-m', m] : []), '-'], stdin: prompt };
+      const box = bypass ? ['--dangerously-bypass-approvals-and-sandbox']
+        : ['--sandbox', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=true'];
+      return { argv: ['codex', 'exec', '--json', ...box, ...(m ? ['-m', m] : []), '-'], stdin: prompt };
     }
     case 'cursor':
       return { argv: ['agent', '-p', '--force', '--output-format', 'text', prompt], promptAt: 5 };

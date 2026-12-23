@@ -1,6 +1,6 @@
 /**
  * harness/config-schemas/shards.mjs — studio/game.json `shards`: which files each test assembly reads, for
- * harness/unity-modularity.mjs deriveLaneReadSets. { globalDataReads: [glob], dataReads: { <assembly>: [glob] },
+ * harness/engines/unity/modularity.mjs deriveLaneReadSets. { globalDataReads: [glob], dataReads: { <assembly>: [glob] },
  * <assembly>: { dataReads: [glob], reads: [glob] } }; every glob is relative to the engine project.
  */
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);

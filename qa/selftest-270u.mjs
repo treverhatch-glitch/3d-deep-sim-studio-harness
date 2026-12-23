@@ -56,7 +56,7 @@ export async function selftest270U({ dir, run, report, tmpRoot }) {
       const f = path.join(T, 'probe-copy.mjs');
       fs.writeFileSync(f, `import fs from 'node:fs';
 import path from 'node:path';
-import { seedLibrary, saveLibrary } from ${u('harness/unity-cache.mjs')};
+import { seedLibrary, saveLibrary } from ${u('harness/engines/unity/cache.mjs')};
 const env = { ...process.env, STUDIO_UNITY_LIBRARY_CACHE: ${JSON.stringify(cacheDir)}, STUDIO_UNITY_CACHE_COPY_JOBS: '3' };
 const [a, b, c] = ${JSON.stringify([a, b, c])};
 const saved = saveLibrary(a, { env });
@@ -120,7 +120,7 @@ console.log('Passed!  - Failed: 0, Passed: 3');
     const uenv = { ...base, STUDIO_UNITY: fake, STUDIO_DOTNET: dotnetF };
     const seen = () => { try { return fs.readFileSync(seenF, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
     const reset = (plan = []) => { fs.rmSync(seenF, { force: true }); fs.writeFileSync(path.join(T, 'plan.json'), JSON.stringify(plan)); };
-    const gate = (p, env = {}, extra = '') => run(dir, `node harness/unity.mjs gate "${p}"${extra}`, { ...uenv, ...env });
+    const gate = (p, env = {}, extra = '') => run(dir, `node harness/engines/unity/unity.mjs gate "${p}"${extra}`, { ...uenv, ...env });
     const starts = (s, platform) => s.filter((x) => x.args.includes('-runTests') && x.args[x.args.indexOf('-testPlatform') + 1] === platform);
     const argOf = (x, k) => (x.args.includes(k) ? x.args[x.args.indexOf(k) + 1] : null);
 
@@ -135,7 +135,7 @@ console.log('Passed!  - Failed: 0, Passed: 3');
       const on = gate(p, { STUDIO_UNITY_ACCELERATOR: `127.0.0.1:${port}` });
       const sOn = seen();
       reset();
-      const b = run(dir, `node harness/unity.mjs build "${p}"`, { ...uenv, STUDIO_UNITY_ACCELERATOR: `127.0.0.1:${port}` });
+      const b = run(dir, `node harness/engines/unity/unity.mjs build "${p}"`, { ...uenv, STUDIO_UNITY_ACCELERATOR: `127.0.0.1:${port}` });
       const sB = seen();
       // A port nothing listens on: close a server and reuse its port.
       const dead = net.createServer();
@@ -262,7 +262,7 @@ console.log('Passed!  - Failed: 0, Passed: 3');
     // ---------- (5) landing build options ----------
     {
       const p = project('build');
-      const b = (env, extra = '') => { reset(); const r = run(dir, `node harness/unity.mjs build "${p}"${extra}`, { ...uenv, ...env }); return { r, s: seen() }; };
+      const b = (env, extra = '') => { reset(); const r = run(dir, `node harness/engines/unity/unity.mjs build "${p}"${extra}`, { ...uenv, ...env }); return { r, s: seen() }; };
       const fast = b({ STUDIO_UNITY_LANDING_BUILD: 'fast', STUDIO_UNITY_CODE_OPT: 'release' });
       const rel = b({ STUDIO_UNITY_LANDING_BUILD: 'fast' }, ' --release');
       const def = b({});

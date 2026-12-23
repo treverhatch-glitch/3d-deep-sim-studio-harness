@@ -1,7 +1,7 @@
 /**
  * harness/config-schemas/unity-phase2.mjs — two opt-in helpers of a Unity engine in studio/game.json, both off when unset:
- *   engines.<x>.accelerator   { endpoint: "host:port" }: one import cache for all work copies (harness/unity-accelerator.mjs)
- *   engines.<x>.mcp           { enabled: true }: an agent may drive the open editor (harness/unity-mcp-guard.mjs)
+ *   engines.<x>.accelerator   { endpoint: "host:port" }: one import cache for all work copies (harness/engines/unity/accelerator.mjs)
+ *   engines.<x>.mcp           { enabled: true }: an agent may drive the open editor (harness/engines/unity/mcp-guard.mjs)
  */
 const isObj = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 const said = (v) => String(JSON.stringify(v)).slice(0, 60);

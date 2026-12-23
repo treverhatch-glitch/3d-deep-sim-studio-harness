@@ -10,10 +10,10 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadFragments, validateConfig } from '../harness/config-registry.mjs';
-import { unityStaticStage } from '../harness/unity-craft.mjs';
-import { declaredValidators } from '../harness/unity-validator-batch.mjs';
-import { animRules } from '../harness/pipelines/unity-validation/adapters/unity-anim.mjs';
-import { writeMissingMetas } from '../harness/unity-meta.mjs';
+import { unityStaticStage } from '../harness/engines/unity/craft.mjs';
+import { declaredValidators } from '../harness/engines/unity/validator-batch.mjs';
+import { animRules } from '../harness/engines/unity/checks/anim.mjs';
+import { writeMissingMetas } from '../harness/engines/unity/meta.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TPL = path.join(ROOT, 'engine', '_unity');

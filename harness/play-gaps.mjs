@@ -15,7 +15,7 @@ import { emitEvent, readRecentEvents } from './event.mjs';
 import { focusFilters, playFocusConfig, rulesConfig, PLAY_FILTER_SAFE } from './engine-rules.mjs';
 import { PROPOSALS_DIR, parseProposal, proposalRel } from './config-proposal.mjs';
 import { filterMinutes, playFixtures, timesConfig } from './rules-times.mjs';
-import { asmdefsAt, asmGraph } from './unity-modularity.mjs';
+import { projectOf } from './engines/project.mjs';
 
 const DAY = 86400000;
 const KEEP_LINES = 200;
@@ -75,7 +75,7 @@ function costOf(kind, folder, fixtures) {
 
 /** 2.85: a file's assembly folder: the nearest folder above it holding an .asmdef at `ref`, else its own folder. */
 export function asmFolderOf(repo, ref, file, cache) {
-  const dirs = asmdefsAt(repo, ref, cache).map((a) => a.dir).filter((d) => d !== '.' && file.startsWith(`${d}/`)).sort((a, b) => b.length - a.length);
+  const dirs = projectOf().modules.at(repo, ref, cache).map((a) => a.dir).filter((d) => d !== '.' && file.startsWith(`${d}/`)).sort((a, b) => b.length - a.length);
   return dirs[0] || path.posix.dirname(file);
 }
 
@@ -110,7 +110,7 @@ function folderEvidence(folder, { src, runs = [], reds = [], join = ';', cache =
     const cls = cache.get(`cls:${src.ref}`) || cache.set(`cls:${src.ref}`, testClassesAt(src.repo, src.ref)).get(`cls:${src.ref}`);
     a = [...new Set([...cls].filter(([f]) => f.startsWith(folder)).flatMap(([, c]) => c))].sort();
     lines.push(a.length ? `(a) ${a.length} test class(es) under the folder: ${a.join(', ')}` : '(a) no test class under the folder');
-    const graph = asmGraph(src.repo, src.ref, cache);
+    const graph = projectOf().modules.graphOf(src.repo, src.ref, cache);
     const own = graph.find((x) => x.dir === asmFolderOf(src.repo, src.ref, `${folder}x`, cache));
     const byRef = (r) => graph.find((x) => (r.startsWith('GUID:') ? x.guid && x.guid === r.slice(5) : x.name === r));
     const reaches = (x, seen = new Set()) => { if (x === own) return true; if (seen.has(x)) return false; seen.add(x); return x.refs.some((r) => { const y = byRef(r); return Boolean(y) && reaches(y, seen); }); };

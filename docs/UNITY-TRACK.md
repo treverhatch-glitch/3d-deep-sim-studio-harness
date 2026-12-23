@@ -245,7 +245,7 @@ Several porters finishing together land on ONE run of the land command, one trai
 
 A Unity editor run takes 6-7 GB, so it shares `machine:heavy` with full verifies and browser playtests.
 
-- `node harness/unity.mjs gate` and `build` take the lock themselves (one hold for Edit Mode and Play Mode). If it stays
+- `node harness/engines/unity/unity.mjs gate` and `build` take the lock themselves (one hold for Edit Mode and Play Mode). If it stays
   busy, or free memory stays under `STUDIO_RAM_FLOOR_GB`, the editor doesn't start and they exit 3 (busy).
 - Other editor batch work goes through the wrapper, so it waits its turn and can be stopped with its whole process tree:
   `node harness/heavy.mjs run --label "unity import" -- "<Unity.exe>" -batchmode -quit -projectPath <folder> ...`.
@@ -257,7 +257,7 @@ A Unity editor run takes 6-7 GB, so it shares `machine:heavy` with full verifies
 
 ### Faster Unity checks (2.67.1)
 
-`node harness/unity.mjs gate <folder>` runs in this order:
+`node harness/engines/unity/unity.mjs gate <folder>` runs in this order:
 
 1. **Code-only steps, without the lock:** the commands in `studio/game.json` `engines.unity.codeOnly` (one command or a
    list; `{folder}` is the project; each gets `codeOnlyTimeoutMin` minutes, default 20). Unset, the step is
@@ -275,7 +275,7 @@ A Unity editor run takes 6-7 GB, so it shares `machine:heavy` with full verifies
      would leak a lane's changes into the cache or share one live Library). Lock files are not copied. While another run
      copies a key in or out (`<cache>/<key>.lock`) a run neither seeds from nor saves over it: it imports from scratch
      and says so. By hand, and usable by a land script around its own editor steps:
-     `node harness/unity-cache.mjs status [<folder>] | seed <folder> | save <folder> | clear [<folder>]`.
+     `node harness/engines/unity/cache.mjs status [<folder>] | seed <folder> | save <folder> | clear [<folder>]`.
    - **Play Mode flake retry.** A Play Mode run whose tests ran and failed gets one retry. A pass on the retry is green: the
      gate prints a WARN naming the tests, appends a record to `.studio/unity-flakes.jsonl` (tests, both results, both logs
      `.studio/gates/out/unity-PlayMode-try1.log` and `-try2.log`) and the day's digest gets a line. Two failures are red.
@@ -295,7 +295,7 @@ UNVERIFIED.
   -cacheServerNamespacePrefix <the project's Unity version>`. First it tries a TCP connect, waiting up to
   `STUDIO_UNITY_ACCELERATOR_TIMEOUT_MS` (1500); if nothing answers the run goes on without it and says so once, so it never
   fails a gate. The summary line ends `cache server on` or `cache server off`.
-  `node harness/unity.mjs accelerator [<folder>]` checks the endpoint and prints the arguments, for other editor batch work
+  `node harness/engines/unity/unity.mjs accelerator [<folder>]` checks the endpoint and prints the arguments, for other editor batch work
   through `heavy.mjs run` (such as a bake).
 - **No duplicate Edit Mode** (`STUDIO_UNITY_EDITMODE_REUSE`, default on; `off` always runs it). The code-only
   `dotnet test tools/SimTests` already compiles and runs `Assets/Tests/EditMode/**/*.cs` (see the template's `.csproj`).
@@ -481,7 +481,7 @@ A finding in a file the lane did not change is a warning.
 
 ## The shared import cache
 
-`engines.<x>.cache` (harness/unity-cache-dedup.mjs): `dedupPackageCache` (`false`) gives work copies with the same
+`engines.<x>.cache` (harness/engines/unity/cache-dedup.mjs): `dedupPackageCache` (`false`) gives work copies with the same
 `Packages/packages-lock.json` one read-only `Library/PackageCache`; `hardlinkShaderCache` (`false`) links shader files
 from the store; `storeMaxAgeDays` (14) is how long an unlinked store entry stays. A real editor has not run either: try
 it on one lane first.

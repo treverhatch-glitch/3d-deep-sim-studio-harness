@@ -1,6 +1,6 @@
 /**
  * harness/config-schemas/level.mjs — studio/game.json `level` and `animation`, read by the level and animation rules
- * (harness/pipelines/unity-validation/adapters/unity-level.mjs, unity-anim.mjs) and their editor twins.
+ * (harness/engines/unity/checks/level.mjs, unity-anim.mjs) and their editor twins.
  *   level.view             'top-down' (a player walks on floor tiles) | 'side' (tiles are ground, the rest is air). Unset: top-down
  *                          where the project has no 2D gravity; else only walls block, and nothing is said about falling
  *   animation.sampleRate   the frame rate of every sprite clip. Unset: the clips of one controller share theirs

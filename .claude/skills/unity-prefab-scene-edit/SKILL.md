@@ -10,7 +10,7 @@ description: Use when editing Unity scenes, prefabs, materials or .asset files a
 2. Edit values in place. Keep `%YAML` headers, `--- !u!` lines, fileIDs and two-space indentation (no tabs).
 3. A new asset or folder gets a `.meta` with a new 32-hex guid. Move or delete an asset together with its `.meta`,
    and never change the guid of an existing one: every reference to it breaks.
-4. Lint without an editor: `node harness/unity-yaml-lint.mjs engine/<game>` (the stop hook lints your changed files).
+4. Lint without an editor: `node harness/engines/unity/yaml-lint.mjs engine/<game>` (the stop hook lints your changed files).
 5. Check the engine: `npm run engine:gate`. For a visual change, look at it: `npm run engine -- capture`.
 
 ### Done means

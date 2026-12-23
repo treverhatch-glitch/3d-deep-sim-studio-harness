@@ -26,8 +26,8 @@ export async function selftest247({ dir, run, report, tmpRoot }) {
   const link = run(dir, `node harness/engine.mjs link unity "${rel}" --build windows --web "node web-side-247.mjs {seeds}" --source game/runway/src --by prod-1`, env);
   const tf = path.join(dir, 'engine/runway/engine.json');
   const t = (() => { try { return JSON.parse(fs.readFileSync(tf, 'utf8')); } catch { return {}; } })();
-  const sim = run(dir, 'node harness/unity.mjs purity', env);
-  report('2.47.0: npm run engine -- link unity <repo> records a port that lives in its own repo beside the studio (folder, remote and commit, gate, parity, Windows build, no browser export, the web rule folders) without copying anything into it, and the Unity checks find it from the track', link.status === 0 && t.folder === rel && t.engine === 'unity' && t.game === 'runway' && t.buildTarget === 'windows' && t.webExport === null && t.repo?.sha && t.gate === `node harness/unity.mjs gate ${rel}` && t.parity?.web === 'node web-side-247.mjs {seeds}' && JSON.stringify(t.portSource) === '["game/runway/src"]' && !fs.existsSync(path.join(port, 'engine.json')) && sim.status === 0 && /PASS sim purity/.test(out(sim)), `${out(link)}\n${JSON.stringify(t)}\n${out(sim)}`);
+  const sim = run(dir, 'node harness/engines/unity/unity.mjs purity', env);
+  report('2.47.0: npm run engine -- link unity <repo> records a port that lives in its own repo beside the studio (folder, remote and commit, gate, parity, Windows build, no browser export, the web rule folders) without copying anything into it, and the Unity checks find it from the track', link.status === 0 && t.folder === rel && t.engine === 'unity' && t.game === 'runway' && t.buildTarget === 'windows' && t.webExport === null && t.repo?.sha && t.gate === `node harness/engines/unity/unity.mjs gate ${rel}` && t.parity?.web === 'node web-side-247.mjs {seeds}' && JSON.stringify(t.portSource) === '["game/runway/src"]' && !fs.existsSync(path.join(port, 'engine.json')) && sim.status === 0 && /PASS sim purity/.test(out(sim)), `${out(link)}\n${JSON.stringify(t)}\n${out(sim)}`);
 
   // Parity against the web game's own runs; a mismatch names the seed and the field.
   fs.writeFileSync(tf, JSON.stringify({ ...t, parity: { ...t.parity, command: 'node port-side-247.mjs {seeds}', compare: ['outcome', 'tick', 'cash'] } }, null, 2));
@@ -37,7 +37,7 @@ export async function selftest247({ dir, run, report, tmpRoot }) {
   report('2.47.0: parity for a game that isn\'t a cartridge compares the port with the web game\'s own runs (engine.json parity.web), and a mismatch names the seed and the field', p1.status === 0 && /PASS 5 seeds agree on outcome and tick and cash \(against the web game's own runs/.test(out(p1)) && p2.status !== 0 && /seed 3: cash is 5003 on the web, 5010 in Unity/.test(out(p2)), `${out(p1)}\n---\n${out(p2)}`);
 
   // The build's default target comes from the track; without the editor it says so for the Windows build.
-  const b = run(dir, 'node harness/unity.mjs build', { ...env, STUDIO_UNITY: path.join(tmpRoot, 'no-unity-247') });
+  const b = run(dir, 'node harness/engines/unity/unity.mjs build', { ...env, STUDIO_UNITY: path.join(tmpRoot, 'no-unity-247') });
   report('2.47.0: with the track\'s build target set to windows, npm run engine:build makes the Windows build by default (here: no editor, so it says so for Windows)', b.status !== 0 && /Windows build also needs that platform's module/.test(out(b)), out(b));
 
   // CI: every GitHub-hosted job is skipped when HARNESS_RUNNER is self-hosted, and one self-hosted job runs instead.

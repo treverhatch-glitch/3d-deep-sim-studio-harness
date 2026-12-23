@@ -13,10 +13,10 @@ import path from 'node:path';
 import { REPO_ROOT, STUDIO_STATE_DIR } from '../event.mjs';
 import { withFileLock, writeAtomic } from '../fsafe.mjs';
 import { git, readJsonl, readTextOrEmpty, relPosix, sha256Hex, short8, slash } from '../helpers.mjs';
-import { analyzeAsmGraph, resolveAsmRef } from '../unity-modularity.mjs';
 import { LANES_REL, projectDirOf } from './lane-hardware/lifecycle.mjs';
 import { projectAt } from './lane-hardware/classifier.mjs';
 import { filesAt, groupOf, groupsAt, hashOf, selectGroups } from './selector.mjs';
+import { projectOf } from '../engines/project.mjs';
 
 const KEEP = 500;
 const PATHS = 200;
@@ -116,9 +116,10 @@ export const withOutputs = (domain, stages, pathsOf) => [...stages, outputsStage
 // ---------- the groups, held to at the lane check ----------
 
 const edgesOf = (project, laneOfAsm) => {
-  const graph = analyzeAsmGraph(project.nodes);
+  const graph = projectOf().modules.graph(project.nodes);
   return project.nodes.filter((n) => !n.test && laneOfAsm(n)).flatMap((n) => n.refs
-    .map((r) => resolveAsmRef(r, graph.byName, graph.byGuid)).filter((t) => t && laneOfAsm(t) && laneOfAsm(t) !== laneOfAsm(n))
+    .map((r) => projectOf().modules.resolve(r, graph.byName, graph.byGuid))
+    .filter((t) => t && laneOfAsm(t) && laneOfAsm(t) !== laneOfAsm(n))
     .map((t) => ({ asm: n.name, uses: t.name, from: laneOfAsm(n), to: laneOfAsm(t) })));
 };
 

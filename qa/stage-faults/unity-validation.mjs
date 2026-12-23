@@ -10,8 +10,8 @@ import { spawnSync } from 'node:child_process';
 import { validateLane } from '../../harness/pipelines/unity-validation/core.mjs';
 import { libraryText, readCatalog } from '../../harness/pipelines/asset/catalog.mjs';
 import { seedLanes } from '../../harness/pipelines/lane-hardware/lifecycle.mjs';
-import { declaredValidators } from '../../harness/unity-validator-batch.mjs';
-import { writeMissingMetas } from '../../harness/unity-meta.mjs';
+import { declaredValidators } from '../../harness/engines/unity/validator-batch.mjs';
+import { writeMissingMetas } from '../../harness/engines/unity/meta.mjs';
 import { tone } from '../pipeline-probes/audio.mjs';
 
 const TARGET = 'port/main';

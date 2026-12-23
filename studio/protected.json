@@ -49,7 +49,7 @@
     "harness/engine-weakening.mjs",
     "harness/sim-gates.mjs",
     "harness/nunit.mjs",
-    "harness/unity-run.mjs",
+    "harness/engines/unity/run.mjs",
     "harness/holdout*.mjs",
     "harness/lane-judges.mjs",
     "harness/shell-reads.mjs",

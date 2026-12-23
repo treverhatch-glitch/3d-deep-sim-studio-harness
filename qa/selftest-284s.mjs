@@ -1,5 +1,5 @@
 /**
- * qa/selftest-284s.mjs — 2.84 (s): one harness-owned engine editor that stays open (harness/editor-service.mjs), used
+ * qa/selftest-284s.mjs — 2.84 (s): one harness-owned engine editor that stays open (harness/engines/unity/editor-service.mjs), used
  * for warm land runs and for the agents' compile + capture queue. Every check here runs
  * against a stand-in editor (qa/fixtures/fake-editor.mjs) speaking the same file protocol, pointed at through
  * STUDIO_UNITY, the setting the harness uses for the editor's path.
@@ -61,12 +61,12 @@ export async function selftest284S({ dir, root, report, tmpRoot }) {
     try { return { ...JSON.parse(l), _out: out(r).slice(-1500) }; } catch { return { _raw: out(r).slice(-2500) }; }
   };
   const cli = (args, env = {}, cwd = S) => {
-    const r = spawnSync(process.execPath, [path.join(S, 'harness', 'editor-service.mjs'), ...args], { windowsHide: true, cwd, env: envOf(env), encoding: 'utf8', timeout: 120000 });
+    const r = spawnSync(process.execPath, [path.join(S, 'harness', 'engines', 'unity', 'editor-service.mjs'), ...args], { windowsHide: true, cwd, env: envOf(env), encoding: 'utf8', timeout: 120000 });
     let json = null;
     try { json = JSON.parse(String(r.stdout || '').trim()); } catch { /* text output */ }
     return { status: r.status, json, text: out(r) };
   };
-  const ES = u('harness/editor-service.mjs');
+  const ES = u('harness/engines/unity/editor-service.mjs');
   // Fast settings for the stand-in editor: a beat every 0.1 s, a request timeout of 1.8 s, a start timeout of 12 s.
   const fast = (extra = {}) => ({ heartbeatSec: 0.1, requestTimeoutMin: 0.03, startTimeoutMin: 0.2, graceSec: 0.5, recycleAfter: 20, recycleMin: 240, ...extra });
   const projects = [];
@@ -79,8 +79,8 @@ export async function selftest284S({ dir, root, report, tmpRoot }) {
     // ================= 0. the two sides speak the same protocol =================
     const cs = fs.readFileSync(path.join(S, 'engine', '_unity', 'Assets', 'Editor', 'StudioService', 'StudioEditorService.cs'), 'utf8');
     const asm = JSON.parse(fs.readFileSync(path.join(S, 'engine', '_unity', 'Assets', 'Editor', 'StudioService', 'StudioService.Editor.asmdef'), 'utf8'));
-    const esSrc = ['editor-service.mjs', 'editor-client.mjs'].map((f) => fs.readFileSync(path.join(S, 'harness', f), 'utf8')).join('\n');
-    const { PROTOCOL_FIELDS, KINDS } = await import(pathToFileURL(path.join(S, 'harness', 'editor-client.mjs')).href);
+    const esSrc = ['editor-service.mjs', 'editor-client.mjs'].map((f) => fs.readFileSync(path.join(S, 'harness', 'engines', 'unity', f), 'utf8')).join('\n');
+    const { PROTOCOL_FIELDS, KINDS } = await import(pathToFileURL(path.join(S, 'harness', 'engines', 'unity', 'editor-client.mjs')).href);
     const missing = [];
     for (const [grp, names] of Object.entries(PROTOCOL_FIELDS)) for (const n of names) {
       const inCs = grp === 'args' ? cs.includes(`"${n}"`) : n === 'out' ? /\bpublic string @out\b/.test(cs) : new RegExp(`\\b${n}\\b`).test(cs);
@@ -89,7 +89,7 @@ export async function selftest284S({ dir, root, report, tmpRoot }) {
     }
     for (const k of KINDS) if (!cs.includes(`case "${k}"`)) missing.push(`C# kind ${k}`);
     const csproj = ['SimTests', 'SimCli'].map((n) => fs.readFileSync(path.join(S, 'engine', '_unity', 'tools', n, `${n}.csproj`), 'utf8')).join('\n');
-    await guard('2.84 (s) the editor service\'s C# side is in the Unity template, Editor-only (under Assets/Editor/, its own assembly with includePlatforms Editor, the code inside #if UNITY_EDITOR), says it is untested on a real editor, acts only with -studioService, the .NET projects do not compile it, and every protocol field and request kind is spelled the same in the C# and in harness/editor-service.mjs (fails before this change: there was no editor service)', () => [
+    await guard('2.84 (s) the editor service\'s C# side is in the Unity template, Editor-only (under Assets/Editor/, its own assembly with includePlatforms Editor, the code inside #if UNITY_EDITOR), says it is untested on a real editor, acts only with -studioService, the .NET projects do not compile it, and every protocol field and request kind is spelled the same in the C# and in harness/engines/unity/editor-service.mjs (fails before this change: there was no editor service)', () => [
       missing.length === 0 && /#if UNITY_EDITOR/.test(cs) && /docs\/REAL-RUNS\.md/.test(cs) && /\[InitializeOnLoad\]/.test(cs) && /Arg\("-studioService"\)/.test(cs) && /if \(string\.IsNullOrEmpty\(Folder\)\) return;/.test(cs)
         && JSON.stringify(asm.includePlatforms) === '["Editor"]' && !/Assets\/Editor/.test(csproj) && !/Assets\/\*\*/.test(csproj),
       JSON.stringify({ missing, asm })]);
@@ -100,7 +100,7 @@ export async function selftest284S({ dir, root, report, tmpRoot }) {
     const tplBare = path.join(T, 'tpl-bare');
     fs.cpSync(tpl, tplBare, { recursive: true });
     fs.rmSync(path.join(tplBare, 'Assets', 'Editor', 'StudioService'), { recursive: true, force: true });
-    const plan = probe(`import { editModePlan, testSources } from ${u('harness/unity.mjs')};
+    const plan = probe(`import { editModePlan, testSources } from ${u('harness/engines/unity/unity.mjs')};
 const a = editModePlan(${JSON.stringify(tpl)}), b = editModePlan(${JSON.stringify(tplBare)});
 console.log(JSON.stringify({ a: { args: a.args, skip: a.skip, names: a.assemblies.map((x) => x.name) }, b: { args: b.args, skip: b.skip, names: b.assemblies.map((x) => x.name) }, edit: testSources(${JSON.stringify(tpl)}).EditMode.map((f) => f.replace(/\\\\/g, '/')) }));`);
     await guard('2.84 (s) the editor service\'s assembly (StudioService.Editor, which references the test runner to run tests on request) is not taken for a test assembly: the template\'s Edit Mode plan is the same with and without it, and no StudioService source is an Edit Mode test source (fails before this fix: the plan named StudioService.Editor as an Edit Mode assembly to run, so a land script would have run no test at all)', () => [

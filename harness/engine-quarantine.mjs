@@ -2,7 +2,7 @@
  * harness/engine-quarantine.mjs — 3.20: engine tests whose red judges no lane for a while (engines.<x>.quarantine in
  * studio/game.json: [{ test, by, why, at, until, task }]).
  *   quarantineEnv   STUDIO_QUARANTINE (names joined by ";") and STUDIO_QUARANTINE_FILE (one per line) for a run, and what
- *                   the engine's own filter hook adds (quarantineFilterEnv)
+ *                   the engine's own filter hook adds (engines/contract.mjs quarantine.env)
  *   noteAck / quarantineAck   did the land script say "[quarantine] honoured" (or "quarantine": true) when told names?
  *   activeQuarantine  the entries in force; liftDue lifts those past `until` or whose task is done (event, notice)
  *   judged          a run's failing tests with the quarantined ones left out, and whether nothing else was red
@@ -17,9 +17,9 @@ import { emitEvent } from './event.mjs';
 import { readJson, writeJson, withFileLock } from './fsafe.mjs';
 import { taskOpen } from './engine-target-red.mjs';
 import { mainRoot } from './worktree.mjs';
-import { quarantineFilterEnv } from './unity-quarantine-filter.mjs';
 import { judgeRed, judgeRun, noteLooseMatches } from './pipelines/train-verify/core.mjs';
 import { noteRedBatch } from './engine-flakes.mjs';
+import { projectEngines } from './engines/project.mjs';
 
 const DAY = 86400000;
 const ackFile = (root, engine) => path.join(root, '.studio', 'engine', `${engine}-quarantine-ack.json`);
@@ -30,12 +30,13 @@ export const quarantineLimits = (cfg = {}) => ({ max: Number(cfg.quarantineMax) 
 const listOf = (cfg) => (Array.isArray(cfg.quarantine) ? cfg.quarantine.filter((e) => e && typeof e.test === 'string' && e.test.trim()) : []);
 const ageOf = (iso, now) => { const h = Math.max(0, Math.round((now - Date.parse(iso)) / 3600000)); return h < 48 ? `${h} h` : `${Math.round(h / 24)} d`; };
 
-export { unityQuarantineFilter, unsafeQuarantineNames } from './unity-quarantine-filter.mjs';
-export { unityPositiveFilterArg, editModeQuarantineArgs } from './unity-quarantine-filter.mjs';
 export { quarantineBisectOverBudget } from './pipelines/train-verify/own-quarantine.mjs';
 
+/** The engine's own way to leave tests out; an engine with no adapter gets the harness's variables alone. */
+const engineFilterEnv = (engine, names) => projectEngines()[engine]?.quarantine.env(names) || {};
+
 /** The variables a run is told; {} when no name is quarantined. `positive`: the run has a filter of its own (no engine filter then). */
-export function quarantineEnv(root, engine, names = [], positive = false, filterEnv = quarantineFilterEnv) {
+export function quarantineEnv(root, engine, names = [], positive = false, filterEnv = engineFilterEnv) {
   const list = [...new Set([...names].map(String).filter(Boolean))].sort();
   if (!list.length) return {};
   const env = { STUDIO_QUARANTINE: list.join(';') };

@@ -56,6 +56,9 @@ jobs:
       # 3.5: the harness's own files and functions may not grow past docs/harness-size-baseline.json.
       - name: The harness's own size ratchet
         run: node scripts/check-harness-size.mjs
+      # Studio > Work > Engine > Kernel: an import only goes down, and an engine's inside is reached through harness/engines/ alone.
+      - name: Layers
+        run: node scripts/check-layers.mjs
       # 3.3: the event names scripts/baseline.py reads are still emitted.
       - name: The event names the baseline script reads
         run: node scripts/check-event-names.mjs

@@ -1,5 +1,5 @@
 /**
- * harness/config-schemas/unity-cache.mjs: studio/game.json engines.<x>.cache (harness/unity-cache-dedup.mjs):
+ * harness/config-schemas/unity-cache.mjs: studio/game.json engines.<x>.cache (harness/engines/unity/cache-dedup.mjs):
  * dedupPackageCache (false until a real editor run proves it) shares one read-only Library/PackageCache per
  * packages-lock.json, hardlinkShaderCache (false)
  * links shader files from the store, storeMaxAgeDays (14) is how long an unlinked store entry stays.

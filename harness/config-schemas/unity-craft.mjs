@@ -1,6 +1,6 @@
 /**
  * harness/config-schemas/unity-craft.mjs — studio/game.json `dimension` ('2d' | '2.5d' | '3d'; unset is '3d') and
- * `renderPipeline` ('URP' | 'HDRP'; unset takes the one the project pins). Read by craftConfig (harness/unity-craft.mjs).
+ * `renderPipeline` ('URP' | 'HDRP'; unset takes the one the project pins). Read by craftConfig (harness/engines/unity/craft.mjs).
  */
 const DIMENSIONS = ['2d', '2.5d', '3d'];
 const PIPELINES = ['URP', 'HDRP'];

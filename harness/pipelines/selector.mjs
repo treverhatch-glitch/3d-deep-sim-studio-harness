@@ -17,11 +17,11 @@ import { readJson, writeJson } from '../fsafe.mjs';
 import { flagOf, git, listCut, sha256Hex, slash } from '../helpers.mjs';
 import { mapFiltersOf } from '../restart-reuse.mjs';
 import { actorOf, mayDecide } from '../permission.mjs';
-import { owningAsmdefOf } from '../unity-modularity.mjs';
 import { matchAny } from '../merge-lane.mjs';
 import { systemLanesProblems } from '../config-schemas/lanes.mjs';
 import { affectsLane, laneIndex, projectAt } from './lane-hardware/classifier.mjs';
 import { LANES_REL, growLanes, projectDirOf, seedLanes } from './lane-hardware/lifecycle.mjs';
+import { projectOf } from '../engines/project.mjs';
 
 /** The group of what every test reads: the project's settings and packages, and code or files at the top no lane owns. */
 export const PROJECT_GROUP = 'project';
@@ -86,7 +86,7 @@ export function groupOf({ index, project, owned }, file) {
   const rel = p.startsWith(project.prefix) ? p.slice(project.prefix.length) : '';
   if (!GAME_FILE.test(rel)) return { group: null, why: '' };
   if (!rel.startsWith('Assets/')) return { group: PROJECT_GROUP, why: '' };
-  const asm = owningAsmdefOf(p, project.nodes);
+  const asm = projectOf().modules.ownerOf(p, project.nodes);
   const asmAt = asm ? asm.dir.length - project.prefix.length : -1;
   const folder = owned.find((x) => `${rel}/`.startsWith(x.f));
   if (folder && folder.f.length > asmAt) return { group: folder.lane, why: '' };

@@ -5,7 +5,7 @@
  *   node harness/release-package.mjs --verify <package>    are the files still what the manifest says?
  * --project makes the store build first (StudioReleaseBuild.cs). A build is packed only when it is a release build with
  * SHIP_BUILD and no cheat define, is under release.maxSizeMb, starts, ends and logs cleanly from the packed copy with no
- * dev door in its code (harness/unity-smoke.mjs --ship), and draws its store pictures (the tour, harness/unity-capture.mjs).
+ * dev door in its code (the engine's smoke run, --ship), and draws its store pictures (the engine's tour).
  * Every asset, voice line and package that ships has a recorded licence that lets it (release-licences.mjs), and no text
  * file of the packed copy names a folder of the machine it was made on.
  * dist/storefront/<version>/: game/ (what players get, with THIRD-PARTY-NOTICES.txt and .itch.toml), screenshots/, steam/
@@ -20,13 +20,12 @@ import { verifyCatalog } from './pipelines/asset/catalog.mjs';
 import { evalDiskFloor, startFloorGb } from './disk-floor.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { flagValueOf, freeDiskGb, r1, relPosix, sha256File, walkFiles } from './helpers.mjs';
-import { craftConfig } from './unity-craft.mjs';
 import { projectDirOf } from './pipelines/lane-hardware/lifecycle.mjs';
-import { strippingRules } from './pipelines/unity-validation/adapters/unity-release.mjs';
 import { NOTICES, pathLeaks, shippedLicences } from './release-licences.mjs';
 import { storeCheck } from './steam-preflight.mjs';
-import { loadShotList, runUnityCapture } from './unity-capture.mjs';
-import { BUILD_INFO, runUnitySmoke } from './unity-smoke.mjs';
+import { editorOf } from './engines/editor.mjs';
+import { playerOf } from './engines/player.mjs';
+import { projectOf } from './engines/project.mjs';
 
 const SHIP_INFO = 'studio-release.json';
 const DEV_DEFINES = ['DEV_CHEATS', 'DEVELOPMENT_BUILD'];
@@ -40,16 +39,16 @@ const MB = 1024 * 1024;
 
 /** What is wrong with a build before it is touched, and the files players get: { problems, exe, files, bytes, info }. */
 export function inspectBuild(dir, cfg = RELEASE_DEFAULTS) {
-  const info = readJson(path.join(dir, BUILD_INFO), null);
+  const info = readJson(path.join(dir, playerOf().smoke.infoFile), null);
   const ship = readJson(path.join(dir, SHIP_INFO), null);
   const exe = findExe(dir, null, 1);
   const files = walkFiles(dir).map((f) => relPosix(dir, f))
-    .filter((f) => ![BUILD_INFO, SHIP_INFO].includes(f) && !NOT_FOR_PLAYERS.test(f)).sort();
+    .filter((f) => ![playerOf().smoke.infoFile, SHIP_INFO].includes(f) && !NOT_FOR_PLAYERS.test(f)).sort();
   const bytes = files.reduce((n, f) => n + fs.statSync(path.join(dir, f)).size, 0);
   const problems = [];
   const defines = Array.isArray(ship?.defines) ? ship.defines : [];
   if (!exe) problems.push(`there is no player in ${dir}`);
-  if (info?.development !== false) problems.push(`${BUILD_INFO} does not say that this is a release build`);
+  if (info?.development !== false) problems.push(`${playerOf().smoke.infoFile} does not say that this is a release build`);
   if (ship?.ship !== true || !defines.includes('SHIP_BUILD')) {
     problems.push(`${SHIP_INFO} does not say SHIP_BUILD: make the build with StudioReleaseBuild.Windows`);
   }
@@ -87,15 +86,16 @@ function writeStoreFiles(stage, { cfg, exe, version }) {
 
 /** Store pictures from the packed player: the shots of the game's list that show no interface. */
 function takePictures({ root, stage, player, cfg, work, deps }) {
-  const flat = craftConfig(root).dimension !== '3d' && !readJson(path.join(root, 'studio', 'game.json'), null)?.visual?.presets;
-  const list = flat ? { ok: true, shots: OWN_CAMERA } : loadShotList(root);
+  const flat = editorOf().statics.config(root).dimension !== '3d'
+    && !readJson(path.join(root, 'studio', 'game.json'), null)?.visual?.presets;
+  const list = flat ? { ok: true, shots: OWN_CAMERA } : playerOf().capture.shots(root);
   if (!list.ok) return { problems: [list.why], pictures: [] };
   const clean = list.shots.filter((s) => s.ui !== true);
   const file = path.join(work, 'store-shots.json');
   writeJson(file, { schemaVersion: 1, timeScale: 1, presets: clean.length ? clean : list.shots });
   const [width, height] = cfg.shotSize;
   const out = path.join(work, 'shots');
-  const r = runUnityCapture({ root, exe: player, outDir: out, shotList: file, engine: 'unity-store', width, height, deps });
+  const r = playerOf().capture.run({ root, exe: player, outDir: out, shotList: file, engine: 'unity-store', width, height, deps });
   const problems = [...(r.problems || [])];
   const shots = r.report?.presets || [];
   for (const s of shots.filter((x) => x.w !== width || x.h !== height)) {
@@ -131,7 +131,7 @@ function fill(stage, { root, project, build, cfg, look, work, deps, legal, strip
   const leaks = pathLeaks(game, look.files);
   if (leaks.problems.length) return { problems: leaks.problems };
   const player = path.join(game, look.exe);
-  const smoke = runUnitySmoke({ root, player, outDir: work, ship: true, deps,
+  const smoke = playerOf().smoke.run({ root, player, outDir: work, ship: true, deps,
     cfg: readJson(path.join(root, 'studio', 'game.json'), null)?.visual?.smoke });
   const problems = smoke.checks.filter((x) => x.ok === false).map((x) => `${x.id}: ${x.why}`);
   if (problems.length) return { problems };
@@ -175,7 +175,7 @@ export function packageRelease({ root, build, project = projectDirOf(root), deps
   if (!art.ok) return no(art.problems.map((p) => `asset catalog: ${p.file}: ${p.why}`));
   if (!project) return no(['there is no engine project, so what is in the build, and under what licences, is unknown']);
   const legal = shippedLicences({ root, dir: project, declared: cfg.packageLicences });
-  const stripping = strippingRules(project, { il2cpp: look.il2cpp });
+  const stripping = projectOf().shipped.stripping(project, { il2cpp: look.il2cpp });
   if (legal.problems.length + stripping.problems.length) return no([...legal.problems, ...stripping.problems]);
   const shelf = path.join(root, 'dist', 'storefront');
   const dir = path.join(shelf, look.info.version);
@@ -218,7 +218,7 @@ async function main(argv) {
   let build = flag('build') && at('build');
   if (!build) {
     build = path.join(at('project'), 'Build', 'Store');
-    const made = (await import('./unity.mjs')).build(at('project'), 'store', { out: build, release: true });
+    const made = editorOf().build(at('project'), 'store', { out: build, release: true });
     if (!made.ok) return say(made, '');
   }
   const r = packageRelease({ root, build, ...(flag('project') ? { project: at('project') } : {}) });

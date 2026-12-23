@@ -1,6 +1,6 @@
 # The Unity template in a real editor of every version the studio supports, not only the one it is pinned to: the
 # scripts compile, Edit Mode and Play Mode tests pass. A version the project is not pinned to opens a throwaway copy
-# (harness/unity-run.mjs copy). Then a new game is made, built and played: the job built-player. Needs the UNITY_LICENSE,
+# (harness/engines/unity/run.mjs copy). Then a new game is made, built and played: the job built-player. Needs the UNITY_LICENSE,
 # UNITY_EMAIL and UNITY_PASSWORD secrets (docs/UNITY-TRACK.md); without them each job says so, and is red on this repository.
 name: unity-versions
 on:
@@ -52,9 +52,9 @@ jobs:
           df -h / | tail -1
       - name: A throwaway copy of the template
         run: |
-          node harness/unity-run.mjs copy engine/_unity unity-copy
+          node harness/engines/unity/run.mjs copy engine/_unity unity-copy
           cp -r qa/fixtures/unity-live/Assets/. unity-copy/Assets/
-          node harness/unity-meta.mjs unity-copy
+          node harness/engines/unity/meta.mjs unity-copy
           (cd unity-copy && git init -q . && git add -A && git -c user.name=ci -c user.email=ci@example.invalid commit -qm copy)
           (cd unity-copy && find Assets -name '*.meta' -exec sha256sum {} + | sort -k2) > metas-before.txt
       - uses: game-ci/unity-test-runner@fa6ced25861c16ef56187828c43f76d00df43a23 # v4.3.2

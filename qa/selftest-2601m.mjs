@@ -3,7 +3,7 @@
  *   B-17: on Windows (no load average) a game check's timeout didn't scale with the CPU busy and a Unity editor open:
  *         a CPU probe stands in for the load average, an editor outside the lock counts as heavy work, and the
  *         timeout is never below 1.5 x the check's last quiet run (capped, printed whenever it isn't the base).
- *   B-35: the editor's runs in harness/unity.mjs (gate, build) take machine:heavy; a heavy take waits (bounded) and
+ *   B-35: the editor's runs in harness/engines/unity/unity.mjs (gate, build) take machine:heavy; a heavy take waits (bounded) and
  *         then refuses under the memory floor; `heavy.mjs status` lists an editor outside the lock.
  *   B-41: the Unity land gate lands from the task's own Unity branch (never the folder's checked-out one), takes
  *         {folder} from studio/game.json engines.unity.folder, and reads exit codes by the script's own contract.
@@ -180,9 +180,9 @@ console.log(JSON.stringify({ low, freed, ok }));`, { STUDIO_HEAVY_RAM_FLOOR_GB: 
         JSON.stringify({ ram, cli: out(cli).slice(-500), cliStatus: cli.status }).slice(0, 2500)]);
     }
 
-    // ---------- B-35: harness/unity.mjs gate and build take machine:heavy ----------
+    // ---------- B-35: harness/engines/unity/unity.mjs gate and build take machine:heavy ----------
     if (process.platform === 'win32') {
-      report('B-35: harness/unity.mjs gate and build run the editor under machine:heavy (skipped on Windows: the stand-in editor is a POSIX script)', true, '');
+      report('B-35: harness/engines/unity/unity.mjs gate and build run the editor under machine:heavy (skipped on Windows: the stand-in editor is a POSIX script)', true, '');
     } else {
       const proj = 'game/unity2601';
       write(`${proj}/ProjectSettings/ProjectVersion.txt`, 'm_EditorVersion: 6000.3.1f1\n');
@@ -206,16 +206,16 @@ else console.log('[build] PASS stand-in');
       const releaseF = path.join(tmpRoot, `release-2601m-${process.pid}`);
       fs.rmSync(releaseF, { force: true });
       const h = holder(120000 * SLOW, 'holder-2601m', releaseF); // lives until released, not for a fixed time
-      const busyBuild = run(dir, `node harness/unity.mjs build ${proj}`, { ...uenv, STUDIO_HEAVY_WAIT_MIN: '0.02' });
-      const busyGate = run(dir, `node harness/unity.mjs gate ${proj}`, { ...uenv, STUDIO_HEAVY_WAIT_MIN: '0.02' });
+      const busyBuild = run(dir, `node harness/engines/unity/unity.mjs build ${proj}`, { ...uenv, STUDIO_HEAVY_WAIT_MIN: '0.02' });
+      const busyGate = run(dir, `node harness/engines/unity/unity.mjs gate ${proj}`, { ...uenv, STUDIO_HEAVY_WAIT_MIN: '0.02' });
       const ranWhileBusy = seen();
       fs.writeFileSync(releaseF, 'go'); // both busy runs are done: let the holder end
       h.gone();
-      const build = run(dir, `node harness/unity.mjs build ${proj}`, uenv);
-      const gate = run(dir, `node harness/unity.mjs gate ${proj}`, uenv);
+      const build = run(dir, `node harness/engines/unity/unity.mjs build ${proj}`, uenv);
+      const gate = run(dir, `node harness/engines/unity/unity.mjs gate ${proj}`, uenv);
       const lines = seen();
       const tok = (l) => l.split(' ').pop();
-      guard('B-35: harness/unity.mjs build and gate run the editor under machine:heavy: beside a live holder they don\'t start the editor and exit 3 naming the holder; free, the editor sees STUDIO_HEAVY_HELD, and gate holds one slot for Edit Mode and Play Mode (2.60.0: agent-run editor builds and tests ran beside a full verify)', () => [
+      guard('B-35: harness/engines/unity/unity.mjs build and gate run the editor under machine:heavy: beside a live holder they don\'t start the editor and exit 3 naming the holder; free, the editor sees STUDIO_HEAVY_HELD, and gate holds one slot for Edit Mode and Play Mode (2.60.0: agent-run editor builds and tests ran beside a full verify)', () => [
         h.up && busyBuild.status === 3 && /did not start/.test(out(busyBuild)) && /holder-2601m/.test(out(busyBuild)) && busyGate.status === 3 && /did not run/.test(out(busyGate)) && ranWhileBusy.length === 0
           && build.status === 0 && gate.status === 0 && lines.length === 3 && lines.every((l) => /machine-heavy-1\.lock:\d+$/.test(l))
           && lines[1].startsWith('tests EditMode') && lines[2].startsWith('tests PlayMode') && tok(lines[1]) === tok(lines[2]),

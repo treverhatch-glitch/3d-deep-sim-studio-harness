@@ -18,7 +18,8 @@ export async function selftest330L({ dir, report, tmpRoot }) {
   const H = (f) => import(pathToFileURL(path.join(dir, 'harness', f)).href);
 
   // ---- the strings ----
-  const { unityQuarantineFilter, unsafeQuarantineNames, quarantineEnv } = await H('engine-quarantine.mjs');
+  const { quarantineEnv } = await H('engine-quarantine.mjs');
+  const { unityQuarantineFilter, unsafeQuarantineNames } = await H('engines/unity/quarantine-filter.mjs');
   const { unityFilterArg } = await H('unity-train.mjs');
   const mixed = ['Game.Tests.B', 'Game.Tests.A', 'x;y', 'say "hi"', 'two\nlines', 'Game.Tests.A'];
   const env2 = quarantineEnv(T, 'unity', ['Game.Tests.B', 'Game.Tests.A']);

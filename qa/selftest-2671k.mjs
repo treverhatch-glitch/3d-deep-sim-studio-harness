@@ -55,7 +55,7 @@ export async function selftest2671K({ dir, run, report, tmpRoot }) {
       const f = path.join(T, 'probe-direct.mjs');
       fs.writeFileSync(f, `import fs from 'node:fs';
 import path from 'node:path';
-import { seedLibrary, saveLibrary, cacheKey } from ${u('harness/unity-cache.mjs')};
+import { seedLibrary, saveLibrary, cacheKey } from ${u('harness/engines/unity/cache.mjs')};
 const env = { ...process.env, STUDIO_UNITY_LIBRARY_CACHE: ${JSON.stringify(cacheDir)} };
 const [a, b, c] = ${JSON.stringify([a, b, c])};
 const coldB = seedLibrary(b, { env }).status;
@@ -115,9 +115,9 @@ else fs.writeFileSync(at('-testResults'), '<test-run total="2" passed="2" failed
     const seen = () => { try { return fs.readFileSync(seenF, 'utf8').trim().split('\n').filter(Boolean).map((l) => { const [what, lane, held, at] = l.split(' '); return { what, lane, held, at: Number(at) }; }); } catch { return []; } };
     const reset = () => { fs.rmSync(seenF, { force: true }); for (const p of ['EditMode', 'PlayMode']) fs.rmSync(path.join(T, `plan-${p}.json`), { force: true }); };
     const plan = (platform, steps) => fs.writeFileSync(path.join(T, `plan-${platform}.json`), JSON.stringify(steps));
-    const gate = (p, env = {}) => run(dir, `node harness/unity.mjs gate "${p}"`, { ...uenv, ...env });
+    const gate = (p, env = {}) => run(dir, `node harness/engines/unity/unity.mjs gate "${p}"`, { ...uenv, ...env });
     const cacheRootDir = path.join(dir, '.studio', 'unity-cache');
-    const keyOf = (p) => { const r = run(dir, `node harness/unity-cache.mjs status "${p}" --json`, uenv); try { return JSON.parse(String(r.stdout).trim().split('\n').pop()).key; } catch { return null; } };
+    const keyOf = (p) => { const r = run(dir, `node harness/engines/unity/cache.mjs status "${p}" --json`, uenv); try { return JSON.parse(String(r.stdout).trim().split('\n').pop()).key; } catch { return null; } };
 
     // ---------- (a) through the gate: seeded then reused; keyed; concurrent safety ----------
     {

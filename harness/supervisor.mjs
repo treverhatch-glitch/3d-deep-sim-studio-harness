@@ -996,9 +996,9 @@ async function main(argv) {
     await import('./studio-passes.mjs').then(({ timedPasses }) => timedPasses({ since: state.startedAt, last: (state.timed ||= {}), dryRun: opts.dryRun, deps: { step: (label, fn) => boundedStep(label, fn, { state }) } })).catch((err) => console.error(`[supervisor] timed passes: ${err?.message || err}`));
     // The self-repair loop's pass (harness/workaround.mjs): hand-edited records, supervisor restarts, killed launchers, harness tasks and
     // their "maybe fixed" marks; throttled to STUDIO_WORKAROUND_SCAN_MIN (10).
-    // The editor service's queue (harness/editor-service.mjs): off unless engines.<x>.service.check; started, never awaited (a compile
+    // The editor service's queue (harness/engines/editor.mjs): off unless engines.<x>.service.check; started, never awaited (a compile
     // can take minutes), and skipped while that engine's train runs.
-    if (!opts.dryRun) { try { (await import('./editor-service.mjs')).editorServicePass({ background: true }); } catch { /* off or broken: never a crash */ } }
+    if (!opts.dryRun) { try { (await (await import('./engines/editor.mjs')).editorOf().service()).editorServicePass({ background: true }); } catch { /* off or broken: never a crash */ } }
     await boundedStep('workaround', () => import('./workaround.mjs').then(({ workaroundPass }) => workaroundPass({})), { state }).catch(() => {});
     // The train daemon (harness/train-daemon.mjs, STUDIO_TRAIN_AUTO): a train starts, detached, when lanes are ready and the machine has
     // room for a verify; never two at once, never while halted or winding down.
@@ -1011,7 +1011,7 @@ async function main(argv) {
     if (r.stop) { finish(r.why[0]); return; }
     // 2.86: new harness code installed? Said once; restarts at this quiet point (no step still running) when it may.
     let editorBusy = false;
-    try { editorBusy = Boolean((await import('./editor-service.mjs')).editorServiceBusy?.()); } catch {}
+    try { editorBusy = Boolean((await (await import('./engines/editor.mjs')).editorOf().service()).editorServiceBusy?.()); } catch {}
     const cc = codeChangePass(state, { installed: codeStamp({ root: REPO_ROOT }), how: restartPlan, argv, idle: stepsInFlight() === 0 && !editorBusy });
     if (cc.first || cc.restart) save();
     if (cc.restart) {

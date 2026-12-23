@@ -1,5 +1,5 @@
 // Writes studio-build.json beside every standalone player: whether it is a development build, and of what version.
-// The harness's smoke run (harness/unity-smoke.mjs) reads it to choose its contract: a development build is driven through
+// The harness's smoke run (harness/engines/unity/smoke.mjs) reads it to choose its contract: a development build is driven through
 // the playthrough bridge, a release build only runs its read-only tour and is checked for doors left open.
 using System;
 using System.IO;

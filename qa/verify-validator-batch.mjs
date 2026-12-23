@@ -65,8 +65,8 @@ async function main() {
   process.env.STUDIO_UNITY = SELF;
   // The memory floor is the owner's setting for real editors; the stand-in needs none (an unknown figure still refuses).
   process.env.STUDIO_UNITY_MIN_FREE_GB = '0';
-  const service = { ...await import('../harness/editor-service.mjs'), ...await import('../harness/editor-client.mjs') };
-  const { declaredValidators, headlessArgs, judgeBatch, runValidatorBatch, runValidatorBatchSync } = await import('../harness/unity-validator-batch.mjs');
+  const service = { ...await import('../harness/engines/unity/editor-service.mjs'), ...await import('../harness/engines/unity/editor-client.mjs') };
+  const { declaredValidators, headlessArgs, judgeBatch, runValidatorBatch, runValidatorBatchSync } = await import('../harness/engines/unity/validator-batch.mjs');
   // Until editor-service.mjs lists the kind, its client refuses it: the wiring adds this one word.
   const wired = service.KINDS.includes('validate-batch');
   const refusedUnwired = wired || (await service.sendRequest('unity', 'validate-batch', {}, { root: TMP })).why.includes('unknown request kind');
@@ -144,7 +144,7 @@ async function main() {
   });
   await check('VB-08 the command line and the synchronous call give the same verdicts; an id that is not one is refused', async () => {
     const p = make({ verdicts: V });
-    const cli = spawnSync(process.execPath, [path.join(REPO, 'harness', 'unity-validator-batch.mjs'), '--dir', p.dir, '--root', p.root, '--ids', 'one,two'],
+    const cli = spawnSync(process.execPath, [path.join(REPO, 'harness', 'engines', 'unity', 'validator-batch.mjs'), '--dir', p.dir, '--root', p.root, '--ids', 'one,two'],
       { encoding: 'utf8', windowsHide: true, timeout: 60000 });
     const j = JSON.parse(cli.stdout);
     const sync = runValidatorBatchSync({ dir: p.dir, root: p.root, ids: ['one'], timeoutMs: 20000 });

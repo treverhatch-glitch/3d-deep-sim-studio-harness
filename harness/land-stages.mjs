@@ -7,29 +7,27 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { unityStaticStage } from './unity-craft.mjs';
-import { csharpSyntax } from './pipelines/unity-validation/adapters/unity-csharp-syntax.mjs';
 import { protectedAtLand } from './base-judge.mjs';
-import { build, dotnetBin, runSim, runUnityTests, simPurity, unityAllowEmpty } from './unity.mjs';
 import { git, onPath } from './helpers.mjs';
 import { goldenEdits, GOLDEN, rulesNotGreen, skipsMore, takenAway } from './land-kept.mjs';
 import { holdoutStage } from './holdout-land.mjs';
 import { JUDGES, simGate } from './sim-gates.mjs';
-import { writeMissingMetas } from './unity-meta.mjs';
-import { runValidatorBatchSync } from './unity-validator-batch.mjs';
+import { editorOf } from './engines/editor.mjs';
+import { projectOf } from './engines/project.mjs';
 
 const some = (list, n = 5) => `${list.slice(0, n).join('; ')}${list.length > n ? `; and ${list.length - n} more` : ''}`;
 
 function staticStage(at) {
   const { root, dir } = at;
-  const syntax = csharpSyntax(dir).problems.map((x) => `${x.file}:${x.line} ${x.what}`);
-  const bare = writeMissingMetas(dir, { check: true })
+  const syntax = projectOf().syntax(dir).problems.map((x) => `${x.file}:${x.line} ${x.what}`);
+  const bare = projectOf().writeIds(dir, { check: true })
     .map((f) => `${f} has no .meta: every machine would give it another guid (open the project in the editor once, or `
-      + 'node harness/unity-meta.mjs <project>, and commit it)');
+      + 'node harness/engines/unity/meta.mjs <project>, and commit it)');
   for (const x of goldenEdits(at)) at.review.push(x);
   const refused = at.base === at.head ? '' : protectedAtLand({ code: root, dir: at.tree, main: root, base: at.base });
   if (refused) return { ok: false, why: refused };
-  const problems = [...takenAway(at), ...simPurity(dir).problems, ...syntax, ...bare, ...unityStaticStage(dir, { root }).problems];
+  const { purity, stage } = editorOf().statics;
+  const problems = [...takenAway(at), ...purity(dir).problems, ...syntax, ...bare, ...stage(dir, { root }).problems];
   return { ok: !problems.length, why: some(problems) };
 }
 
@@ -37,7 +35,7 @@ function staticStage(at) {
 function targetSim({ dir, base, head }) {
   const go = (commit) => git(dir, 'checkout', '-q', '-f', '--detach', commit).status === 0;
   try {
-    const r = go(base) ? runSim(dir, { log: () => {} }) : null;
+    const r = go(base) ? editorOf().sim(dir, { log: () => {} }) : null;
     return r?.total ? { total: r.total, passed: r.passed, skipped: r.skipped } : null;
   } finally { if (!go(head)) throw new Error(`the worktree could not go back to ${head}`); }
 }
@@ -49,8 +47,8 @@ function simStage(at) {
     if (!why) return { skipped: true, why: 'the rules check of this tree is green' };
     at.log(`[land] STUDIO_RULES_GREEN is not honoured: ${why}; the rules run`);
   }
-  if (!onPath(dotnetBin())) return { skipped: true, why: 'no .NET SDK here: Edit Mode runs the sim\'s tests in the editor' };
-  const r = runSim(dir, { log: () => {} });
+  if (!onPath(editorOf().dotnet())) return { skipped: true, why: 'no .NET SDK here: Edit Mode runs the sim\'s tests in the editor' };
+  const r = editorOf().sim(dir, { log: () => {} });
   if (!r.ok) return { ok: false, total: r.total, why: some(r.problems || []) };
   at.counts.sim = { total: r.total, passed: r.passed, skipped: r.skipped };
   const more = skipsMore(at, 'sim', at.counts.sim, () => targetSim(at));
@@ -72,7 +70,7 @@ function simStage(at) {
 
 /** The first editor start on this commit: the project imports, its scripts compile and every C# validator answers. */
 function validatorStage({ root, engine, dir, env }) {
-  const r = runValidatorBatchSync({ dir, root, engine, env });
+  const r = editorOf().validators({ dir, root, engine, env });
   if (!r.ran) {
     const kind = /error CS\d+/.test(r.why) ? 'red' : /did not start|busy/.test(r.why) ? 'refused' : 'error';
     return { ok: false, kind, why: kind === 'red' ? r.why : `the C# validators did not run: ${r.why}` };
@@ -87,8 +85,8 @@ function tests(at, platform, extraArgs) {
   if (at.quarantine && named) at.log('[quarantine] not honoured: this run already has a -testFilter');
   else if (at.quarantine) at.log('[quarantine] honoured');
   const args = at.quarantine && !named ? [...extraArgs, '-testFilter', at.quarantine] : extraArgs;
-  const allowEmpty = unityAllowEmpty(platform, { root: at.root });
-  const r = runUnityTests(at.dir, platform, { extraArgs: args, allowEmpty, heavyRoot: at.root, log: at.log });
+  const allowEmpty = editorOf().tests.allowEmpty(platform, { root: at.root });
+  const r = editorOf().tests.run(at.dir, platform, { extraArgs: args, allowEmpty, heavyRoot: at.root, log: at.log });
   const failures = (r.results?.failures || []).map((f) => f.name);
   if (!r.ok) return { ok: false, ...(r.busy ? { kind: 'refused' } : {}), total: r.results?.total, failures, why: some(r.problems || []) };
   const { total = 0, passed = 0, skipped = 0 } = r.results || {};
@@ -114,8 +112,8 @@ function playStage(at) {
 }
 
 function buildStage(at) {
-  const r = build(at.dir, at.cfg.landBuild, { env: at.env, heavyRoot: at.root, log: at.log });
-  at.log(`[post-land] build ${r.ok ? 'green' : 'red'}`);
+  const r = editorOf().build(at.dir, at.cfg.landBuild, { env: at.env, heavyRoot: at.root, log: at.log });
+  at.log(`[post-land] editorOf().build ${r.ok ? 'green' : 'red'}`);
   const output = r.out && path.resolve(at.dir, at.cfg.landBuild === 'windows' ? 'Build/Windows/Game.exe' : 'Build/WebGL/index.html');
   return { ok: r.ok, why: some(r.problems || []), ...(r.ok ? { output } : {}) };
 }

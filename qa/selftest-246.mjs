@@ -11,7 +11,7 @@ import { importInDirOf, out } from './kit.mjs';
 export async function selftest246({ dir, run, report, tmpRoot }) {
   const imp = importInDirOf(dir);
   const env = { STUDIO_PRODUCER_NAME: 'prod-1', STUDIO_REFILL_WAKE: 'off', STUDIO_TASK_BUDGET: 'off' };
-  const u = await imp('harness/unity.mjs');
+  const u = await imp('harness/engines/unity/unity.mjs');
 
   // 1. Purity: the shipped template is clean; each planted fault is named; comments and strings don't count.
   const tpl = path.join(dir, 'engine/_unity');
@@ -51,8 +51,8 @@ export async function selftest246({ dir, run, report, tmpRoot }) {
   report('2.46.0: STUDIO_UNITY_PIN accepts the project\'s version or its prefix (6000.3), refuses another (6000.0) with why an upgrade is a decision, and notes when no pin is set', pinOk.ok && !pinBad.ok && /STUDIO_UNITY_PIN is 6000\.0/.test(pinBad.why) && pinNone.ok && /no STUDIO_UNITY_PIN/.test(pinNone.note), JSON.stringify({ pinOk, pinBad, pinNone }));
 
   // 3b. Playable builds: the targets it knows, and a clear message without the editor.
-  const b1 = run(dir, 'node harness/unity.mjs build engine/_unity --target ps5', env);
-  const b2 = run(dir, 'node harness/unity.mjs build engine/_unity --target web', { ...env, STUDIO_UNITY: path.join(tmpRoot, 'no-unity-246') });
+  const b1 = run(dir, 'node harness/engines/unity/unity.mjs build engine/_unity --target ps5', env);
+  const b2 = run(dir, 'node harness/engines/unity/unity.mjs build engine/_unity --target web', { ...env, STUDIO_UNITY: path.join(tmpRoot, 'no-unity-246') });
   report('2.46.0: npm run engine:build knows web and windows, refuses another target, and without the editor says to set STUDIO_UNITY and install the platform module', b1.status !== 0 && /unknown build target "ps5"/.test(out(b1)) && b2.status !== 0 && /STUDIO_UNITY/.test(out(b2)) && /WebGL build also needs that platform's module/.test(out(b2)) && fs.existsSync(path.join(tpl, 'Assets/Editor/StudioBuild.cs')), `${out(b1)}\n${out(b2)}`);
 
   // 4. A Unity engine track starts from engine/_unity: the pure sim, the .NET tools, the editor-free parity.
@@ -64,8 +64,8 @@ export async function selftest246({ dir, run, report, tmpRoot }) {
   const track = (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'engine/tin-moon/engine.json'), 'utf8')); } catch { return {}; } })();
   const tasks = JSON.parse(run(dir, 'node harness/task.mjs list', env).stdout || '{"backlog":[]}').backlog.filter((t) => t.role === 'engine-porter');
   const par = run(dir, 'node qa/parity.mjs', env);
-  const purity = run(dir, 'node harness/unity.mjs purity', env);
-  report('2.46.0: npm run engine -- start unity copies engine/_unity (pure sim, .NET test and parity projects, no build folders), records the editor gate and the editor-free parity command, queues the port into Assets/Sim, and parity waits while the sim is still the template', st.status === 0 && track.engine === 'unity' && track.gate === 'node harness/unity.mjs gate engine/tin-moon' && /dotnet run --project engine\/tin-moon\/tools\/SimCli -- parity \{seeds\}/.test(track.parity?.command || '') && fs.existsSync(path.join(dir, 'engine/tin-moon/Assets/Sim/Sim.cs')) && fs.existsSync(path.join(dir, 'engine/tin-moon/tools/SimTests/SimTests.csproj')) && !fs.existsSync(path.join(dir, 'engine/tin-moon/Library')) && tasks.some((t) => /Assets\/Sim\/ \(pure C#: npm run engine:sim must pass\)/.test(t.title)) && /SKIP the port in engine\/tin-moon\/ is still the template/.test(out(par)) && purity.status === 0 && /PASS sim purity/.test(out(purity)), `${out(st)}\n${JSON.stringify(track)}\n${JSON.stringify(tasks.map((t) => t.title))}\n${out(par)}\n${out(purity)}`);
+  const purity = run(dir, 'node harness/engines/unity/unity.mjs purity', env);
+  report('2.46.0: npm run engine -- start unity copies engine/_unity (pure sim, .NET test and parity projects, no build folders), records the editor gate and the editor-free parity command, queues the port into Assets/Sim, and parity waits while the sim is still the template', st.status === 0 && track.engine === 'unity' && track.gate === 'node harness/engines/unity/unity.mjs gate engine/tin-moon' && /dotnet run --project engine\/tin-moon\/tools\/SimCli -- parity \{seeds\}/.test(track.parity?.command || '') && fs.existsSync(path.join(dir, 'engine/tin-moon/Assets/Sim/Sim.cs')) && fs.existsSync(path.join(dir, 'engine/tin-moon/tools/SimTests/SimTests.csproj')) && !fs.existsSync(path.join(dir, 'engine/tin-moon/Library')) && tasks.some((t) => /Assets\/Sim\/ \(pure C#: npm run engine:sim must pass\)/.test(t.title)) && /SKIP the port in engine\/tin-moon\/ is still the template/.test(out(par)) && purity.status === 0 && /PASS sim purity/.test(out(purity)), `${out(st)}\n${JSON.stringify(track)}\n${JSON.stringify(tasks.map((t) => t.title))}\n${out(par)}\n${out(purity)}`);
 
   // 4b. The web game keeps growing while it is ported: the port follows a pinned commit, parity compares with that
   // pin (not the live rules), the web changes since it are listed and queued as port tasks, and the brief shows the lag.

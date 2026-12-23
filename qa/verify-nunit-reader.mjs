@@ -35,7 +35,7 @@ const ODD = `<test-run result='Failed' total='2' passed='1' failed='1'>
 </test-case>
 </test-run>`;
 
-const { parseNUnit } = await load('harness/unity.mjs');
+const { parseNUnit } = await load('harness/engines/unity/unity.mjs');
 const gate = await load('harness/unity-gate.mjs');
 const { failingTests } = await load('harness/test-names.mjs');
 const { engineTimeouts } = await load('harness/timeout-rerun.mjs');

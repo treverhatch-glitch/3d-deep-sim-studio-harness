@@ -20,7 +20,7 @@ async function check(id, fn) {
 const imp = (rel) => import(pathToFileURL(path.join(REPO, rel)).href);
 
 await check('PR15-01 flag builder rejects -noUpm (INV-UT1.2) and never emits Step 5 noise flags', async () => {
-  const { buildUnityBatchArgs, assertSafeUnityArgs, DROPPED_STEP5_FLAGS } = await imp('harness/unity-warm-cache.mjs');
+  const { buildUnityBatchArgs, assertSafeUnityArgs, DROPPED_STEP5_FLAGS } = await imp('harness/engines/unity/warm-cache.mjs');
   const args = buildUnityBatchArgs({ projectPath: '/proj', platform: 'PlayMode', resultsFile: '/out.xml' });
   let threw = false;
   try { buildUnityBatchArgs({ projectPath: '/proj', extraArgs: ['-noUpm'] }); } catch (e) { threw = e.code === 'EFORBIDDEN_UNITY_FLAG'; }
@@ -55,7 +55,7 @@ function studio(name) {
 }
 
 await check('PR15-02 no function shares a Library folder between copies; removing a copy never follows a link into the shared cache', async () => {
-  const m = await imp('harness/unity-warm-cache.mjs');
+  const m = await imp('harness/engines/unity/warm-cache.mjs');
   const { reconcileCopies } = await imp('harness/janitor-copies.mjs');
   const s = studio('links');
   const cache = path.join(TMP, 'shared-cache');
@@ -73,7 +73,7 @@ await check('PR15-02 no function shares a Library folder between copies; removin
 });
 
 await check('PR15-05 a warm copy moves to another commit only when it is clean and nobody holds it, and a git failure is said', async () => {
-  const { prepareWarmWorktree: prep } = await imp('harness/unity-warm-cache.mjs');
+  const { prepareWarmWorktree: prep } = await imp('harness/engines/unity/warm-cache.mjs');
   const s = studio('move');
   const go = (o = {}) => prep({ root: s.root, dir: s.dir, targetRef: s.tip, ...o });
   const first = s.head();
@@ -98,7 +98,7 @@ await check('PR15-05 a warm copy moves to another commit only when it is clean a
 
 await check('PR15-06 the lane rules ask the same limits: maxWarmWorktrees 0 lets a landed warm lane go', async () => {
   const { laneFacts, laneRemoval } = await imp('harness/engine-clean.mjs');
-  const { markWarmWorktree } = await imp('harness/unity-warm-cache.mjs');
+  const { markWarmWorktree } = await imp('harness/engines/unity/warm-cache.mjs');
   const s = studio('limits');
   markWarmWorktree(s.dir, { root: s.root });
   const ask = () => laneFacts({ root: s.root, engine: 'unity', task: 'T-5', dir: s.dir, events: [] });
@@ -112,7 +112,7 @@ await check('PR15-06 the lane rules ask the same limits: maxWarmWorktrees 0 lets
 });
 
 await check('PR15-03 warm persistent worktree reuses Library/ in place and survives PR-02 post-land / janitor cleanup', async () => {
-  const { prepareWarmWorktree, unmarkWarmWorktree, WARM_MARKER } = await imp('harness/unity-warm-cache.mjs');
+  const { prepareWarmWorktree, unmarkWarmWorktree, WARM_MARKER } = await imp('harness/engines/unity/warm-cache.mjs');
   const { laneRemoval } = await imp('harness/engine-clean.mjs');
   const wt = path.join(TMP, 'warm-wt');
   fs.mkdirSync(path.join(wt, 'Library', 'ScriptAssemblies'), { recursive: true });
@@ -131,7 +131,7 @@ await check('PR15-03 warm persistent worktree reuses Library/ in place and survi
 });
 
 await check('PR15-04 STUDIO_UNITY_ONE_EDITOR stays off by default, unity-mcp disabled, and trim toggles have rollback switches', async () => {
-  const { unityTrimConfig } = await imp('harness/unity-warm-cache.mjs');
+  const { unityTrimConfig } = await imp('harness/engines/unity/warm-cache.mjs');
   const root = path.join(TMP, 'trim-cfg');
   fs.mkdirSync(path.join(root, 'studio'), { recursive: true });
   const def = unityTrimConfig(root);
@@ -141,7 +141,7 @@ await check('PR15-04 STUDIO_UNITY_ONE_EDITOR stays off by default, unity-mcp dis
   const off = unityTrimConfig(root);
   const plugins = JSON.parse(fs.readFileSync(path.join(REPO, 'studio', 'plugins.json'), 'utf8')).plugins || [];
   const mcp = plugins.find((p) => p.id === 'unity-mcp');
-  const unitySrc = fs.readFileSync(path.join(REPO, 'harness', 'unity.mjs'), 'utf8');
+  const unitySrc = fs.readFileSync(path.join(REPO, 'harness', 'engines', 'unity', 'unity.mjs'), 'utf8');
   const oneEditorOptInOnly = /const oneEditor = isOn\(env\.STUDIO_UNITY_ONE_EDITOR\)/.test(unitySrc);
   return {
     ok: def.warmWorktree === true

@@ -11,8 +11,8 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import phase2, { isEndpoint } from '../harness/config-schemas/unity-phase2.mjs';
-import { acceleratorEndpoint } from '../harness/unity-accelerator.mjs';
-import { manifestRules, mcpVerdict } from '../harness/unity-mcp-guard.mjs';
+import { acceleratorEndpoint } from '../harness/engines/unity/accelerator.mjs';
+import { manifestRules, mcpVerdict } from '../harness/engines/unity/mcp-guard.mjs';
 import { checker, laneKit } from './verify-v4-10-save-migration.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -36,7 +36,7 @@ function settings() {
     && !phase2.validate({ engines: { unity: { mcp: { enabled: true } } } }).length, v);
 }
 
-/** harness/unity.mjs in a copy of the harness whose studio sets the endpoint: what two work copies of a project get. */
+/** harness/engines/unity/unity.mjs in a copy of the harness whose studio sets the endpoint: what two work copies of a project get. */
 async function wiring() {
   const kit = path.join(T, 'kit');
   for (const d of ['harness', 'scripts', 'package.json']) fs.cpSync(path.join(ROOT, d), path.join(kit, d), { recursive: true });
@@ -45,7 +45,7 @@ async function wiring() {
   const endpoint = `127.0.0.1:${server.address().port}`;
   write(path.join(kit, 'studio/game.json'), JSON.stringify({ engines: { unity: { accelerator: { endpoint } } } }));
   for (const c of ['one', 'two']) write(path.join(T, c, 'ProjectSettings/ProjectVersion.txt'), 'm_EditorVersion: 6000.3.0f1\n');
-  const code = `import { accelerator } from ${JSON.stringify(pathToFileURL(path.join(kit, 'harness/unity.mjs')).href)};
+  const code = `import { accelerator } from ${JSON.stringify(pathToFileURL(path.join(kit, 'harness/engines/unity/unity.mjs')).href)};
     const [a, b] = ${JSON.stringify([path.join(T, 'one'), path.join(T, 'two')])};
     const env = {};
     console.log('OUT' + JSON.stringify({ one: accelerator(a, { env }), two: accelerator(b, { env }), off: accelerator(a, { env: { STUDIO_UNITY_ACCELERATOR: 'off' } }),

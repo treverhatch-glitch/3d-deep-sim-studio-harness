@@ -78,10 +78,10 @@ export function gatesFor(slug, gameDir) {
   // 2.46.0: a Unity project. The sim's checks run anywhere (.NET); the editor's tests need Unity and a licence
   // on the machine, so they start optional: make them required where every machine running checks has the editor.
   if (has('ProjectSettings/ProjectVersion.txt')) {
-    if (has('Assets/Sim')) add('sim-purity', `node harness/unity.mjs purity ${root}`);
-    if (has('tools/SimTests')) add('sim', `node harness/unity.mjs sim ${root}`);
-    add('unity-editmode', `node harness/unity.mjs gate ${root} --platform EditMode`, false);
-    add('unity-playmode', `node harness/unity.mjs gate ${root} --platform PlayMode`, false);
+    if (has('Assets/Sim')) add('sim-purity', `node harness/engines/unity/unity.mjs purity ${root}`);
+    if (has('tools/SimTests')) add('sim', `node harness/engines/unity/unity.mjs sim ${root}`);
+    add('unity-editmode', `node harness/engines/unity/unity.mjs gate ${root} --platform EditMode`, false);
+    add('unity-playmode', `node harness/engines/unity/unity.mjs gate ${root} --platform PlayMode`, false);
   }
   for (const k of ['e2e', 'test:e2e']) if (s[k]) add('e2e', run(k), false);
   if (s.lint) add('lint', run('lint'), false);

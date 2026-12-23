@@ -12,10 +12,10 @@ import { readJson } from '../../fsafe.mjs';
 import { isSoundFile } from '../../audio-gate.mjs';
 import { readState, unverifiedLanes } from '../../two-phase-state.mjs';
 import { visualConfig } from '../../visual-post.mjs';
-import { graphicsOf, projectOf } from './adapters/unity-paths.mjs';
+import { pipelineAdapters } from '../../engines/pipelines.mjs';
 
 const MAX_FILES = 200;
-const ADAPTERS = Object.freeze([{ id: 'unity', graphicsOf, projectOf }]);
+const adapters = () => Object.entries(pipelineAdapters('visualPaths')).map(([id, a]) => ({ id, ...a }));
 const gameOf = (root) => readJson(path.join(root, 'studio', 'game.json'), null) || {};
 
 /** Is a capture report of this commit? */
@@ -55,7 +55,7 @@ const joined = (a, b) => [...new Set([...a, ...b])].slice(0, MAX_FILES);
 export function visualRequest({ root, engine, repo, to, paths, hit = false, tasks = [], lanes = null, verdict = null, waiting = null }) {
   if (!visualConfig(root).postLand) return null;
   const engineCfg = gameOf(root).engines?.[engine] || {};
-  const found = ADAPTERS.map((a) => {
+  const found = adapters().map((a) => {
     const graphics = a.graphicsOf(paths, engineCfg);
     const sound = paths.filter(isSoundFile);
     const project = graphics.length || sound.length ? a.projectOf(repo, to, [...graphics, ...sound]) : null;

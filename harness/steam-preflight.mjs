@@ -16,8 +16,8 @@ import { sha256Hex } from './helpers.mjs';
 import { parseImageSize } from './image-size.mjs';
 import { decodePng } from './png.mjs';
 import { projectDirOf } from './pipelines/lane-hardware/lifecycle.mjs';
-import { projectFiles } from './pipelines/unity-validation/adapters/unity-docs.mjs';
-import { loadShotList } from './unity-capture.mjs';
+import { playerOf } from './engines/player.mjs';
+import { projectOf } from './engines/project.mjs';
 
 const STORE_KEYS = ['cloud', 'achievements', 'gameplayCapture', 'liveAi'];
 const MIN_SHOTS = 5;
@@ -120,7 +120,7 @@ const SAVES = /\.Save\w*\s*\(|\b\w*(?:Sim|Game|State)Save\w*\.Write\s*\(/;
 const LOADS = /\.Load\w*\s*\(|\b\w*(?:Sim|Game|State)Save\w*\.Read\s*\(/;
 
 function roundTripRow({ project }) {
-  const found = (project ? projectFiles(project, ['.cs']) : []).filter((f) => /(^|\/)Tests?\//.test(f)).find((f) => {
+  const found = (project ? projectOf().files(project, ['.cs']) : []).filter((f) => /(^|\/)Tests?\//.test(f)).find((f) => {
     const code = liveCs(codeOf(path.join(project, f)));
     return /\[\s*(?:Unity)?Test\b/.test(code) && SAVES.test(code) && LOADS.test(code);
   });
@@ -172,7 +172,7 @@ function screenshotRow({ root, packageDir }) {
   const id = 'screenshots';
   const dir = path.join(packageDir, 'screenshots');
   const names = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.png')).sort() : [];
-  const list = loadShotList(root);
+  const list = playerOf().capture.shots(root);
   const withUi = new Set((list.ok ? list.shots : []).filter((s) => s.ui === true).map((s) => `${s.preset}.png`));
   const why = names.length < MIN_SHOTS ? [`${names.length} pictures, ${MIN_SHOTS} are wanted`] : [];
   const seen = new Map();

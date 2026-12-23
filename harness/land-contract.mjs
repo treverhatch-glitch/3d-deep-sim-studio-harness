@@ -2,7 +2,7 @@
 /**
  * harness/land-contract.mjs — the versioned contract between the harness and a land script.
  * The harness puts STUDIO_* hints into the environment of a land command (harness/unity-train.mjs, harness/unity-gate.mjs,
- * harness/two-phase.mjs, harness/editor-service.mjs). A land script that does not read a hint leaves its feature dormant,
+ * harness/two-phase.mjs, harness/engines/unity/editor-service.mjs). A land script that does not read a hint leaves its feature dormant,
  * and nothing says so. CONTRACT lists every hint the harness sends, what the script should do when it is set, and the
  * speed or quality feature (harness/features-doctor.mjs, 1..14) it serves. A land script that reads a hint prints
  *   [land-contract] honours v1: NAME_A, NAME_B
