@@ -40,8 +40,8 @@ try {
   });
   if (process.platform !== 'linux') console.log(`SKIP ALIVE-03..05: an ended process that was not collected is a Linux case (this is ${process.platform})`);
   else {
-    // sh starts a child that ends at once, then becomes a program that never collects it: the child stays in state Z.
-    holder = spawn('/bin/sh', ['-c', '/bin/sh -c "exit 0" & echo $!; exec "$0" -e "setInterval(() => {}, 1000)"', process.execPath], { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true });
+    // sh starts a child that outlives it by half a second (one that ends at once is sometimes collected), then becomes a program that never collects it: the child stays in state Z.
+    holder = spawn('/bin/sh', ['-c', '/bin/sh -c "sleep 0.5" & echo $!; exec "$0" -e "setInterval(() => {}, 1000)"', process.execPath], { stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true });
     const zombie = Number(String(await new Promise((r) => { holder.stdout.once('data', r); })).trim());
     for (let i = 0; i < 100 && stateOf(zombie) !== 'Z'; i++) await nap(50);
     await nap(200);

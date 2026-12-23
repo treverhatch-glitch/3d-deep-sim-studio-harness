@@ -47,7 +47,7 @@ function studio(steam = STEAM) {
   write(path.join(root, 'studio/game.json'), JSON.stringify({ release: { steam } }));
   write(path.join(root, 'studio/world/visual-presets.json'),
     JSON.stringify({ presets: [...SHOTS.map((preset) => ({ preset, ui: false })), { preset: 'hud', ui: true }] }));
-  for (const f of ['Assets/Game/StudioSaveFile.cs', 'Assets/Game/GameDriver.Bridge.cs', 'Assets/Tests/PlayMode/SaveRoundTripTests.cs']) {
+  for (const f of ['Assets/Game/StudioSaveFile.cs', 'Assets/Game/StudioSaveSlots.cs', 'Assets/Game/GameDriver.Save.cs', 'Assets/Tests/PlayMode/SaveRoundTripTests.cs']) {
     write(path.join(project, f), template(f));
   }
   write(path.join(project, 'Assets/Game/Awards.cs'), UNLOCKS);
@@ -87,7 +87,8 @@ const change = (s, f, from, to) => {
   if (!was.includes(from)) throw new Error(`${f} has no ${from}`);
   write(at(s, f), was.replace(from, to));
 };
-const BRIDGE = 'Assets/Game/GameDriver.Bridge.cs';
+const SAVE = 'Assets/Game/GameDriver.Save.cs';
+const SLOTS = 'Assets/Game/StudioSaveSlots.cs';
 
 function rows() {
   const cloud = (c) => (s) => config(s, { ...STEAM, cloud: c });
@@ -96,19 +97,19 @@ function rows() {
     'no quota': [cloud({ paths: STEAM.cloud.paths }), /no cloud quota/],
     'the backup is left out': [cloud({ quotaMb: 1, paths: ['studio-saves/*.json'] }), /leave out studio-saves\/\*\.json\.bak/],
     'another folder': [cloud({ quotaMb: 1, paths: ['saves/*'] }), /leave out/],
-    'the code writes elsewhere': [(s) => change(s, BRIDGE, '"studio-saves"', '"slots"'), /leave out slots\/\*\.json/],
-    'another ending': [(s) => change(s, BRIDGE, 'slot + ".json"', 'slot + ".sav"'), /leave out studio-saves\/\*\.sav/],
-    'a path the text does not say': [(s) => change(s, BRIDGE, '"studio-saves"', 'Folder()'), /cannot be read/],
-    'no save code': [(s) => fs.rmSync(at(s, BRIDGE)), /no code that hands StudioSaveFile/],
+    'the code writes elsewhere': [(s) => change(s, SAVE, '"studio-saves"', '"slots"'), /leave out slots\/\*\.json/],
+    'another ending': [(s) => change(s, SLOTS, 'slot + ".json"', 'slot + ".sav"'), /leave out studio-saves\/\*\.sav/],
+    'a path the text does not say': [(s) => change(s, SAVE, '"studio-saves"', 'Folder()'), /cannot be read/],
+    'no save code': [(s) => fs.rmSync(at(s, SAVE)), /no code that hands StudioSaveFile/],
   });
   const named = studio();
-  change(named, BRIDGE, '"studio-saves"', 'Folder');
-  change(named, BRIDGE, 'static string SavePath', 'const string Folder = "studio-saves";\n        static string SavePath');
+  change(named, SAVE, '"studio-saves"', 'Folder');
+  change(named, SAVE, 'const float AutosaveSeconds', 'const string Folder = "studio-saves";\n        const float AutosaveSeconds');
   ok('STEAM-04: a const string names the folder as well', rowOf(named, 'cloud-save').status === 'ok', rowOf(named, 'cloud-save'));
   const test = 'Assets/Tests/PlayMode/SaveRoundTripTests.cs';
   harmed('STEAM-05: save-round-trip fails with no test that saves and loads the game', 'save-round-trip', 'fail', {
     'no test': [(s) => fs.rmSync(at(s, test)), /no test saves/],
-    'only the file writer is tested': [(s) => write(at(s, test), template('Assets/Tests/PlayMode/StudioSaveFileTests.cs')), /no test/],
+    'only the file writer is tested': [(s) => write(at(s, test), 'class T { [Test] public void F() { StudioSaveFile.Write(p, "{}", 1); StudioSaveFile.Read(p, x => x, out _); } }'), /no test/],
     'the test is a comment': [(s) => write(at(s, test), '// [Test] x.Save(); x.Load();'), /no test/],
   });
   const awards = 'Assets/Game/Awards.cs';

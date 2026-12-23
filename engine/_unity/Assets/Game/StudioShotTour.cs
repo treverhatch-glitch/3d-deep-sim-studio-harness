@@ -30,11 +30,10 @@ namespace Studio.Game
         int captureHeight = DefaultHeight;
         readonly List<GameObject> helperObjects = new List<GameObject>();
 
-#if !SHIP_BUILD // no flag starts the tour in the store build
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-#endif
         static void AutoBoot()
         {
+#if !SHIP_BUILD // no flag starts the tour in the store build
             string dir = Arg("-sliceShotTour", null);
             if (string.IsNullOrEmpty(dir)) return;
             var go = new GameObject("StudioShotTour");
@@ -46,6 +45,7 @@ namespace Studio.Game
             runner.nightFlag = HasFlag("-sliceShotNight");
             if (int.TryParse(Arg("-studioTourWidth", ""), out var w) && w >= 64) runner.captureWidth = w;
             if (int.TryParse(Arg("-studioTourHeight", ""), out var h) && h >= 64) runner.captureHeight = h;
+#endif
         }
 
         static bool HasFlag(string name)

@@ -154,28 +154,23 @@ namespace Studio.Sim
             return sb.Append('"').ToString();
         }
 
-        static readonly Dictionary<Type, FieldInfo[]> known = new Dictionary<Type, FieldInfo[]>();
-
-        /// <summary>The public instance fields of a class, by name.</summary>
-        static FieldInfo[] FieldsOf(Type type)
+        /// <summary>The public instance fields of a class, by name. known: what this one read or write has looked up already.</summary>
+        static FieldInfo[] FieldsOf(Type type, Dictionary<Type, FieldInfo[]> known)
         {
-            lock (known)
-            {
-                if (known.TryGetValue(type, out var found)) return found;
-                found = type.GetFields(BindingFlags.Public | BindingFlags.Instance);
-                Array.Sort(found, (a, b) => string.CompareOrdinal(a.Name, b.Name));
-                return known[type] = found;
-            }
+            if (known.TryGetValue(type, out var found)) return found;
+            found = type.GetFields(BindingFlags.Public | BindingFlags.Instance);
+            Array.Sort(found, (a, b) => string.CompareOrdinal(a.Name, b.Name));
+            return known[type] = found;
         }
 
         public static string Write(object o)
         {
             var sb = new StringBuilder(1024);
-            Write(sb, o, 0);
+            Write(sb, o, 0, new Dictionary<Type, FieldInfo[]>());
             return sb.ToString();
         }
 
-        static void Write(StringBuilder sb, object o, int depth)
+        static void Write(StringBuilder sb, object o, int depth, Dictionary<Type, FieldInfo[]> known)
         {
             var ci = CultureInfo.InvariantCulture;
             if (depth > MaxDepth) throw new FormatException("the state is nested too deep, or holds itself");
@@ -195,19 +190,19 @@ namespace Studio.Sim
             else if (o is IList list)
             {
                 sb.Append('[');
-                for (int i = 0; i < list.Count; i++) { if (i > 0) sb.Append(','); Write(sb, list[i], depth + 1); }
+                for (int i = 0; i < list.Count; i++) { if (i > 0) sb.Append(','); Write(sb, list[i], depth + 1, known); }
                 sb.Append(']');
             }
             else if (o is IEnumerable) throw new FormatException($"{o.GetType().Name} has no fixed order: a state holds lists and plain classes");
             else
             {
                 sb.Append('{');
-                var fields = FieldsOf(o.GetType());
+                var fields = FieldsOf(o.GetType(), known);
                 for (int i = 0; i < fields.Length; i++)
                 {
                     if (i > 0) sb.Append(',');
                     sb.Append(Quote(fields[i].Name)).Append(':');
-                    Write(sb, fields[i].GetValue(o), depth + 1);
+                    Write(sb, fields[i].GetValue(o), depth + 1, known);
                 }
                 sb.Append('}');
             }
@@ -223,9 +218,9 @@ namespace Studio.Sim
         /// A parsed JSON value as a T. InvalidOperationException, naming the field, when the save and the class do not have the
         /// same fields: the save is of another version and no migration step made it today's.
         /// </summary>
-        public static T Read<T>(object raw) => (T)Read(raw, typeof(T), typeof(T).Name);
+        public static T Read<T>(object raw) => (T)Read(raw, typeof(T), typeof(T).Name, new Dictionary<Type, FieldInfo[]>());
 
-        static object Read(object raw, Type type, string at)
+        static object Read(object raw, Type type, string at, Dictionary<Type, FieldInfo[]> known)
         {
             var ci = CultureInfo.InvariantCulture;
             if (raw == null) return type.IsValueType ? throw new FormatException($"{at} is null") : (object)null;
@@ -245,15 +240,15 @@ namespace Studio.Sim
             {
                 if (!(raw is List<object> items)) throw new FormatException($"{at} is not a list");
                 var item = type.GetGenericArguments()[0];
-                for (int i = 0; i < items.Count; i++) list.Add(Read(items[i], item, $"{at}[{i}]"));
+                for (int i = 0; i < items.Count; i++) list.Add(Read(items[i], item, $"{at}[{i}]", known));
                 return list;
             }
             if (!(raw is Dictionary<string, object> from)) throw new FormatException($"{at} is not an object");
-            var fields = FieldsOf(type);
+            var fields = FieldsOf(type, known);
             foreach (var f in fields)
             {
                 if (!from.TryGetValue(f.Name, out var v)) throw new InvalidOperationException($"the save has no {at}.{f.Name}, and no migration step gives it one");
-                f.SetValue(o, Read(v, f.FieldType, $"{at}.{f.Name}"));
+                f.SetValue(o, Read(v, f.FieldType, $"{at}.{f.Name}", known));
             }
             if (from.Count == fields.Length) return o;
             var names = new List<string>(from.Keys);

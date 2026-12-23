@@ -90,10 +90,25 @@ namespace Studio.Game
             try
             {
                 var text = Opened(File.ReadAllText(file), out int version);
-                if (version == 0) StudioJson.Parse(text);
-                return true;
+                return version > 0 || Ends(text);
             }
             catch (Exception e) when (e is FormatException || e is IOException) { return false; }
+        }
+
+        /// <summary>Does JSON with no seal (of an older game) close everything it opens? One that a crash cut off does not.</summary>
+        static bool Ends(string json)
+        {
+            int open = 0;
+            bool quoted = false;
+            for (int i = 0; i < json.Length; i++)
+            {
+                char c = json[i];
+                if (quoted) { if (c == '\\') i++; else quoted = c != '"'; }
+                else if (c == '"') quoted = true;
+                else if (c == '{' || c == '[') open++;
+                else if (c == '}' || c == ']') { if (--open == 0) return json.Substring(i + 1).Trim() == ""; }
+            }
+            return false;
         }
 
         /// <summary>The version of the game that wrote the file; 0 when it has no seal, is damaged or is not there.</summary>

@@ -54,8 +54,10 @@ function segment(arg, consts) {
   return end ? `*${end}` : null;
 }
 
+const SLOTS_OF = new RegExp(String.raw`\bnew\s+StudioSaveSlots\s*\(\s*`
+  + String.raw`(Path\.Combine\s*\(\s*(?=(?:UnityEngine\.)?Application\.persistentDataPath\b))?`, 'g');
 /**
- * The files the game's saves are, under Application.persistentDataPath, from the code that hands StudioSaveFile its path:
+ * The files the game's saves are, under Application.persistentDataPath, from the code that hands StudioSaveFile or StudioSaveSlots one:
  * { files: ["folder/*.ext"], unread: [file] }. The backup's ending is the one StudioSaveFile itself adds.
  */
 export function savedFiles(project) {
@@ -66,13 +68,23 @@ export function savedFiles(project) {
     .map((m) => [m[1], m[2]]));
   const files = new Set();
   const unread = [];
-  for (const c of code.filter((x) => x !== own && /\bStudioSaveFile\s*\./.test(x.code))) {
+  // The template's slots: every file is <the folder it is given>/<slot><ending>.
+  const slots = code.find((c) => /\bclass\s+StudioSaveSlots\b/.test(c.code));
+  const ending = slots && /\bPath\.Combine\s*\(\s*folder\s*,\s*\w+\s*\+\s*"(\.\w+)"/.exec(slots.code)?.[1];
+  for (const c of slots ? code : []) {
+    for (const m of c.code.matchAll(SLOTS_OF)) {
+      const parts = m[1] ? argsAt(c.code, m.index + m[0].length).slice(1).map((a) => segment(a, consts)) : [null];
+      if (!ending || !parts.length || parts.includes(null)) unread.push(ending ? c.file : slots.file);
+      else files.add(`${parts.join('/')}/*${ending}`);
+    }
+  }
+  for (const c of code.filter((x) => x !== own && x !== slots && /\bStudioSaveFile\s*\./.test(x.code))) {
     const calls = [...c.code.matchAll(/\bPath\.Combine\s*\(\s*(?=(?:UnityEngine\.)?Application\.persistentDataPath\b)/g)];
     const before = files.size;
     for (const m of calls) {
       const parts = argsAt(c.code, m.index + m[0].length).slice(1).map((a) => segment(a, consts));
       if (!parts.length || parts.includes(null) || !/\.\w+$/.test(parts.at(-1))) unread.push(c.file);
-      else files.add(parts.join('/'));
+      else if (!/settings/i.test(parts.at(-1))) files.add(parts.join('/')); // one PC's screen and volume stay on that PC
     }
     if (!calls.length && files.size === before) unread.push(c.file);
   }
@@ -92,7 +104,7 @@ function cloudRow({ steam, project }) {
   const how = `release.steam.cloud = { "quotaMb": 16, "paths": ${JSON.stringify(files.length ? files : ['<folder>/<pattern>'])} }`;
   if (unread.length || !files.length) {
     return row(id, 'fail', unread.length ? `the save path in ${unread.join(', ')} cannot be read from its text`
-      : 'no code that hands StudioSaveFile a path under Application.persistentDataPath was found',
+      : 'no code that hands StudioSaveFile or StudioSaveSlots a path under Application.persistentDataPath was found',
     'write it as Path.Combine(Application.persistentDataPath, "<folder>", name + ".json"), with words or const strings');
   }
   const cloud = steam?.cloud;
