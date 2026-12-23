@@ -1565,6 +1565,7 @@ if (inShard()) {
   // Parity: the engine's results against the web game's, seed by seed (a stand-in engine here).
   fs.writeFileSync(path.join(dir, 'fake-parity.mjs'), "import { loadCartridge, runScenario } from './harness/cartridge.mjs';\nconst cart = await loadCartridge('tin-moon');\nconst off = process.env.OFF_BY ? Number(process.env.OFF_BY) : 0;\nfor (const s of process.argv[2].split(',').map(Number)) { const r = runScenario(cart, 'start-to-win', { seed: s }); console.log(JSON.stringify({ seed: s, outcome: r.outcome, tick: r.ticksRun + (s === 3 ? off : 0) })); }\n");
   fs.writeFileSync(path.join(dir, 'engine/tin-moon/engine.json'), JSON.stringify({ ...track, parity: { command: 'node fake-parity.mjs {seeds}', compare: ['outcome', 'tick'] } }, null, 2));
+  fs.appendFileSync(path.join(dir, 'engine/tin-moon/Assets/Sim/Sim.cs'), '\n// the port has begun\n'); // until then parity is skipped
   const p1 = run(dir, 'node qa/parity.mjs', env);
   const p2 = run(dir, 'node qa/parity.mjs', { ...env, OFF_BY: '2' });
   report('parity passes when the engine matches the web game, and fails naming the seed and the field when it doesn\'t', p1.status === 0 && /PASS 5 seeds agree on outcome and tick/.test(p1.stdout) && p2.status !== 0 && /seed 3: tick is \d+ on the web, \d+ in Unity/.test(p2.stderr), p1.stdout + p1.stderr + p2.stdout + p2.stderr);
