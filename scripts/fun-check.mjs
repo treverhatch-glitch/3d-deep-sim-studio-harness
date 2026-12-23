@@ -5,28 +5,62 @@
  *   node scripts/fun-check.mjs [--cartridge name] [--write]
  *
  * Fails when the slice cannot be won, or when doing nothing wins as fast as playing (choices do not matter).
+ * A Unity studio (studio/game.json "native": "unity") is judged on its C# sim, or says NOT RUN and exits 2.
  * --write saves the report to studio/fun/latest.md.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cartridgeFromArgv, loadCartridge, runScenario } from '../harness/cartridge.mjs';
+import { readJson } from '../harness/fsafe.mjs';
+import { gateProject, play } from '../harness/sim-gates.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const seeds = [1, 7, 42, 1337, 2024, 9001];
+const avg = (xs) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
+const game = readJson(path.join(root, 'studio', 'game.json'), {}) || {};
+
+/** The same two questions of the game's C# sim (tools/SimCli play): can it be won, and does playing beat doing nothing? */
+async function unityFun() {
+  const notRun = (why) => { console.error(`[fun] NOT RUN ${why}`); process.exit(2); };
+  const at = await gateProject(game.engines?.unity?.folder || `engine/${game.game}`, { cwd: root });
+  if (at.why) notRun(at.why);
+  const run = (idle) => play(at.dir, { seeds: seeds.join(','), ticks: 600, idle });
+  let played; let idle;
+  try { played = run(false); idle = played.error ? played : run(true); } finally { at.done(); }
+  if (played.error || idle.error) notRun(played.error || idle.error);
+  const wins = played.games.filter((g) => g.outcome === 'won');
+  const idleWins = idle.games.filter((g) => g.outcome === 'won');
+  const [playTicks, idleTicks] = [wins, idleWins].map((list) => avg(list.map((g) => g.tick)));
+  const matter = idleWins.length < wins.length || (idleTicks !== null && playTicks !== null && idleTicks >= playTicks * 1.25);
+  const report = [`# Fun proxy report: ${game.game} (C# sim)`, '',
+    `- slice wins: ${wins.length}/${seeds.length} seeds, average ${playTicks ?? '–'} ticks`,
+    `- doing nothing wins: ${idleWins.length}/${seeds.length} seeds${idleTicks ? `, average ${idleTicks} ticks` : ''}`,
+    `- choices matter: ${matter ? 'yes' : 'NO — idling does as well as playing'}`,
+    '- human-review: required', '', 'Proxies only. A person signs the slice in studio/fun/review-YYYY-MM-DD.md.', ''].join('\n');
+  console.log(report);
+  if (process.argv.includes('--write')) {
+    fs.mkdirSync(path.join(root, 'studio', 'fun'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'studio', 'fun', 'latest.md'), report);
+  }
+  const fail = !wins.length ? 'the slice is never won' : !matter ? 'doing nothing wins as fast as playing' : '';
+  if (fail) console.error(`[fun] FAIL ${fail}`); else console.log('[fun] PASS');
+  process.exit(fail ? 1 : 0);
+}
+if (game.native === 'unity' && !process.argv.includes('--cartridge')) await unityFun();
+
 const cart = await loadCartridge(cartridgeFromArgv());
 const slice = cart.scenarios['start-to-win'];
 if (!slice) {
   console.error(`[fun] FAIL ${cart.name} has no scenarios['start-to-win'] in qa.mjs`);
   process.exit(1);
 }
-const seeds = [1, 7, 42, 1337, 2024, 9001];
 const played = seeds.map((seed) => runScenario(cart, 'start-to-win', { seed }));
 const idleSpec = cart.scenarios.idle || { seed: slice.seed, maxTicks: slice.maxTicks };
 const idle = seeds.map((seed) => runScenario(cart, idleSpec, { seed }));
 
 const wins = played.filter((r) => r.outcome === 'won');
 const idleWins = idle.filter((r) => r.outcome === 'won');
-const avg = (xs) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
 const playTicks = avg(wins.map((r) => r.ticksRun));
 const idleTicks = avg(idleWins.map((r) => r.ticksRun));
 const longestGap = Math.max(

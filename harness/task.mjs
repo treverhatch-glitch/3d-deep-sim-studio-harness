@@ -2401,10 +2401,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       // the old path, which has no tiers, so they must not carry a tier C lane past that hold.
       if (!viaTrain && inLaneCopy() && laneBranch && unmerged(laneBranch) > 0) {
         const { laneTier } = await import('./train.mjs');
-        const { tierLine } = await import('./tiers.mjs');
-        let tier = null;
-        try { tier = await laneTier(mainRoot(), { head: spawnSync('git', ['rev-parse', 'HEAD'], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8' }).stdout.trim(), task: targetId }); } catch {}
-        let cpBad = null;
+        const { tierLine, tierOrRefusal } = await import('./tiers.mjs');
+        const { tier, refuse } = await tierOrRefusal(() => laneTier(mainRoot(), { head: spawnSync('git', ['rev-parse', 'HEAD'], { windowsHide: true, cwd: REPO_ROOT, encoding: 'utf8' }).stdout.trim(), task: targetId }));
+        let cpBad = refuse;
         try { const lb = laneConfigBefore(mainRoot(), { task: targetId, laneDir: REPO_ROOT, main: mainBranchOf(mainRoot()), ff: landFastForward }); if (lb.refuse) cpBad = lb.refuse; } catch {}
         if (cpBad) {
           emitEvent({ type: 'task.not_done', agent: whoAmI(flags), task: targetId, status: 'blocked', msg: `${targetId} not done: ${cpBad.split('.')[0]}`.slice(0, 400) });

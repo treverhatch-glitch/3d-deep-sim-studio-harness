@@ -191,3 +191,15 @@ export function classifyLane({ files = [], trailers = {}, settings = {}, protect
 
 /** One line for logs and outputs: "tier B (the game's sim (behaviour): game/x/sim/a.mjs)". */
 export const tierLine = (c) => `tier ${c.tier} (${c.why.join('; ').slice(0, 400) || 'no reason'})`;
+
+/** `judge`'s tier for a direct landing, or why none lands: a tier nobody could work out is never taken for a low one. */
+export async function tierOrRefusal(judge) {
+  try {
+    const tier = await judge();
+    if (tier?.tier) return { tier, refuse: null };
+    throw new Error('no tier came back');
+  } catch (e) {
+    return { tier: null, refuse: `the tier could not be worked out (${String(e.message).split('\n')[0]}), so it does not land directly:`
+      + ' fix that, or use npm run task -- done <id> --train.' };
+  }
+}

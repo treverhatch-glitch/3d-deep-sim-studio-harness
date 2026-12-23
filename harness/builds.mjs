@@ -112,7 +112,9 @@ export function serveBuildFile(id, rel, res) {
   const b = id === 'latest' ? latestBuild() : listBuilds().find((x) => x.id === id);
   if (!b || !rel) return false;
   const root = path.join(BUILDS_DIR, b.id);
-  const file = path.resolve(root, decodeURIComponent(rel).replace(/^\/+/, ''));
+  let asked = '';
+  try { asked = decodeURIComponent(rel); } catch { res.writeHead(400); res.end(); return true; }
+  const file = path.resolve(root, asked.replace(/^\/+/, ''));
   if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return false;
   // The War Room plays builds in a sandboxed frame (no access to the War Room's token), whose module
   // scripts load cross-origin, so the files allow any origin. They are the game's own public files.
@@ -146,7 +148,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const port = Number(flag('port') || process.env.STUDIO_PLAY_PORT || 4610);
   const host = argv.includes('--lan') ? '0.0.0.0' : '127.0.0.1';
   const srv = http.createServer((req, res) => {
-    const rel = new URL(req.url, 'http://x').pathname.replace(/^\/+/, '');
+    const url = URL.parse(req.url, 'http://x');
+    if (!url) {
+      res.writeHead(400);
+      return res.end();
+    }
+    const rel = url.pathname.replace(/^\/+/, '');
     if (!rel) {
       res.writeHead(302, { location: `/${buildPagePath(b.id)}` });
       return res.end();
