@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * scripts/verify-all.mjs — runs every stand-alone feature suite (qa/verify-*.mjs), each as its own process, and
- * says one line per suite: PASS, FAIL (its FAIL lines and what the first one saw follow) or the checks it could not run here ("not run": a tool
- * such as dotnet or a Unity editor is absent). Exit 1 when a suite fails or dies; "not run" never counts as a pass
+ * says one line per suite: PASS, FAIL (its FAIL lines and what the first one saw follow)
+ * or the checks it could not run here ("not run": a tool such as dotnet or a Unity editor is absent). Exit 1 when a suite fails or dies; "not run" never counts as a pass
  * and is totalled at the end. The required gate `verify-suites` in studio/gates.json runs this. Each suite starts with
  * a clean environment (suiteEnv): it says the same thing in a shell, in an agent's session and in the self-test. A
  * suite that a gate of studio/gates.json names is left to that gate (one line says which); --only runs it all the same.

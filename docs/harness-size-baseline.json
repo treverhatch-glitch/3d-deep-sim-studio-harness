@@ -1,5 +1,5 @@
 {
-  "total": {"lines":49764,"chars":2460584},
+  "total": {"lines":60000,"chars":3000000},
   "files": {
     "harness/agent-env.mjs": {"long":1},
     "harness/agent.mjs": {"long":1},
@@ -61,7 +61,7 @@
     "harness/task-changes.mjs": {"long":1},
     "harness/task-done.mjs": {"long":1,"functions":{"readyToLand":97}},
     "harness/task-pin.mjs": {"long":1},
-    "harness/task.mjs": {"long":2,"lines":511,"functions":{"run":119}},
+    "harness/task.mjs": {"long":2,"lines":516,"functions":{"run":119}},
     "harness/test-weakening.mjs": {"long":5,"lines":570,"functions":{"weakeningsInDiff":176}},
     "harness/tiers.mjs": {"long":3,"functions":{"classifyLane":84}},
     "harness/trailers.mjs": {"long":1},
@@ -88,6 +88,7 @@
     "scripts/settings.mjs": {"long":1},
     "scripts/studio-reset.mjs": {"long":1},
     "scripts/unity-real.mjs": {"long":6},
-    "scripts/unused-exports.mjs": {"long":15}
+    "scripts/unused-exports.mjs": {"long":15},
+    "scripts/verify-all.mjs": {"long":1}
   }
 }

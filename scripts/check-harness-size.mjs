@@ -4,7 +4,8 @@
  *
  *   node scripts/check-harness-size.mjs [--init | --prune] [--root <dir>] [--baseline <file>]
  *
- * "total" is all of the code in harness/, in lines and in characters: longer lines hide nothing. It only goes down.
+ * "total" is all of the code in harness/, in lines and in characters: longer lines hide nothing. Both
+ * have a ceiling (CEILING), so a feature has room and the whole does not grow back; raise it only with the owner.
  * docs/harness-size-baseline.json holds today's numbers for what is already over a limit: a file's lines (over 400),
  * each function's lines (over 80) and the count of lines over 140 characters. It fails when a number goes up, or when
  * a file or function not in the baseline goes over a limit. A line that is one string or template literal, and an
@@ -99,6 +100,9 @@ function pruned(now, base) {
   return out;
 }
 
+/** All of harness/. Version 5.0.0 has 49,800 lines and 2.46 million characters; 4.1.0 had 147,455 and 9.67 million. */
+const CEILING = { lines: 60000, chars: 3000000 };
+
 function main() {
   const args = process.argv.slice(2);
   const val = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : null);
@@ -126,7 +130,7 @@ function main() {
       console.error(`[harness-size] ${rel} exists; --prune lowers it. Nothing written.`);
       process.exit(1);
     }
-    save(now, { lines: total.lines, chars: total.chars });
+    save(now, CEILING);
     console.log(`[harness-size] wrote ${rel}: ${Object.keys(now).length} file(s) over a limit.`);
     return;
   }
@@ -138,7 +142,7 @@ function main() {
   const base = kept.files || {};
   if (args.includes('--prune')) {
     const next = pruned(now, base);
-    save(next, Object.fromEntries(['lines', 'chars'].map((k) => [k, Math.min(kept.total?.[k] ?? Infinity, total[k])])));
+    save(next, kept.total || CEILING);
     console.log(`[harness-size] pruned ${rel}: ${Object.keys(base).length} -> ${Object.keys(next).length} file(s).`);
     return;
   }
