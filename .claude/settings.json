@@ -18,7 +18,10 @@
       "MultiEdit(studio/protected.json)",
       "Edit(.claude/hooks/**)",
       "Write(.claude/hooks/**)",
-      "MultiEdit(.claude/hooks/**)"
+      "MultiEdit(.claude/hooks/**)",
+      "Edit(.claude/settings*.json)",
+      "Write(.claude/settings*.json)",
+      "MultiEdit(.claude/settings*.json)"
     ]
   },
   "hooks": {

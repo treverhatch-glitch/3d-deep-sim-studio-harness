@@ -4,7 +4,7 @@
 // What a Bash or PowerShell command reads, and the two path rules, are harness/shell-reads.mjs.
 import path from 'node:path';
 import { blueStateDenied, holdoutDir, isBuilderSession } from '../../harness/holdout-dir.mjs';
-import { GENERATED, SECRET, readsOf, secretIn } from '../../harness/shell-reads.mjs';
+import { GENERATED, ownRulesWrite, SECRET, readsOf, secretIn, sweptSecret } from '../../harness/shell-reads.mjs';
 
 /** Claude Code has two shell tools; both give their command line in tool_input.command. */
 const isShell = (tool) => tool === 'Bash' || tool === 'PowerShell';
@@ -40,6 +40,11 @@ export function decide(tool, input, env = process.env, start = env.CLAUDE_PROJEC
   if (blueStateDenied(isShell(tool) ?String(input?.command || '') : targets(tool, input).join('\n'), start, env)) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'You are playing a blue playthrough: you play from the screen only and do not read the game state (.studio/playthroughs/*/state/). Use what the game shows: npm run playthrough -- do <id> ui | shot.' } };
   const secret = secretOf(tool, input);
   if (secret) return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `${secret} holds keys or tokens; agents never read it. If a command needs a setting from it, the launcher passes that setting in the environment (STUDIO_<ROLE>_ENV).` } };
+  const no = (why) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: why } });
+  const swept = isShell(tool) && sweptSecret(input?.command, start);
+  if (swept) return no(`this search reads every file under the folder, ${swept} too, which holds keys or tokens. Use rg without --hidden, or name the folders to look in, or leave it out (--exclude='.env*').`);
+  const rules = isShell(tool) && ownRulesWrite(input?.command);
+  if (rules) return no(`${rules} is the rules agents work under; an agent does not change them. Hand it to the owner with the change you want and why.`);
   const hit = targets(tool, input).find((p) => GENERATED.test(p));
   if (!hit) return null;
   return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `${hit} is a generated folder (node_modules, build, dist, .godot, .import or Unity's Library, but for Library/PackageCache/<package>/...); reading it wastes tokens. Find code with \`npm run map -- find <name>\`, or read the source file it came from.` } };

@@ -24,7 +24,7 @@ import { ownerOnlyAction, ownerOnlyWhy, standInNeverPath, standInNeverKey, stand
 import { matchAny, matchAnyFold } from './merge-lane.mjs';
 import { protectRoot, trustedEnv, mainRootTrust } from './gate-trust.mjs';
 import { TOOLCHAIN_GLOBS, toolchainProtected } from './test-toolchain.mjs';
-import { gitEnv, gitRedirects, gitRedirectsWhy } from './gate-env.mjs';
+import { gitEnv, gitRedirects, gitRedirectsWhy } from './gate-env.mjs'; import { LAND_JUDGES } from './base-judge.mjs';
 import { actId, argAfterOf } from './helpers.mjs';
 import { readJson as read } from './fsafe.mjs';
 
@@ -58,7 +58,7 @@ export const DEFAULT_PROTECTED = [
   'scripts/check-sim-*.mjs', 'qa/check-*.mjs', 'qa/fails-before.mjs', 'qa/vertical-slice.mjs', 'qa/run-python.mjs', 'qa/test-golden.py', 'qa/selftest*.mjs',
   // 2.71.1 (H03/H04/S02): each game's test toolchain (configs, .npmrc); the setup files they name and package.json's
   // test scripts are added from the base (harness/test-toolchain.mjs).
-  ...TOOLCHAIN_GLOBS,
+  ...TOOLCHAIN_GLOBS, ...LAND_JUDGES,
 ];
 
 // The repo to inspect. CI runs the base branch's copy of this checker against the PR's checkout
@@ -126,8 +126,7 @@ function studioBranchOfLane(env = process.env) {
  * task done). A lane copy uses the main checkout's local branch; elsewhere local main goes before origin/main if ahead.
  */
 export function resolveBase(envIn = process.env) {
-  // 2.71.1 (A09, S01): in a lane copy a named base (STUDIO_PROTECT_BASE, GITHUB_BASE_REF) is ignored (gate-trust.mjs).
-  // 4.0.0: code that runs from outside the lane (harness/base-judge.mjs) was given its base by the train or the land.
+  // 2.71.1 (A09, S01): a lane's own copy ignores a named base (gate-trust.mjs); code outside it was given one (base-judge.mjs).
   const env = ROOT === REPO_ROOT ? trustedEnv(ROOT, envIn).env : envIn;
   const tries = [];
   const decisive = new Set([env.STUDIO_PROTECT_BASE].filter(Boolean));
@@ -232,7 +231,7 @@ const blobSha = (rel) => {
 export function addOnlyGlobs(base = null) {
   const text = base ? git(['show', `${base}:${PROTECTED_REL}`]).stdout : (fs.existsSync(path.join(ROOT, PROTECTED_REL)) ? fs.readFileSync(path.join(ROOT, PROTECTED_REL), 'utf8') : '');
   try { const g = JSON.parse(text).addOnly; if (Array.isArray(g)) return g.map(String); } catch {}
-  return ['qa/regressions/**'];
+  return ['qa/regressions/**', 'engine/*/golden.json'];
 }
 const inBase = (base, f) => git(['cat-file', '-e', `${base}:${f}`]).status === 0;
 
