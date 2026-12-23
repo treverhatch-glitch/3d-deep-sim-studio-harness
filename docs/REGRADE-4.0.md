@@ -33,7 +33,7 @@ to a commit, a test that fails without the fix, and where that test has run. Run
 | B2 | Yes | Texture names are read word by word (`StudioTextureNames.cs`) | `37a8e7f`, its test `204a2b6` | `verify-unity-editor-rules.mjs`: the audit's names among 20 | .NET, CI L+W |
 | B3 | Yes | The rules hold for `Assets/Art` only; a rig or a readable mesh somebody chose is kept, with a warning | `37a8e7f`, and the rule in a file of its own (`StudioModelImport.cs`, `204a2b6`) | `verify-unity-editor-rules.mjs`: a later import and a bought pack keep what they have | .NET, CI L+W; a real FBX with a Humanoid rig **Deferred** |
 | B4 | Yes | glTFast is in the manifest | `37a8e7f` | A generated GLB becomes a prefab in `RefineryLiveTests` | Editor |
-| B5 | Likely | The template's shapes get a material of their own | `37a8e7f`, its test `9d1af64` | `TemplateLookTests`: every shape wears a material that ships | Editor; the look in a built player **Deferred** |
+| B5 | Likely | The template's shapes get a material of their own | `37a8e7f`, its test `9d1af64` | `TemplateLookTests`: every shape wears a material that ships. A Windows build was started and photographed once on GitHub's machine (run `51210124384`): grey shapes, no pink | Editor; a real graphics card **Deferred** |
 
 ## C. Checks that proved little
 
@@ -85,7 +85,8 @@ works as before and gets no new work.
 
 ## What a stricter grader should look at first
 
-1. No land has run with a real editor on a PC, and no built player has been photographed or timed on a graphics card.
+1. No land has run with a real editor on a PC. A Windows build of the template was started once in CI, on software graphics: it
+   ran for 45 seconds with no error in its log. No built player has been timed, or seen on a real graphics card.
 2. Takes have never run with three real sessions.
 3. The harness is still large. The settings count fell by 21, not by hundreds.
 4. Protected files were changed. In a commit of their own that says so: `20b59c9` and `c1fb7c4` (the `unity-versions`
