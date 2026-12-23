@@ -97,13 +97,14 @@ async function testC21({ imp, T, ok }) {
   const stub = path.join(T, 'c21b-stub.mjs');
   wf(stub, `const f = process.argv[2] || '';
 if (f === 'P0') { console.log('Passed!'); process.exit(0); }
-setTimeout(() => process.exit(0), 5000);
+setTimeout(() => process.exit(0), 90000);
 `);
   wf(path.join(repo21b, 'a.txt'), 'a\n');
   const g21b = initGit(repo21b);
   const sha21b = g21b('rev-parse', 'HEAD').stdout.trim();
   const cfg21b = {
-    command: `node "${fwd(stub)}"`, inputs: [], timeoutMin: 0.025, timeoutSet: true,
+    // 15 s: P0 has to end inside it on a loaded machine too (1.5 s was too short on a Windows runner); P1 never does.
+    command: `node "${fwd(stub)}"`, inputs: [], timeoutMin: 0.25, timeoutSet: true,
     focus: { split: true, splitMax: 1 },
   };
   const sel21b = {
