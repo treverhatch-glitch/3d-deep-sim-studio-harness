@@ -102,25 +102,23 @@ whose declared `paths` the incoming files touch re-run.
   `task done` and the train accept it only when that includes every track their own changes and tasks need. No task track and no
   diff, a path outside every track, `--all` or `--only`: every gate runs. `STUDIO_GATES_BY_TRACK=off` runs every gate every time
   (default on); one line says which mode ran. The game gate passes the covered tracks on to its own checks (`STUDIO_GATE_TRACKS`):
-  a manifest check is `web` unless its `"track"` says otherwise, a Godot project's gate is `engine:godot`.
+  a manifest check is `web` unless its `"track"` says otherwise.
 
   | Changed path | Track |
   |---|---|
   | `docs/`, `studio/` notes, logs, the board, a `.md` outside the game and engine folders | `docs`: only the gates that judge docs (docs, secrets, hooks, protected, approvals, session, reviewer) |
-  | inside an engine project (`project.godot`, a Unity `ProjectSettings/`, a `.uproject`) | `engine:<that engine>` |
+  | inside an engine project (a Unity `ProjectSettings/`) | `engine:<that engine>` |
   | `engine/<game>/` | `engine:<the engine its engine.json names>` |
   | `game/<name>/`, `web/<name>/`, `src/`, `assets/`, `public/`, `qa/regressions/` | `web` |
   | `harness/`, `scripts/`, `qa/`, `tools/`, `.github/` | `harness` (and the `all` gates) |
-  | `studio/godot-unit.json` | `harness`, `engine:godot`; any other `studio/` .json, or any other path: every gate |
+  | any other `studio/` .json, or any other path | every gate |
 
   | Gate track | Gates (a `"track"` on a gate in `studio/gates.json` or a game's `studio.gates.json` wins) |
   |---|---|
   | `all` (every change but a docs-only one) | approvals, protected, secrets, hooks, weakened-tests, holdout; any gate the table doesn't name |
   | `harness` | session, docs, reviewer, selftest |
-  | `web` | purity, isolation, golden, golden-py, regressions, vertical-slice, playtest, browser-play, soak, tick-budget, assets, fidelity, content-schema, balance, fun, renderer-budget, module-size, function-size, vision, journey; the game's own checks (`game:<id>`) |
-  | `web` + `engine:godot` | game |
-  | `engine:godot` | godot-unit, a Godot project's gate (`engine:<project>`) |
-  | `web` + `engine:*` | controls, parity |
+  | `web` (the studio's own branch) | game, assets, module-size, function-size; the game's own checks (`game:<id>`) |
+  | `web` + `engine:*` | controls |
   | `engine:<x>` | engine (the engines `engine/*/engine.json` name) |
 
 ## The merge train (`harness/train.mjs`)

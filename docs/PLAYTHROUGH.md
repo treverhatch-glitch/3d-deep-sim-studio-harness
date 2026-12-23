@@ -143,8 +143,7 @@ under `aiPlaytest`: `durationMin` (20), `seed` (1), `persona` (`red` or `blue`; 
 
 ## The speed probe: `npm run playthrough -- perf`
 
-The harness can judge a web build's speed (`studio/rules/renderer-budget.md`: draw calls, triangles, frame time).
-This is the same budget for the real game: frame time and memory over a ten-minute run, alone on a quiet machine. It
+The speed of the real game: frame time and memory over a ten-minute run, alone on a quiet machine. It
 has the shape of every craft pipeline here: the maker is the game (it samples every frame), the normaliser turns its
 windows into one record (a number the game does not give is `null`, never 0), the gate is code with no model, the
 second look is a person reading the chart at the worst window, and the record keeps it all.

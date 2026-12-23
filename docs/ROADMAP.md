@@ -24,8 +24,6 @@ code and `CHANGELOG.md` showed no clear key name either way.
 
 ## Engine track and War Room leftovers
 
-- **F14g (after 2.27.0): a Godot-first game** with no web version. Next (status not checked).
-- **F14e: a version filter** in the War Room, with the engine track (status not checked).
 - **2.8.0 leftovers:** storyboard pictures (agents write and diagram; pictures from an image model or Blender stills, never the
   source of truth), and an intake form in the War Room (the `POST /api/intake` endpoint was ready for it) (status not checked:
   the hub was trimmed in 2.80.0).

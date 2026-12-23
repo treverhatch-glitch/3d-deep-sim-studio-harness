@@ -150,7 +150,7 @@ node can't run, so use the line above there.) The guard finds the studio by git 
    resolves); the board committed (stash entries with board rows: WARN); the owner key committed
    (`studio/keys/owner-ed25519.pub.pem`; FAIL without it; WARN when the private key is on this machine); the protected check's
    signatures; disk from the machine scan (FAIL under `STUDIO_DISK_MIN_FREE_GB`) and memory headroom (WARN under
-   `STUDIO_PREFLIGHT_MIN_RAM_GB`, default 4); `STUDIO_UNITY` / `GODOT_BIN` resolving when set (Unity, Blender and ffmpeg on the
+   `STUDIO_PREFLIGHT_MIN_RAM_GB`, default 4); `STUDIO_UNITY` resolving when set (Unity, Blender and ffmpeg on the
    PATH as INFO); `STUDIO_REPORT_WEBHOOK` set (never printed; FAIL when `.env` is tracked by git); `studio/policy.json`,
    `delegation.json`, `autonomy.json` and `overseer.json` readable; each lane copy with unlanded work (WARN, listed).
    - `dotenv-identity` WARNs when `.env` sets `STUDIO_LOCK_OWNER`, `STUDIO_ROLE`, `STUDIO_AGENT` or `STUDIO_MAIN_ROOT` (2.73.1:
@@ -318,7 +318,7 @@ then do what applies.
 New settings to know: `STUDIO_HEAVY_SLOTS` (1: full verifies, Unity landings and wrapped playtests run one at a time),
 `STUDIO_RAM_FLOOR_GB` (3: no new agent below it), `STUDIO_RESUME_BY` (who may run `npm run studio:resume`),
 `STUDIO_KEYMAP_<ROLE>` / `STUDIO_KEYMAP_AGENT_<NAME>` (a key per role or agent), `studio/game.json` `engines.unity.land` (the
-Unity landing command), a game manifest's `"visual": { "capture": ... }` (render tasks on non-Godot games). 2.65.0: a render
+Unity landing command), a game manifest's `"visual": { "capture": ... }` (render tasks). 2.65.0: a render
 task's "before" is captured twice per camera (`before-noise/`) and its change must reach max(1%, `STUDIO_VISUAL_NOISE_K` (2) x
 that camera's noise), capped at `STUDIO_VISUAL_NOISE_CAP` (0.05): a noisier scene is "too noisy to judge", never a pass
 (`STUDIO_VISUAL_NOISE=off` skips the second capture); on Windows a full verify records each gate's shell in its machine:heavy

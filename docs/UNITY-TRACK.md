@@ -278,20 +278,19 @@ UNVERIFIED.
 ### An editor run has to prove it ran (2.72.0)
 
 A green results file is not enough. The gate counts a run (Edit Mode, Play Mode, the one-editor start, the Graphics split's
-two starts, and the Godot unit gate) only when all hold (`harness/engine-proof.mjs`):
+two starts) only when all hold (`harness/engine-proof.mjs`):
 
 - **Fresh results:** the editor writes `TestResults-<platform>-<nonce>.xml` (this run's nonce), older results files are
   removed first, and the file must be newer than the run's start.
 - **Tests ran:** more than 0 test cases, unless `studio/game.json` `engines.unity.allowEmpty` is `true` or lists the
-  platform (`["PlayMode"]`) (the owner's file). Godot: `"allowEmpty": true` in `studio/godot-unit.json`.
+  platform (`["PlayMode"]`) (the owner's file).
 - **A clean log:** no `error CS…`, licence problem or `Aborting batchmode` line, even with a results file.
 - **One story:** the exit code agrees with the results. A non-zero exit, kill or timeout behind all-passed results is not a
   pass; for gdUnit4 neither is exit 0 with a failing test in the report.
 
-Each failure prints `[engine-gate] FAIL <kind> (unity|godot): …` and `[engine-gate] Fix: …` (`harness/gate-fix.mjs`
+Each failure prints `[engine-gate] FAIL <kind> (unity): …` and `[engine-gate] Fix: …` (`harness/gate-fix.mjs`
 `ENGINE_FIXES`). Kinds: `stale-results`, `no-results`, `empty-run`, `compile-error`, `licence`, `aborted`, `exit-mismatch`,
-`test-failed`. The Godot gate counts only a `reports/report_*` folder that did not exist before the run; one merely touched
-is `stale-results`.
+`test-failed`.
 
 ### Enough free memory first, and "not run" is not red (2.73.2)
 

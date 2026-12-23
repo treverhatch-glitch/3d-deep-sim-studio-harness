@@ -82,10 +82,6 @@
       "why": "a made-up value in a settings.env the setup test must not copy"
     },
     {
-      "name": "STUDIO_GODOT_REAL",
-      "why": "where selftest-230n/o find a real editor, if there is one"
-    },
-    {
       "name": "STUDIO_SELFTEST_SLOW",
       "why": "the self-tests' own time multiplier"
     },

@@ -1,6 +1,6 @@
-# Engine tracks: Unity, Godot or any engine, inside the harness (2.77.0)
+# Engine tracks: the engine's work, inside the harness (2.77.0)
 
-An engine pass (a Unity pass, a Godot port step) is a board task like any other. It is planned by the Director and
+An engine pass (a Unity pass) is a board task like any other. It is planned by the Director and
 the Producer, started by the supervisor in the Line Producer's order, landed by its own engine's merge train, and
 closed by the harness. This page is the pattern for every engine. [UNITY-TRACK.md](UNITY-TRACK.md) has the Unity
 specifics: the editor gate, the warm Library and the RAM floor.
@@ -530,7 +530,7 @@ The check needs four things on record:
 1. **Fixed-camera before and after shots.** Use the same camera names in both, one PNG per camera, in
    `.studio/proof/<T>/visual/`. The visual proof's pixel check applies: no blank frame, and no near-identical pair.
    ```bash
-   npm run visual -- capture <T> before|after                     # the game's own capture command, or --godot
+   npm run visual -- capture <T> before|after                     # the game's own capture command
    npm run visual -- shots <T> --before b/apron.png --after a/apron.png --by <you>   # an engine's own screenshots
    ```
 2. **Each real-thing asset beside a reference photo the studio provides.** The photo is a local file: the task's

@@ -120,6 +120,7 @@ function copyRepo() {
   // A small made-up game, for the checks that need game code to change.
   fs.mkdirSync(path.join(dest, 'game/demo/src'), { recursive: true });
   fs.writeFileSync(path.join(dest, 'game/demo/src/sim.mjs'), DEMO);
+  fs.writeFileSync(path.join(dest, 'game/demo/src/Rules.cs'), 'public static class Rules { public const int StartCredits = 1500; }\n');
   return dest;
 }
 // The gates the template ships (a game's own gates.json may name its cartridge or add gates).
@@ -316,7 +317,7 @@ const SABOTAGE = {
   // 2.32.0: the newest real-input report says the Bible's Buy button did nothing.
   controls: (d) => {
     fs.mkdirSync(path.join(d, 'qa/reports'), { recursive: true });
-    fs.writeFileSync(path.join(d, 'qa/reports/browser_9999999999999.json'), JSON.stringify({ controls: [{ id: 'buy-unit', ok: true }, { id: 'buy-button', ok: false, why: 'planted: nothing happened' }] }));
+    fs.writeFileSync(path.join(d, 'qa/reports/controls-unity-9.json'), JSON.stringify({ controls: [{ id: 'buy-unit', ok: true }, { id: 'buy-button', ok: false, why: 'planted: nothing happened' }] }));
   },
   // 2.30n: the studio's game whose own scenarios fail.
   game: (d) => {
@@ -398,7 +399,7 @@ const EXPECT = {
   docs: /npm run no-such-script/,
   secrets: /leak\.txt/,
   game: /FAIL game:qa/,
-  controls: /web: "buy-button" did nothing \(planted/,
+  controls: /unity: "buy-button" did nothing \(planted/,
   protected: /protected file\(s\) changed since main with no owner approval/,
   hooks: /skipped the git hooks[\s\S]*sab skipped the hooks/,
   'weakened-tests': /tests\/sab\.test\.mjs:1 {2}skip-added/,
@@ -523,26 +524,26 @@ if (inShard()) {
 // The Producer handoff reflects the studio's real state (2.80: meetings went with the War Room).
 if (inShard()) {
   const dir = copyRepo();
-  run(dir, 'node harness/lock.mjs claim path:game/demo --owner alice-1');
+  run(dir, 'node harness/lock.mjs claim path:game/demo/src --owner alice-1');
   run(dir, 'node harness/task.mjs start T-003 --agent alice-1');
   run(dir, 'node harness/task.mjs done T-003 --agent alice-1 --force --reason "selftest forced close"');
   const note = run(dir, 'node harness/handoff.mjs note "Chose spawnCost 400 because wins land on time" --agent producer');
   const brief = run(dir, 'node harness/handoff.mjs --full');
   const out = brief.stdout;
   report('handoff briefing builds from files', brief.status === 0 && fs.existsSync(path.join(dir, '.studio/briefs/producer.md')), `${brief.stdout}${brief.stderr}`);
-  report('handoff shows the plan, the newest log note and decisions', note.status === 0 && /## The plan/.test(out) && /Chose spawnCost 400/.test(out) && /ADR-0001/.test(out), out);
-  report('handoff puts the forced check first and names who holds what', /## Needs you first[\s\S]*Check forced done T-003/.test(out) && /alice-1: path:game\/demo/.test(out), out);
+  report('handoff shows the plan, the newest log note and decisions', note.status === 0 && /## The plan/.test(out) && /Chose spawnCost 400/.test(out) && /ADR-0002/.test(out), out);
+  report('handoff puts the forced check first and names who holds what', /## Needs you first[\s\S]*Check forced done T-003/.test(out) && /alice-1: path:game\/demo\/src/.test(out), out);
 }
 
 // Workers who stop hand back with a note; the watcher requeues abandoned work and pings the Producer once.
 if (inShard()) {
   const dir = copyRepo();
   run(dir, 'node harness/task.mjs start T-003 --agent cursor-a --model test-model-1');
-  run(dir, 'node harness/lock.mjs claim path:game/demo --owner cursor-a');
+  run(dir, 'node harness/lock.mjs claim path:game/demo/src --owner cursor-a');
   const pause = run(dir, 'node harness/task.mjs pause T-003 --agent cursor-a --note "Out of usage; adapter half done"');
   const pick = run(dir, 'node harness/task.mjs start T-003 --agent claude-b');
   report('task pause hands back with a note the next agent sees', pause.status === 0 && pick.status === 0 && /adapter half done/.test(pick.stderr), `${pause.stdout}${pause.stderr}${pick.stdout}${pick.stderr}`);
-  report('handing back frees the agent\'s folder claims for the next agent', run(dir, 'node harness/lock.mjs claim path:game/demo --owner claude-b').status === 0);
+  report('handing back frees the agent\'s folder claims for the next agent', run(dir, 'node harness/lock.mjs claim path:game/demo/src --owner claude-b').status === 0);
   report('events carry the model an agent runs on', /"model":"test-model-1"/.test(fs.readFileSync(path.join(dir, '.studio/events.jsonl'), 'utf8')));
   // T-004 in progress with no claim: abandoned.
   edit(dir, 'studio/NEXT.md', (t) => t.replace(/- \[ \] (\*\*T-004\*\*.*)\n/, '').replace('## IN_PROGRESS\n', '## IN_PROGRESS\n- [>] **T-004** [P1] (`qa-playtester`) — Abandoned run\n'));
@@ -566,7 +567,7 @@ if (inShard()) {
   const second = run(dir, `node scripts/onboard-game.mjs --path ${JSON.stringify(gameDir)} --name "Tiny"`);
   const sheet = fs.existsSync(path.join(dir, 'studio/game/GAME.md')) ? fs.readFileSync(path.join(dir, 'studio/game/GAME.md'), 'utf8') : '';
   report('onboard writes a fact sheet with engine and unrepeatable calls', first.status === 0 && /Phaser/.test(sheet) && /Math\.random: 1/.test(sheet), `${first.stdout}${first.stderr}`);
-  report('onboard leaves the game untouched and queues its tasks once', fs.readFileSync(path.join(gameDir, 'src/sim.js'), 'utf8') === before && /started an unsigned Game Bible/.test(first.stdout) && /queued 10 task/.test(first.stdout) && /queued 0 task/.test(second.stdout), `${first.stdout}${second.stdout}`);
+  report('onboard leaves the game untouched and queues its tasks once', fs.readFileSync(path.join(gameDir, 'src/sim.js'), 'utf8') === before && /started an unsigned Game Bible/.test(first.stdout) && /queued 9 task/.test(first.stdout) && /queued 0 task/.test(second.stdout), `${first.stdout}${second.stdout}`);
   report('the Producer briefing shows the onboarded game', /## The game[\s\S]*Tiny: A tiny test game/.test(run(dir, 'node harness/handoff.mjs --full').stdout));
 }
 
@@ -1383,7 +1384,7 @@ if (inShard()) {
 if (inShard()) {
   const dir = copyRepo();
   const env = { STUDIO_PRODUCER_NAME: 'prod-1' };
-  const track = { engine: 'unity', game: 'tin-moon' };
+  const track = { engine: 'unity', label: 'Unity', game: 'tin-moon' };
   fs.mkdirSync(path.join(dir, 'engine/tin-moon'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'studio/game.json'), JSON.stringify({ game: 'tin-moon', engine: 'unity' }));
   // The gate: the engine's own headless run; a script error fails it even with exit 0.
@@ -1848,7 +1849,7 @@ if (inShard()) {
   if (!/"ok":true/.test(support.stdout)) {
     report('lane copies: skipped, this machine can\'t make them', true, support.stdout);
   } else {
-    const agentJs = (quit, noDone = false) => `import { spawnSync } from 'node:child_process';\nimport fs from 'node:fs';\nconst [task, agent] = process.argv.slice(2);\nconst sh = (cmd) => { const r = spawnSync(cmd, { shell: true, encoding: 'utf8' }); console.log('$ ' + cmd + '\\n' + r.stdout + r.stderr + '[exit ' + r.status + ']'); return r; };\nconsole.log('cwd ' + process.cwd());\nsh('node harness/task.mjs start ' + task + ' --agent ' + agent);\nfs.appendFileSync('game/demo/src/sim.mjs', '\\n// ' + agent + '\\n');\nsh('git status --porcelain');\nsh('git -c user.email=a@b -c user.name=' + agent + ' commit -qam "' + task + ': ' + agent + '"');\n${quit ? "fs.appendFileSync('game/demo/src/sim.mjs', '\\n// uncommitted\\n');" : noDone ? "sh('node scripts/run-gates.mjs');" : "sh('node scripts/run-gates.mjs');\nsh('node harness/task.mjs done ' + task + ' --agent ' + agent);"}\n`;
+    const agentJs = (quit, noDone = false) => `import { spawnSync } from 'node:child_process';\nimport fs from 'node:fs';\nconst [task, agent] = process.argv.slice(2);\nconst sh = (cmd) => { const r = spawnSync(cmd, { shell: true, encoding: 'utf8' }); console.log('$ ' + cmd + '\\n' + r.stdout + r.stderr + '[exit ' + r.status + ']'); return r; };\nconsole.log('cwd ' + process.cwd());\nsh('node harness/task.mjs start ' + task + ' --agent ' + agent);\nfs.appendFileSync('game/demo/src/Rules.cs', '\\n// ' + agent + '\\n');\nsh('git status --porcelain');\nsh('git -c user.email=a@b -c user.name=' + agent + ' commit -qam "' + task + ': ' + agent + '"');\n${quit ? "fs.appendFileSync('game/demo/src/Rules.cs', '\\n// uncommitted\\n');" : noDone ? "sh('node scripts/run-gates.mjs');" : "sh('node scripts/run-gates.mjs');\nsh('node harness/task.mjs done ' + task + ' --agent ' + agent);"}\n`;
     fs.writeFileSync(path.join(tmpRoot, 'lane-agent.mjs'), agentJs(false));
     fs.writeFileSync(path.join(tmpRoot, 'lane-quit.mjs'), agentJs(true));
     fs.writeFileSync(path.join(tmpRoot, 'lane-nodone.mjs'), agentJs(false, true));
@@ -1863,7 +1864,7 @@ if (inShard()) {
     const logA = fs.readFileSync(path.join(dir, '.studio/agents/lane-a1.log'), 'utf8');
     const mainLog = g('log --oneline').stdout;
     const statusInCopy = (logA.split('$ git status --porcelain\n')[1] || '').split('[exit')[0].trim();
-    report('an agent with a code lane works in its own copy, and its git status shows only its own change', /[\\/]\.lanes[\\/]lane-a1/.test(logA) && statusInCopy === 'M game/demo/src/sim.mjs', logA.slice(0, 1500));
+    report('an agent with a code lane works in its own copy, and its git status shows only its own change', /[\\/]\.lanes[\\/]lane-a1/.test(logA) && statusInCopy === 'M game/demo/src/Rules.cs', logA.slice(0, 1500));
     report('task done in a copy adds its commit to the studio\'s branch, and the copy and its branch are removed', new RegExp(`${t1}: lane-a1`).test(mainLog) && /- \[x\] \*\*/.test(fs.readFileSync(path.join(dir, 'studio/DONE.md'), 'utf8')) && !fs.existsSync(path.join(dir, '.lanes/lane-a1')) && !/lane\/lane-a1/.test(g('branch').stdout), mainLog + g('branch').stdout + logA.slice(-1500));
     start(t2, 'lane-b1', 'lane-quit.mjs');
     const hand = fs.existsSync(path.join(dir, `studio/handoffs/${t2}.md`)) ? fs.readFileSync(path.join(dir, `studio/handoffs/${t2}.md`), 'utf8') : '';

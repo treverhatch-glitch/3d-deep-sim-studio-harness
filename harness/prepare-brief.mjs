@@ -143,7 +143,7 @@ export function verifyDraft(text, w) {
   const known = new Set([...q.inProgress, ...q.backlog, ...q.done].map((t) => t.id));
   const ids = [...new Set(text.match(/\bT-\d+\b/g) || [])].filter((id) => !known.has(id));
   if (ids.length) why.push(`names tasks that don't exist: ${ids.join(', ')}`);
-  const paths = [...new Set(text.match(/\b(?:harness|qa|scripts|src|studio|hub|docs|tools)\/[\w./-]+\.\w+/g) || [])];
+  const paths = [...new Set(text.match(/(?<![\w./-])(?:harness|qa|scripts|src|studio|game|engine|docs|tools)\/[\w./-]+\.\w+/g) || [])];
   const missing = paths.filter((p) => !fs.existsSync(path.join(REPO_ROOT, p)));
   if (missing.length) why.push(`names files that don't exist: ${missing.slice(0, 4).join(', ')}`);
   return why;
