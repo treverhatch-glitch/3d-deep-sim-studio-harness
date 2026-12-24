@@ -16,19 +16,18 @@ import {
   readTaskHandoff,
   reopenTask,
   reorderTask,
-  startTask,
   whoAmI,
 } from './board.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { drainLine, landingNow, readDrain, runningLoop, setDrain, wakeLoop } from './busy.mjs';
-import { diskWarning } from './machine.mjs';
 import { checkDone } from './done-check.mjs';
 import { engineNames, engineRepo, engineTarget, engineTask, setEngineTask } from './engine-tracks.mjs';
 import { releaseLane } from './lane-release.mjs';
 import { status as lockStatus } from './lock.mjs';
 import { closePending, listPending } from './pending-review.mjs';
 import { closeHere, readyToLand, trainDeps } from './task-done.mjs';
+import { startHere } from './task-start.mjs';
 import { holdReason, holdRefusal, laneOf, laneRefusal, readHolds, setHold, unparkRefusal } from './task-hold.mjs';
 import { autoOffWhy, cancelTrain, enqueueLane, runTrain, setAuto, startDue, startTrain, statusText, trainTracks } from './train.mjs';
 import { STUDIO, dequeue, hasHold, holdLane, liftHold, trackOf } from './train-queue.mjs';
@@ -172,6 +171,8 @@ async function done(id, flags) {
   const agent = whoAmI(flags);
   const noop = str(flags['no-op']);
   const track = trackFor(id);
+  // Written down before the checks: they ask for it.
+  if (track !== STUDIO && str(flags.branch)) setEngineTask(id, { branch: str(flags.branch) });
   const left = noop && !flags.force ? unlanded(id, track, str(flags.branch)) : '';
   if (left) no(`${id} is not closed as "nothing had to change": ${left}. Land them (without --no-op), or drop the branch.`);
   const land = !noop && (track !== STUDIO || inLaneCopy());
@@ -189,9 +190,8 @@ async function done(id, flags) {
     if (noop) emitEvent({ type: 'task.noop', agent, task: id, msg: `${id} closed as no-op: ${noop}` });
     return JSON.stringify(closeHere(pre, agent, [str(flags.note), noop && `no-op: ${noop}`].filter(Boolean).join('; ')), null, 2);
   }
-  const branch = track === STUDIO ? pre.branch : str(flags.branch) || engineTask(id)?.branch;
+  const branch = track === STUDIO ? pre.branch : engineTask(id)?.branch;
   if (!branch) no(`Which branch is ${id}'s work on? task done ${id} --branch <name>`);
-  if (track !== STUDIO) setEngineTask(id, { branch });
   const r = await enqueueLane(
     mainRoot(),
     track,
@@ -440,20 +440,7 @@ async function run(argv) {
   if (['help', '--help'].includes(cmd) || flags.help) return HELP;
   if (!id) no(HELP, 2);
   if (cmd === 'show') return JSON.stringify(show(id), null, 2);
-  if (cmd === 'start') {
-    const r = startTask(id, agent, {
-      model: str(flags.model) || process.env.STUDIO_AGENT_MODEL || null,
-      force: Boolean(flags.force),
-      dryRun: Boolean(flags['dry-run']),
-    });
-    if (!r) no(`${id} is not on the board as open work.`);
-    if (r.error) no(r.message);
-    const disk = await diskWarning();
-    if (disk) console.error(`Warning: ${disk}.`);
-    if (flags.json || r.dryRun) return JSON.stringify(r, null, 2);
-    const carried = r.carried ? `\nWhat an earlier session committed is on your branch: ${JSON.stringify(r.carried)}` : '';
-    return `${id} is yours, ${agent}.${carried}\n\n${fs.readFileSync(path.join(mainRoot(), r.brief), 'utf8')}`;
-  }
+  if (cmd === 'start') return startHere(id, agent, flags, no);
   if (cmd === 'done') return done(id, flags);
   if (cmd === 'pause') {
     const r = pauseTask(id, agent, str(flags.note), {

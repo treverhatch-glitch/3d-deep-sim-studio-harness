@@ -31,7 +31,7 @@ export const PITFALLS = path.join(REPO_ROOT, 'studio', 'PITFALLS.md');
 export const PITFALLS_STATE = path.join(REPO_ROOT, 'studio', 'pitfalls.json');
 const ARCHIVE = path.join(REPO_ROOT, 'studio', 'PITFALLS-ARCHIVE.md');
 export const pitfallBudget = () => 40;
-const HEAD =
+export const PITFALLS_HEAD =
   '# Pitfalls seen here (`studio/PITFALLS.md`)\n\n> One-line rules for this game, learned the hard way. Every agent reads this list in its prompt (a line starting "[role] " only that role). Add one with `npm run task -- pitfall "never …"` (an agent\'s line waits for the Producer: `npm run task -- pitfall proposed`); drop one that no longer holds with `npm run task -- pitfall remove <n>`.\n\n';
 const clean = (t, max = 240) =>
   String(t || '')
@@ -110,7 +110,7 @@ export function loadPitfalls() {
 }
 function savePitfalls(st) {
   fs.mkdirSync(path.dirname(PITFALLS), { recursive: true });
-  fs.writeFileSync(PITFALLS, `${HEAD}${st.lines.map((l) => `- ${render(l)}`).join('\n')}\n`);
+  fs.writeFileSync(PITFALLS, `${PITFALLS_HEAD}${st.lines.map((l) => `- ${render(l)}`).join('\n')}\n`);
   fs.writeFileSync(PITFALLS_STATE, `${JSON.stringify(st, null, 2)}\n`);
 }
 

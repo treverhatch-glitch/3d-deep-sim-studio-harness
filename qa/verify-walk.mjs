@@ -143,6 +143,23 @@ try {
     git(S, 'commit', '-qm', 'Moonlit: the new game', '-m', 'Golden-Reason: the first recorded games of a new game'),
   );
 
+  step('every file an agent is told to follow is there', { ok: /Pitfalls/.test(read(path.join(S, 'studio', 'PITFALLS.md'))), text: 'no studio/PITFALLS.md' });
+  // By hand, with no loop and no launcher: what a person's own session does with a task on the game.
+  const hand = add('Hand: add a text by hand', '--role', 'engine-porter', '--track', 'engine:unity');
+  const told = step('a task started by hand names its folder and branch', npm('task', '--', 'start', hand, '--agent', 'claude-h'));
+  const copy = path.join(S, '.lanes', 'engine', hand);
+  if (!told.includes(`.lanes/engine/${hand}`) || !fs.existsSync(path.join(copy, 'Assets'))) throw new Error(`no folder to work in\n${told}`);
+  const guid = Buffer.from('hand'.padEnd(16, '0')).toString('hex');
+  fs.writeFileSync(path.join(copy, 'Assets', 'Game', 'hand.txt'), 'hand\n');
+  fs.writeFileSync(path.join(copy, 'Assets', 'Game', 'hand.txt.meta'), `fileFormatVersion: 2\nguid: ${guid}\n`);
+  git(copy, 'add', '-A', '--', 'Assets');
+  git(copy, 'commit', '-qm', `${hand}: a text by hand`);
+  step('nothing is missing before it is finished', npm('task', '--', 'done', hand, '--agent', 'claude-h', '--check'));
+  env.STUDIO_TRAIN_DETACH = 'off';
+  const landed = npm('task', '--', 'done', hand, '--agent', 'claude-h');
+  delete env.STUDIO_TRAIN_DETACH;
+  step('and it lands', { ...landed, ok: landed.ok && done(hand) && git(G, 'cat-file', '-e', 'main:Assets/Game/hand.txt').ok });
+
   const log = fs.openSync(path.join(T, 'loop.log'), 'w');
   loop = spawn(process.execPath, ['harness/loop.mjs', 'start', '--foreground', '--hours', '1'], {
     cwd: S,

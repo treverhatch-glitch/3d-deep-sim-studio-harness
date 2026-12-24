@@ -11,6 +11,7 @@
  * event log moves there too. It keeps the harness itself: rules, skills, roles, gates, decisions
  * and the lessons in studio/memory/failures.md.
  */
+import { PITFALLS_HEAD } from '../harness/pitfalls.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -118,6 +119,7 @@ const write = (r, text) => {
   fs.writeFileSync(path.join(root, r), text);
 };
 
+write('studio/PITFALLS.md', PITFALLS_HEAD); // every agent is told to follow it, so it is there from the first day
 write(
   'studio/PLAN.md',
   `# Master plan (\`studio/PLAN.md\`)

@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkDone, doneMeans, taskType } from './done-check.mjs';
+import { engineLaneDir } from './engine-lane.mjs';
 import { engineFolder, engineTask } from './engine-tracks.mjs';
 import { readBible } from './bible.mjs';
 import { recallFixes } from './error-memory.mjs';
@@ -72,7 +73,7 @@ export function buildBrief(task, { agent = '<you>', root = mainRoot() } = {}) {
       [
         lane && `Edit only under: ${lane}`,
         engine &&
-          `The game's project: ${folder ? relPosix(root, folder) : engine.engine}${engine.branch ? `, branch ${engine.branch}` : ''}`,
+          `The game's project: ${folder ? relPosix(root, folder) : engine.engine}${engine.branch ? `, branch ${engine.branch}` : ''}${fs.existsSync(engineLaneDir(task.id, root)) ? `; work and commit in ${relPosix(root, engineLaneDir(task.id, root))}` : ''}`,
         files.length && `Look first at:\n${files.map((f) => `- ${f}`).join('\n')}`,
       ]
         .filter(Boolean)
