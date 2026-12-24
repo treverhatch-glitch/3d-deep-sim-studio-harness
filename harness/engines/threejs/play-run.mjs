@@ -1,10 +1,10 @@
 /**
  * harness/engines/threejs/play-run.mjs — the built game in a real browser, in a process of its own (play.mjs starts it):
- *   node harness/engines/threejs/play-run.mjs '<{ dist, project, shots, tests, own, budgets, pictures }>'
+ *   node harness/engines/threejs/play-run.mjs '<{ dist, project, out, shots, tests, own, budgets, pictures }>'
  * `own` are the checks every game gets, whatever it is: it starts, it draws, a saved game opens as it was, a whole game can be played to
  * its end, a phone can play it, nothing piles up, nothing is asked of another address. Then the game's own tests, tests/play/*.test.ts:
  *   export default ({ test }: Play) => { test('…', async (game) => { … }) }
- * Prints one line of JSON: { results: [{ name, ok, why, ms }], stats, pictures, browser }.
+ * Writes to `out`: { results: [{ name, ok, why, ms }], stats, pictures, browser }.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -220,5 +220,6 @@ try {
   await browser.close();
   site.close();
 }
-// The answer is out, so the process ends: nothing the browser left open may keep it.
-process.stdout.write(`${JSON.stringify(out)}\n`, () => process.exit(0));
+// Into a file, never a pipe: on Windows a helper of the browser can hold a pipe open, and who reads it would wait for good.
+fs.writeFileSync(o.out, JSON.stringify(out));
+process.exit(0);

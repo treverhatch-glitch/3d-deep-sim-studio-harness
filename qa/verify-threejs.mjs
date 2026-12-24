@@ -183,10 +183,11 @@ function lookAt() {
   game.git('checkout', '-q', 'main');
   const play = (o) => js(`const { build } = await import('./harness/engines/threejs/play.mjs'); const { spawnSync } = await import('node:child_process');
     const dist = '${s.top.replaceAll('\\', '/')}/dist'; const b = build('${GAME}', 'studio', { out: dist }); if (!b.ok) return { problems: b.problems };
-    const o = { dist, project: '${GAME}', budgets: { draws: 350, triangles: 1500000 }, ...${JSON.stringify(o)} };
-    const r = spawnSync(process.execPath, ['--no-warnings', 'harness/engines/threejs/play-run.mjs', JSON.stringify(o)], { encoding: 'utf8' });
-    const line = r.stdout.split('\\n').findLast((l) => l.startsWith('{"results"')); if (!line) return { problems: [r.stderr] };
-    return { problems: JSON.parse(line).results.filter((x) => !x.ok).map((x) => x.name + ': ' + x.why) };`).problems;
+    const o = { dist, project: '${GAME}', budgets: { draws: 350, triangles: 1500000 }, out: dist + '.json', ...${JSON.stringify(o)} };
+    const r = spawnSync(process.execPath, ['--no-warnings', 'harness/engines/threejs/play-run.mjs', JSON.stringify(o)], { stdio: 'ignore' });
+    const { existsSync, readFileSync, rmSync } = await import('node:fs'); if (!existsSync(o.out)) return { problems: ['exit ' + r.status] };
+    const got = JSON.parse(readFileSync(o.out, 'utf8')); rmSync(o.out);
+    return { problems: got.results.filter((x) => !x.ok).map((x) => x.name + ': ' + x.why) };`).problems;
   const PLAY = 'tests/play/one.test.ts';
   const probe = { 'tests/play/start.test.ts': "export default ({ test }: { test: (n: string, f: (g: any) => Promise<void>) => void }) => test('it starts', async (g) => { await g.choose('new'); await g.tick(5); });\n" };
   const inView = (line) => ({ ...probe, 'src/main.ts': (t) => t.replace('      draw(s, share) {', `      draw(s, share) {\n        ${line}`) });
