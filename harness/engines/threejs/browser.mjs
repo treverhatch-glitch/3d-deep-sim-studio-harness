@@ -102,7 +102,7 @@ export async function openBrowser({ env = process.env } = {}) {
       '--mute-audio',
       '--hide-scrollbars',
       // No graphics card (a build server): the processor draws.
-      '--enable-unsafe-swiftshader',
+      ...(process.env.PROBE_FLAGS ? [process.env.PROBE_FLAGS] : []), '--enable-unsafe-swiftshader',
       '--ignore-gpu-blocklist',
       ...(root ? ['--no-sandbox'] : []),
       'about:blank',

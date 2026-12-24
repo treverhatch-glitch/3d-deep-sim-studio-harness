@@ -1,0 +1,13 @@
+name: probe
+on: { push: { branches: [probe-win] } }
+jobs:
+  p:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { kit: [blank, neighbourhood] } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: '24' }
+      - run: npm ci --no-audit --no-fund
+      - run: node harness/probe-win.mjs ${{ matrix.kit }}
