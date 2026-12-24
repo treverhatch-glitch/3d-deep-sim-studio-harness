@@ -62,7 +62,7 @@ try {
     !quiet.started.length && told.some((m) => m.startsWith('human') && m.includes(ask) && /No answer by \d\d:\d\d/.test(m)),
     told,
   );
-  const mine = s.run('npm', ['run', '--silent', 'studio', '--', 'mine', own, '--by', 'Robin']);
+  const mine = s.node('harness/loop.mjs', 'mine', own, '--by', 'Robin');
   ok('the game dev keeps one for himself', mine.ok && items()[own].mine === 'Robin', mine.text);
   ok('after four minutes nothing has started', !look(4).started.length);
   ok('while one works no second one comes', !look(5, { busy: true }).started.length);
@@ -118,7 +118,7 @@ try {
   js(`(await import('./harness/board.mjs')).moveToDone('${ask}', 'three (decided by Robin)')`);
   const start = s.task('start', next, '--agent', 'ann-1');
   ok('what waited for the answer starts and reads it', start.ok && /three/.test(start.text), start.text);
-  const status = s.run('npm', ['run', '--silent', 'status']).text;
+  const status = s.node('harness/digest.mjs').text;
   ok('the status says what was decided without you', /Decided without you[^]*answer/.test(status), status);
 
   // ---- tasks that are parked ----
