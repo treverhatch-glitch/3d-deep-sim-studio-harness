@@ -102,6 +102,20 @@ try {
       events('overseer.decided').some((e) => e.to === 'human' && e.msg.includes(WHY) && e.msg.includes(`reopen ${ask}`)),
     yes.text,
   );
+  ok('what is decided is off its list', !over('harness/loop.mjs', 'overseer').text.includes(ask));
+  look(7);
+  s.task('reopen', ask, '--reason', 'three is too many');
+  look(8);
+  look(14);
+  const second = items()[ask].tries;
+  over(task, 'drop', ask, '--by', 'overseer-6', '--why', 'not given any more');
+  js(`(await import('./harness/board.mjs')).moveToDone('${ask}', 'three (decided by Robin)')`);
+  look(15);
+  s.task('reopen', ask, '--reason', 'once more');
+  look(16);
+  look(22);
+  ok('what keeps coming back goes to the game dev, not round and round', second === 2 && items()[ask].left === true, items()[ask]);
+  js(`(await import('./harness/board.mjs')).moveToDone('${ask}', 'three (decided by Robin)')`);
   const start = s.task('start', next, '--agent', 'ann-1');
   ok('what waited for the answer starts and reads it', start.ok && /three/.test(start.text), start.text);
   const status = s.run('npm', ['run', '--silent', 'status']).text;
@@ -113,19 +127,19 @@ try {
   js(`const { setHold } = await import('./harness/task-hold.mjs');
     setHold('${hard}', { parked: { by: 'producer', why: 'impossible as written', at: '2026-01-01' } });
     setHold('${dear}', { parked: { by: 'budget', why: 'used $15', at: '2026-01-01', budget: true } });`);
-  look(10);
-  look(15);
-  const o15 = as('overseer-15');
+  look(30);
+  look(35);
+  const o15 = as('overseer-35');
   const [r1, r2] = [hard, dear].map((id) =>
-    o15(task, 'unpark', id, '--by', 'overseer-15', '--why', 'the notes show it can be done after all'),
+    o15(task, 'unpark', id, '--by', 'overseer-35', '--why', 'the notes show it can be done after all'),
   );
   ok(
     'a parked task may go on; one that used up its money may not',
     r1.ok && !r2.ok && /budget/.test(r2.text) && Boolean(s.hold(dear).parked) && !s.hold(hard)?.parked,
     [r1.text, r2.text],
   );
-  look(20);
-  const tries = [look(25), look(30)].map((r) => r.started.length);
+  look(41);
+  const tries = [look(47), look(53)].map((r) => r.started.length);
   ok(
     'what it could not settle in two sessions waits for the game dev, who is told',
     tries.join() !== '1,1' && items()[dear].left && events('overseer.left').some((e) => e.msg.includes(dear) && e.to === 'human'),
@@ -138,14 +152,16 @@ try {
   js(`const { setHold } = await import('./harness/task-hold.mjs');
     for (const [id, kind] of ${JSON.stringify(Object.entries(held).map(([k, v]) => [ids[k], v]))})
       setHold(id, { trainHold: { by: 'unity-train', why: kind, first: kind, at: '2026-01-01', ownerOnly: true, weakening: 'abc', kinds: [kind] } });`);
+  js(`const { editQueue } = await import('./harness/train-queue.mjs'); const { mainRoot } = await import('./harness/main-root.mjs');
+    editQueue(mainRoot(), 'studio', (q) => { for (const id of ${JSON.stringify(Object.values(ids))}) q.push({ task: id, branch: 'x', head: 'abc', at: '2026-01-01' }); });`);
   const early = as('producer-1', 'producer')(task, 'train', 'release', ids.gone, '--by', 'producer-1');
   ok('no other session lifts what waits for the owner', !early.ok && /waits for the owner/.test(early.text), early.text);
-  look(40);
-  look(45);
-  const o45 = as('overseer-45');
+  look(60);
+  look(65);
+  const o45 = as('overseer-65');
   const freed = Object.entries(ids).map(([k, id]) => [
     k,
-    o45(task, 'train', 'release', id, '--by', 'overseer-45', '--why', 'the mechanic it tested was taken out as well'),
+    o45(task, 'train', 'release', id, '--by', 'overseer-65', '--why', 'the mechanic it tested was taken out as well'),
   ]);
   ok(
     'a test that went with what it tested may land; an emptied test and a changed judge may not',
