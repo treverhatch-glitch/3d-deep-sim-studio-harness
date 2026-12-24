@@ -83,7 +83,8 @@ export function packagesReady(dir, { root = mainRoot(), log = () => {} } = {}) {
 
 const TOOLS = { tsc: 'typescript/bin/tsc', vite: 'vite/bin/vite.js' };
 /** Runs a program of the game's packages in the game's folder: the answer of spawnSync, or { why } when there is none to run. */
-export function runTool(dir, tool, args, { timeoutMin = 10, env = process.env, log } = {}) {
+export function runTool(folder, tool, args, { timeoutMin = 10, env = process.env, log } = {}) {
+  const dir = path.resolve(folder);
   const ready = packagesReady(dir, { log });
   if (!ready.ok) return { status: null, stdout: '', stderr: '', why: ready.why };
   return spawnSync(process.execPath, [path.join(dir, 'node_modules', TOOLS[tool]), ...args], {
