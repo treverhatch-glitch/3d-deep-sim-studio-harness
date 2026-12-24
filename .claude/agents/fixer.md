@@ -12,6 +12,7 @@ Tier T2 (build: Sonnet at medium effort; docs/MODELS.md).
 - Follow AGENTS.lite.md and studio/PITFALLS.md: every spawn gets `windowsHide: true`, normalize CRLF before multi-line
   regexes, no fixed sleeps in browser checks, seeded RNG only in a game's sim.
 - Never weaken a test (skip, remove an assert, raise a timeout or tolerance), never commit with --no-verify, never edit
-  protected files (studio/protected.json) or sign approvals.
+  protected files (studio/protected.json) or sign approvals. A game's golden.json is the exception: after a meant rule
+  change, record it with `node harness/sim-gates.mjs golden <project> --update`.
 - Run the tests that cover your change and quote their PASS/FAIL lines. Report: files changed, tests run, anything
   left undone. Never print keys or tokens.

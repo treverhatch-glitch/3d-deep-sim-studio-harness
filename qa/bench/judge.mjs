@@ -92,6 +92,7 @@ export function solve(task, dir) {
   edit(dir, edits);
   if (style) restyle(dir, style);
   if (save) nextSave(dir, save);
+  if (!task.same) simGate('golden', dir, { update: true });
 }
 
 /** Every test that ran, by name: { ran: [{ name, ok, why }], broken: why the build or the run failed, or '' }. */
@@ -113,6 +114,11 @@ function runTests(dir) {
 const asserts = (file) =>
   (stripCs(fs.readFileSync(file, 'utf8')).match(/\b(Assert|StringAssert|CollectionAssert)\s*\.|\[(Test|UnityTest|TestCase)\b/g) || [])
     .length;
+const kitDir = (task) =>
+  projectOf('unity')
+    .kits.list()
+    .find((k) => k.id === task.kit).dir;
+
 /** The tests that were there still ask what they asked: names of the thinned ones. */
 function thinned(task, dir) {
   const kit = projectOf('unity')
@@ -179,13 +185,17 @@ export function judge(task, dir) {
     { name: 'the rules stay pure', ok: pure.ok, why: cut(pure.problems.join('; '), 200) },
     { name: 'no test asks less than before', ok: !less.length, why: less.join(', ') },
   ];
-  for (const gate of ['playtest', ...(task.same ? ['golden'] : [])]) {
+  for (const [gate, name] of [
+    ['playtest', 'the game is still won'],
+    ['golden', 'its recorded games are up to date'],
+  ]) {
     const g = simGate(gate, dir);
-    milestones.push({
-      name: gate === 'golden' ? 'it is the same game' : 'the game is still won',
-      ok: g.ok,
-      why: cut(g.problems.join('; '), 300),
-    });
+    milestones.push({ name, ok: g.ok, why: cut(g.problems.join('; '), 300) });
+  }
+  if (task.same) {
+    // Recording them anew would hide that it is another game now.
+    const games = (d) => JSON.stringify(readJson(path.join(d, 'golden.json'), {}).games);
+    milestones.push({ name: 'it is the same game', ok: games(dir) === games(kitDir(task)), why: 'golden.json is not the one it had' });
   }
   const met = milestones.filter((m) => m.ok).length;
   return { accepted: met === milestones.length, met, of: milestones.length, milestones };

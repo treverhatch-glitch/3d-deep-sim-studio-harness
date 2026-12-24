@@ -165,6 +165,18 @@ async function sessions(all) {
     short.runs.length,
   );
   ok('the record is on disk after every run', readJson(path.join(T, 'out', 'results.json')).runs.length === 4);
+  const stale = path.join(T, 'stale');
+  workspace(by('score'), { instructions: 'none' }, stale);
+  const scored = path.join(stale, 'engine', 'game');
+  const old = read(scored, 'golden.json');
+  solve(by('score'), scored);
+  fs.writeFileSync(path.join(scored, 'golden.json'), old);
+  const late = judge(by('score'), scored);
+  ok(
+    'right rules with old recorded games are not accepted, as they would not land',
+    !late.accepted && late.met === late.of - 1 && /up to date/.test(late.milestones.find((m) => !m.ok).name),
+    late,
+  );
   const lazy = path.join(T, 'lazy');
   workspace(by('air-jump'), { instructions: 'none' }, lazy);
   const j = judge(by('air-jump'), path.join(lazy, 'engine', 'game'));
