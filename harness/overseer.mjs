@@ -63,7 +63,13 @@ const LEASH = [
 
 /** A waiting thing as the overseer sees it: { key, kind, task, line, owner } (owner: why it is the owner's own, or ''). */
 export function asItem(n) {
-  const topic = n.kind === 'question' ? ownerOnlyTopic(n.line)?.what || (MONEY.test(n.line) ? 'money, an account or a signature' : '') : '';
+  const asks = n.kind === 'question';
+  const topic = !asks
+    ? ''
+    : ownerOnlyTopic(n.line)?.what ||
+      (MONEY.test(n.line) && 'money, an account or a signature') ||
+      (/\b(bible|intake|vision|pillars?)\b/i.test(n.line) && 'what the game is') ||
+      '';
   const owner = MOVES[n.kind] ? topic : n.kind === 'design' ? 'how it looks' : 'a signature';
   return { key: n.task || `${n.kind}${n.track ? `:${n.track}` : ''}`, kind: n.kind, task: n.task || null, line: n.line, owner };
 }

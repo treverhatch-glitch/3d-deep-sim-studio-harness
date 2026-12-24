@@ -29,7 +29,7 @@ session. It looks at the facts, decides, and ends. Nothing stuck, no session, no
 
 | It decides | It never decides |
 | --- | --- |
-| questions to you, agents' ideas, parked tasks | the Bible's signature, how a design looks, whether the game is fun |
+| questions to you, agents' ideas, parked tasks | what the game is (the Bible, its intake), how a design looks, whether the game is fun |
 | a branch that went red by itself, a loop that halted: it finds the cause and queues the mend | money: a budget, a purchase, an account |
 | held branches, also of the harness itself, when they touch nothing that judges | tests that ask for less, the checks, the approvals, its own rules |
 | a test that went away together with what it tested | deleting data, keys, publishing, what you held or paused yourself |
