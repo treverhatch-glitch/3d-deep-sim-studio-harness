@@ -102,7 +102,7 @@ const ownCommits = (id, agent) =>
     ),
   ]);
 
-/** Checks nobody may be talked past, from the main checkout's own copy: protected files, secrets, hooks, weakened tests. With --check too. */
+/** Checks nobody may be talked past, from the main checkout's own copy: protected files, secrets, hooks, weakened tests. */
 function safety(target) {
   const failed = safetyChecks(REPO_ROOT, {
     main: mainRoot(),
