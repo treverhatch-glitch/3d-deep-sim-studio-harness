@@ -1,4 +1,4 @@
-// The rules of a third-person collector: an island of hills and trees, relics to find, wardens that chase whoever they see, and a gate
+// The rules of a third-person collector: an island of hills and trees, relics to find, wardens that chase whoever they see (or hear running), and a gate
 // that opens when every relic is found. It must be reached before dark. Running is faster than a warden and costs breath.
 // Places are in units of 256 to a metre; the island is a grid of heights, one a metre (Level.cs). Below zero is the sea.
 using System;
@@ -22,6 +22,7 @@ namespace Studio.Sim
         [Knob(2, 60, 1)] public int WardenSpeed = 16;
         [Knob(2, 80, 1)] public int ChaseSpeed = 31;
         [Knob(1, 30, 1)] public int Sight = 8;
+        [Knob(0, 30, 1)] public int Hearing = 0; // metres: a runner closer than this is noticed, in sight or not
         [Knob(20, 80, 2, AtStart = true)] public int Size = 48;
         [Knob(0, 100, 5, AtStart = true)] public int Hills = 55;
         [Knob(0, 100, 5, AtStart = true)] public int Trees = 45;
@@ -79,7 +80,7 @@ namespace Studio.Sim
     public static partial class Sim
     {
         public const int TicksPerSecond = 30;
-        public const int CurrentSchemaVersion = 1;
+        public const int CurrentSchemaVersion = 2;
         public const int ScenarioTicks = 9000;
 
         public const int HeroRadius = 90, WardenRadius = 130;
@@ -119,8 +120,8 @@ namespace Studio.Sim
         static void Rules(SimState s)
         {
             if (s.Safe > 0) s.Safe--;
-            MoveHero(s);
-            for (int i = 0; i < s.Wardens.Count; i++) MoveWarden(s, s.Wardens[i]);
+            bool runs = MoveHero(s);
+            for (int i = 0; i < s.Wardens.Count; i++) MoveWarden(s, s.Wardens[i], runs);
             for (int i = 0; i < s.Relics.Count; i++)
             {
                 var r = s.Relics[i];
@@ -132,7 +133,7 @@ namespace Studio.Sim
             else if (s.Tick >= s.Tuning.Daylight * TicksPerSecond) s.Lost = true;
         }
 
-        static void MoveHero(SimState s)
+        static bool MoveHero(SimState s)
         {
             var t = s.Tuning;
             bool moving = s.MoveX != 0 || s.MoveZ != 0;
@@ -161,13 +162,14 @@ namespace Studio.Sim
                 s.SincePress = 1000;
                 s.Jumps++;
             }
-            if (s.Grounded) { s.Y = ground; return; }
+            if (s.Grounded) { s.Y = ground; return runs; }
             s.VY -= t.Gravity;
             s.Y += s.VY;
-            if (s.Y > ground) return;
+            if (s.Y > ground) return runs;
             s.Y = ground;
             s.VY = 0;
             s.Grounded = true;
+            return runs;
         }
 
         /// <summary>One step over the ground: not into the sea, not up a cliff, not through a tree. Blocked one way, it slides the other.</summary>
@@ -184,11 +186,12 @@ namespace Studio.Sim
             }
         }
 
-        static void MoveWarden(SimState s, Warden w)
+        static void MoveWarden(SimState s, Warden w, bool runs)
         {
             var t = s.Tuning;
             long far = Grid.Sq(s.X - w.X, s.Z - w.Z);
-            if (s.Safe == 0 && far < Grid.Sq(t.Sight * Grid.One, 0) && Sees(s, w))
+            bool heard = runs && far < Grid.Sq(t.Hearing * Grid.One, 0);
+            if (s.Safe == 0 && (heard || far < Grid.Sq(t.Sight * Grid.One, 0) && Sees(s, w)))
             {
                 if (w.Chasing == 0) s.Spotted++;
                 w.Chasing = Memory;

@@ -98,7 +98,7 @@ namespace Studio.Sim
         static readonly string[] Kinds = { "harder", "faster", "wider", "swifter", "magnet", "heal" };
 
         public static int RadiusOf(string kind) => kind == "brute" ? 210 : kind == "runner" ? 90 : 120;
-        static int HpOf(SimState s, string kind) => kind == "brute" ? 14 + s.Wave * 2 : kind == "runner" ? 2 + s.Wave / 2 : 3 + s.Wave;
+        static int HpOf(SimState s, string kind) => kind == "brute" ? 14 + s.Wave * 2 : kind == "runner" ? 2 + s.Wave / 2 : kind == "splitter" ? 2 * (3 + s.Wave) : 3 + s.Wave;
         static int SpeedOf(SimState s, string kind) => kind == "brute" ? s.Tuning.BruteSpeed : kind == "runner" ? s.Tuning.RunnerSpeed : s.Tuning.GruntSpeed;
 
         /// <summary>One thing a player does (space, or the lower button of a gamepad) and how often it was done: what the shared tests press.</summary>
@@ -199,7 +199,7 @@ namespace Studio.Sim
             if (foe == null) return;
             s.ToSpawn--;
             int chance = Roll(s, 1, 100);
-            foe.Kind = s.Wave > 2 && chance <= 6 + s.Wave * 2 ? "brute" : s.Wave > 1 && chance <= 40 ? "runner" : "grunt";
+            foe.Kind = s.Wave > 2 && chance <= 6 + s.Wave * 2 ? "brute" : s.Wave > 1 && chance <= 40 ? "runner" : s.Wave > 2 && chance > 90 ? "splitter" : "grunt";
             int x = Roll(s, -100, 100), z = Roll(s, -100, 100);
             if (x == 0 && z == 0) x = 1;
             Grid.Scale(ref x, ref z, s.Radius - RadiusOf(foe.Kind));
@@ -347,7 +347,27 @@ namespace Studio.Sim
                 s.Shards[i].On = true;
                 s.Shards[i].X = f.X;
                 s.Shards[i].Z = f.Z;
-                return;
+                break;
+            }
+            if (f.Kind == "splitter") Split(s, f);
+        }
+
+        /// <summary>Two runners stand up where a splitter went down, side by side. The first may take its slot.</summary>
+        static void Split(SimState s, Foe fallen)
+        {
+            int x = fallen.X, z = fallen.Z, apart = RadiusOf("runner");
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var foe = FreeFoe(s);
+                if (foe == null) return;
+                foe.Kind = "runner";
+                foe.X = x + side * apart;
+                foe.Z = z;
+                KeepIn(s, ref foe.X, ref foe.Z, apart);
+                foe.VX = foe.VZ = 0;
+                foe.Hp = HpOf(s, foe.Kind);
+                foe.Struck = 100;
+                foe.On = true;
             }
         }
 

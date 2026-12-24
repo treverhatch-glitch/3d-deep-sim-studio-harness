@@ -3,7 +3,7 @@
     "sky": "#120d24", "mist": "#1c1436", "sun": "#cfc4ff", "skyLight": "#5a4f94", "sideLight": "#3f3466", "groundLight": "#241a40",
     "floor": "#4a3f73", "floorDark": "#3c325f", "rune": "#7f6bff", "stone": "#6d6194", "wall": "#8a7bb8",
     "hero": "#35c7b0", "skin": "#ffd9b8", "dark": "#1d1830", "hat": "#ffb347",
-    "grunt": "#e2554f", "runner": "#ff9a3d", "brute": "#a6379b", "foeDark": "#4a1638", "hit": "#ffffff",
+    "grunt": "#e2554f", "runner": "#ff9a3d", "brute": "#a6379b", "splitter": "#d8e04a", "foeDark": "#4a1638", "hit": "#ffffff",
     "shot": "#35d6ff", "shard": "#35f08a", "danger": "#ff3d6e", "panel": "#1b1433", "ink": "#ffffff", "accent": "#7f6bff"
   },
   "sunStrength": 1.5, "shadow": 0.7, "mist": 0, "bloom": 0.7, "contrast": 6, "saturation": 8

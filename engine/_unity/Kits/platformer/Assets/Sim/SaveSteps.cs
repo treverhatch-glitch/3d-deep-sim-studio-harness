@@ -6,7 +6,14 @@ namespace Studio.Sim
 {
     public static partial class Sim
     {
-        // Version 1 is the first: no step yet. The next: new SimMigrationStep(1, 2, save => SimMigrations.State(save)["Morale"] = 50d).
-        public static readonly IReadOnlyList<SimMigrationStep> SaveSteps = new SimMigrationStep[0];
+        // Version 2: springs.
+        public static readonly IReadOnlyList<SimMigrationStep> SaveSteps = new[]
+        {
+            new SimMigrationStep(1, 2, save =>
+            {
+                SimMigrations.State(save)["Springs"] = 0d;
+                SimMigrations.State(save)["Sprung"] = false;
+            }),
+        };
     }
 }

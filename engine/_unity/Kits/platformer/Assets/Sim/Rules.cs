@@ -47,13 +47,14 @@ namespace Studio.Sim
         public int Facing = 1;
         public bool JumpHeld;
         public bool Grounded;
+        public bool Sprung; // rising from a spring: letting go of jump does not cut it short
         public int SinceGround;
         public int SincePress = 1000;
         public int Lives;
         public int Safe; // ticks in which nothing hurts, after a fall
         public int SafeX, SafeY; // where a fall starts again
         public int Coins, CoinsInLevel;
-        public int Jumps, Stomps, Falls, Flags; // counters: the view hears an event when one goes up
+        public int Jumps, Stomps, Falls, Flags, Springs; // counters: the view hears an event when one goes up
 
         partial void CloneGame(SimState copy)
         {
@@ -65,7 +66,7 @@ namespace Studio.Sim
     public static partial class Sim
     {
         public const int TicksPerSecond = 60;
-        public const int CurrentSchemaVersion = 1;
+        public const int CurrentSchemaVersion = 2;
         public const int ScenarioTicks = 9000;
 
         const int HalfWidth = 80, Tall = 220;
@@ -115,10 +116,13 @@ namespace Studio.Sim
                 s.SincePress = 1000;
                 s.Jumps++;
             }
-            if (!s.JumpHeld && s.VY > t.JumpSpeed / 3) s.VY = t.JumpSpeed / 3;
+            if (s.VY <= 0) s.Sprung = false;
+            if (!s.JumpHeld && !s.Sprung && s.VY > t.JumpSpeed / 3) s.VY = t.JumpSpeed / 3;
             s.VY = Math.Max(-t.FallMax, s.VY - (s.VY > 0 ? t.RiseGravity : t.FallGravity));
             MoveSideways(s);
+            int from = s.Y;
             MoveUpright(s);
+            if (s.Y < from) Bounce(s);
             s.SinceGround = s.Grounded ? 0 : Math.Min(1000, s.SinceGround + 1);
             s.SincePress = Math.Min(1000, s.SincePress + 1);
             Meet(s);
@@ -169,6 +173,18 @@ namespace Studio.Sim
                 }
             }
             s.Y = to;
+        }
+
+        /// <summary>A hero that came down on a spring is thrown up.</summary>
+        static void Bounce(SimState s)
+        {
+            int foot = Grid.Tile(s.Y);
+            if (Level.At(s, Grid.Tile(s.X - HalfWidth / 2), foot) != Level.Spring && Level.At(s, Grid.Tile(s.X + HalfWidth / 2), foot) != Level.Spring) return;
+            s.VY = s.Tuning.JumpSpeed * 3 / 2;
+            s.Sprung = true;
+            s.Grounded = false;
+            s.SinceGround = 1000; // no jump from the air right after
+            s.Springs++;
         }
 
         /// <summary>Coins, walkers, spikes and the pit.</summary>

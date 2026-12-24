@@ -13,7 +13,7 @@ namespace Studio.Game
     public sealed partial class GameDriver
     {
         const float U = Grid.One;
-        static readonly string[] FoeKinds = { "grunt", "runner", "brute" };
+        static readonly string[] FoeKinds = { "grunt", "runner", "brute", "splitter" };
 
         /// <summary>Where a thing was at the last tick and where it is at this one.</summary>
         struct Way
@@ -40,6 +40,7 @@ namespace Studio.Game
         StudioWalker hero;
         Way heroWay;
         Way[] foeWay, shotWay, shardWay;
+        string[] foeKind; // what stood in each slot at the last tick: a splitter's slot can hold a runner at once
         FoeView[,] foes;
         Transform[] shots, shards;
         readonly List<Transform> pillars = new List<Transform>();
@@ -84,6 +85,7 @@ namespace Studio.Game
             held = Vector2Int.zero;
             seenFired = State.Fired; seenDowned = State.Downed; seenHurts = State.Hurts; seenDashes = State.Dashes; seenWave = State.Wave; seenCollected = State.Collected;
             foeWay = new Way[State.Foes.Count];
+            foeKind = new string[State.Foes.Count];
             shotWay = new Way[State.Shots.Count];
             shardWay = new Way[State.Shards.Count];
             foes = new FoeView[State.Foes.Count, FoeKinds.Length];
@@ -160,6 +162,12 @@ namespace Studio.Game
                         props.Part(v.Body, "horn", StudioShapes.Cone(5), StudioLook.Surface("hit"), new Vector3(k * 0.28f, 1.8f, 0.2f), new Vector3(0.18f, 0.4f, 0.18f), Quaternion.Euler(0, 0, -k * 30));
                     }
                 }
+                else if (kind == "splitter")
+                {
+                    // A grunt's size, with the two it will become showing as humps.
+                    skin = props.Part(v.Body, "skin", StudioShapes.Ball(1, 0.08f), v.Own, new Vector3(0, 0.5f, 0), new Vector3(w * 1.05f, w * 0.95f, w * 1.05f));
+                    for (int k = -1; k <= 1; k += 2) props.Part(v.Body, "hump", StudioShapes.Gem(5), dark, new Vector3(k * 0.24f, 0.95f, -0.05f), new Vector3(0.34f, 0.45f, 0.34f), Quaternion.Euler(0, 0, -k * 25));
+                }
                 else
                 {
                     skin = props.Part(v.Body, "skin", StudioShapes.Ball(1, 0.08f), v.Own, new Vector3(0, 0.5f, 0), new Vector3(w * 1.05f, w * 0.95f, w * 1.05f));
@@ -194,7 +202,7 @@ namespace Studio.Game
         void Follow()
         {
             heroWay.Next(true, State.X, State.Z);
-            for (int i = 0; i < foeWay.Length; i++) foeWay[i].Next(State.Foes[i].On, State.Foes[i].X, State.Foes[i].Z);
+            for (int i = 0; i < foeWay.Length; i++) { foeWay[i].Next(State.Foes[i].On, State.Foes[i].X, State.Foes[i].Z); foeKind[i] = State.Foes[i].Kind; }
             for (int i = 0; i < shotWay.Length; i++) shotWay[i].Next(State.Shots[i].On, State.Shots[i].X, State.Shots[i].Z);
             for (int i = 0; i < shardWay.Length; i++) shardWay[i].Next(State.Shards[i].On, State.Shards[i].X, State.Shards[i].Z);
             drawnTick = State.Tick;
@@ -203,10 +211,10 @@ namespace Studio.Game
         void KitTicked()
         {
             for (int i = 0; i < foeWay.Length; i++)
-                if (foeWay[i].On && !State.Foes[i].On)
+                if (foeWay[i].On && (!State.Foes[i].On || State.Foes[i].Kind != foeKind[i]))
                 {
-                    bool big = State.Foes[i].Kind == "brute";
-                    juice.Burst(foeWay[i].To + Vector3.up * 0.6f, StudioLook.Glow(State.Foes[i].Kind, 1.2f), big ? 26 : 11, big ? 9f : 6.5f, big ? 0.26f : 0.18f);
+                    bool big = foeKind[i] == "brute";
+                    juice.Burst(foeWay[i].To + Vector3.up * 0.6f, StudioLook.Glow(foeKind[i], 1.2f), big ? 26 : 11, big ? 9f : 6.5f, big ? 0.26f : 0.18f);
                     juice.Shake(big ? 0.5f : 0.16f);
                 }
             Follow();

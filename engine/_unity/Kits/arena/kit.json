@@ -9,7 +9,7 @@
   "controls": ["move", "dash through foes", "choose an upgrade at each level"],
   "win": "last until the final wave is down",
   "camera": { "knob": "camera.height", "at": 7 },
-  "colours": { "sky": "skyTop:0.55", "mist": "skyTop:0.7", "sun": "sun", "skyLight": "far", "sideLight": "near", "groundLight": "earthDark", "floor": "earth", "floorDark": "earthDark", "rune": "glow", "stone": "rock", "wall": "rock:1.15", "hero": "hero", "dark": "heroTrim", "hat": "reward", "grunt": "foe", "runner": "danger", "brute": "foeAlt:1.7", "foeDark": "foeAlt", "shot": "glow", "shard": "reward", "danger": "danger", "panel": "panel", "accent": "glow:0.85" },
+  "colours": { "sky": "skyTop:0.55", "mist": "skyTop:0.7", "sun": "sun", "skyLight": "far", "sideLight": "near", "groundLight": "earthDark", "floor": "earth", "floorDark": "earthDark", "rune": "glow", "stone": "rock", "wall": "rock:1.15", "hero": "hero", "dark": "heroTrim", "hat": "reward", "grunt": "foe", "runner": "danger", "brute": "foeAlt:1.7", "splitter": "foe:1.5", "foeDark": "foeAlt", "shot": "glow", "shard": "reward", "danger": "danger", "panel": "panel", "accent": "glow:0.85" },
   "feels": {
     "balanced": {},
     "snappy": { "Speed": 52, "Grip": 20, "DashRest": 45, "FireEvery": 11 },

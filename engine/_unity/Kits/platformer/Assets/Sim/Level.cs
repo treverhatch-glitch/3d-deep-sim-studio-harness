@@ -8,8 +8,8 @@ namespace Studio.Sim
 {
     public static class Level
     {
-        public const char Air = '.', Ground = '#', Shelf = '=', Spike = '^', Coin = 'o', Walker = 'w', Start = 'S', Door = 'D', Flag = 'C';
-        const string Letters = ".#=^owSDC";
+        public const char Air = '.', Ground = '#', Shelf = '=', Spike = '^', Coin = 'o', Walker = 'w', Start = 'S', Door = 'D', Flag = 'C', Spring = 'J';
+        const string Letters = ".#=^owSDCJ";
         const int Rows = 14;
 
         /// <summary>The letter at a tile; y counts from the lowest row. Outside the picture there is air.</summary>

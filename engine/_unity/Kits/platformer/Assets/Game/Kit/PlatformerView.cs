@@ -18,7 +18,7 @@ namespace Studio.Game
         readonly Dictionary<string, Transform> things = new Dictionary<string, Transform>();
         readonly Dictionary<string, Vector2> before = new Dictionary<string, Vector2>();
         Vector2 heroBefore, look;
-        int seenJumps, seenStomps, seenFalls, seenFlags, seenCoins, heldX;
+        int seenJumps, seenStomps, seenFalls, seenFlags, seenSprings, seenCoins, heldX;
         bool wasGrounded;
         float walked, landed;
 
@@ -52,7 +52,7 @@ namespace Studio.Game
         {
             things.Clear();
             before.Clear();
-            seenJumps = State.Jumps; seenStomps = State.Stomps; seenFalls = State.Falls; seenFlags = State.Flags; seenCoins = State.Coins;
+            seenJumps = State.Jumps; seenStomps = State.Stomps; seenFalls = State.Falls; seenFlags = State.Flags; seenSprings = State.Springs; seenCoins = State.Coins;
             heldX = 0;
             heroBefore = At(State.X, State.Y);
             look = heroBefore;
@@ -142,6 +142,11 @@ namespace Studio.Game
             else if (c == Level.Spike)
                 for (int k = 0; k < 3; k++)
                     props.Part(home, "spike", StudioShapes.Flat("spike", new[] { new Vector2(-0.17f, 0), new Vector2(0.17f, 0), new Vector2(0, 0.6f) }), StudioLook.Surface("danger", 0.85f + k * 0.15f), at + new Vector3(k * 0.33f - 0.33f, 0, 0.3f), Vector3.one, default, false);
+            else if (c == Level.Spring)
+            {
+                props.Part(home, "spring", StudioShapes.Card(0.1f), StudioLook.Surface("heroDark"), at + new Vector3(0, 0.15f, 0.3f), new Vector3(0.5f, 0.3f, 1), default, false);
+                props.Part(home, "pad", StudioShapes.Card(0.2f), StudioLook.Surface("flag"), at + new Vector3(0, 0.36f, 0.28f), new Vector3(0.9f, 0.16f, 1), default, false);
+            }
             else if (c == Level.Flag)
             {
                 props.Part(home, "pole", StudioShapes.Card(0.1f), StudioLook.Surface("heroDark"), at + new Vector3(0, 1f, 0.4f), new Vector3(0.09f, 2f, 1), default, false);
@@ -225,6 +230,7 @@ namespace Studio.Game
             var feet = At(State.X, State.Y, -1f);
             if (State.Coins > seenCoins) Sound.Play("coin", 1f, 1f + (State.Coins % 8) * 0.03f);
             if (State.Jumps > seenJumps) { Sound.Play("jump"); juice.Burst(feet, StudioLook.Surface("cloud"), 6, 2.4f, 0.16f, 0.35f, 0.2f, 2f); }
+            if (State.Springs > seenSprings) { Sound.Play("jump", 1f, 1.4f); juice.Burst(feet, StudioLook.Surface("flag"), 8, 3f, 0.16f); }
             if (State.Stomps > seenStomps) { Sound.Play("stomp"); juice.Shake(0.3f); }
             if (State.Falls > seenFalls)
             {
@@ -241,7 +247,7 @@ namespace Studio.Game
                 juice.Burst(feet, StudioLook.Surface("cloud"), 7, 2.6f, 0.15f, 0.35f, 0.1f, 2f);
             }
             wasGrounded = State.Grounded;
-            seenCoins = State.Coins; seenJumps = State.Jumps; seenStomps = State.Stomps; seenFalls = State.Falls; seenFlags = State.Flags;
+            seenCoins = State.Coins; seenJumps = State.Jumps; seenStomps = State.Stomps; seenFalls = State.Falls; seenFlags = State.Flags; seenSprings = State.Springs;
         }
 
         string KitVerdict() => $"{State.Coins} of {State.CoinsInLevel} coins, {State.Stomps} walkers, in {State.Tick / Sim.TicksPerSecond} seconds";
