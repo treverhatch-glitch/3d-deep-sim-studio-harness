@@ -143,38 +143,32 @@ export default [
     },
   },
   {
-    id: 'cliff-jump',
-    kit: 'collector',
-    hard: 2,
-    ask: 'A jump should forgive: a player who walks off an edge may still jump for a moment. A new number CoyoteTicks in Tuning (0 to 20, default 0): how many ticks after the last one on the ground a jump still starts. One jump, not two. At 0 nothing changes.',
+    id: 'early-jump', kit: 'collector', hard: 2,
+    ask: 'A jump pressed a moment before landing should count, and how long that moment is should be a number: JumpMemory in Tuning (1 to 20, default 5). A press of jump is remembered for that many ticks, the one it was made in included, and the jump starts if the player stands on the ground in one of them. The default plays exactly as now.',
     tests: `
-        ${FLAT}static int Late(int coyote, int wait, int presses = 1)
+        ${FLAT}static SimState Again(int memory, int before)
         {
-            var s = B.New(Island(), ("CoyoteTicks", coyote));
-            B.Run(s, 3);
-            s.Y += 2000; // the ground is gone from under it
-            s.Grounded = false;
-            B.Run(s, wait);
-            for (int i = 0; i < presses; i++) { B.Do(s, "jump"); B.Run(s, 2); }
-            return s.Jumps;
+            SimState Jump(int at)
+            {
+                var s = B.New(Island(), ("JumpMemory", memory));
+                B.Do(s, "jump");
+                for (int t = 1; t < 300; t++)
+                {
+                    if (t == at) B.Do(s, "jump"); else B.Run(s, 1);
+                    if (at == 0 && s.Grounded) return s;
+                }
+                return s;
+            }
+            return Jump(Jump(0).Tick - 1 - before);
         }
-        [Test] public void AMomentLateIsInTime() => Assert.AreEqual(1, Late(5, 2));
-        [Test] public void TooLateIsTooLate() { Assert.AreEqual(0, Late(5, 9)); Assert.AreEqual(0, Late(0, 1)); }
-        [Test] public void OneJumpNotTwo() => Assert.AreEqual(1, Late(20, 2, 2));`,
+        [Test] public void APressJustBeforeLandingCounts() => Assert.AreEqual(2, Again(5, 3).Jumps);
+        [Test] public void ALongerMemoryCountsAnEarlierPress() { Assert.AreEqual(1, Again(5, 12).Jumps); Assert.AreEqual(2, Again(18, 12).Jumps); }
+        [Test] public void AShortMemoryForgets() => Assert.AreEqual(1, Again(1, 3).Jumps);`,
     solution: {
-      save: { state: { SinceGround: 0 }, tuning: { CoyoteTicks: 0 } },
+      save: { tuning: { JumpMemory: 5 } },
       edits: [
-        [
-          RULES,
-          '        [Knob(1, 30, 1)] public int Gravity = 6;',
-          '        [Knob(1, 30, 1)] public int Gravity = 6;\n        [Knob(0, 20, 1)] public int CoyoteTicks = 0;',
-        ],
-        [RULES, '        public int SincePress = 1000;', '        public int SincePress = 1000;\n        public int SinceGround;'],
-        [
-          RULES,
-          'if (s.Grounded && s.SincePress < 6)\n            {',
-          's.SinceGround = s.Grounded ? 0 : Math.Min(1000, s.SinceGround + 1);\n            if (s.SincePress < 6 && s.SinceGround <= t.CoyoteTicks)\n            {\n                s.SinceGround = 1000;',
-        ],
+        [RULES, '        [Knob(1, 30, 1)] public int Gravity = 6;', '        [Knob(1, 30, 1)] public int Gravity = 6;\n        [Knob(1, 20, 1)] public int JumpMemory = 5;'],
+        [RULES, 'if (s.Grounded && s.SincePress < 6)', 'if (s.Grounded && s.SincePress <= t.JumpMemory)'],
       ],
     },
   },
