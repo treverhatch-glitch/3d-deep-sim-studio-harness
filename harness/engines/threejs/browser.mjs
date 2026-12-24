@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { onPath } from '../../helpers.mjs';
 
 const START_MS = 60000;
@@ -66,6 +66,20 @@ export async function serve(dir) {
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
+/** Ends a browser that did not go by itself, and what it started. */
+function endTree(child) {
+  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+  else child.kill('SIGKILL');
+}
+/** Its folder. On Windows a helper of the browser may hold a file for a while: a folder in the temp folder is worth no waiting. */
+function forget(home) {
+  try {
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 2, retryDelay: 100 });
+  } catch {
+    /* the system clears its temp folder */
+  }
+}
+
 /** Opens the browser: { page(options), close() }. */
 export async function openBrowser({ env = process.env } = {}) {
   const bin = browserBin(env);
@@ -81,6 +95,8 @@ export async function openBrowser({ env = process.env } = {}) {
       '--no-first-run',
       '--no-default-browser-check',
       '--disable-extensions',
+      '--disable-breakpad',
+      '--disable-crash-reporter',
       '--disable-background-networking',
       '--disable-component-update',
       '--mute-audio',
@@ -128,8 +144,8 @@ export async function openBrowser({ env = process.env } = {}) {
       const ended = new Promise((done) => (gone ? done() : child.once('exit', done)));
       await send('Browser.close').catch(() => {});
       await Promise.race([ended, wait(5000)]);
-      if (!gone) child.kill('SIGKILL');
-      fs.rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+      if (!gone) endTree(child);
+      forget(home);
     },
   };
 }

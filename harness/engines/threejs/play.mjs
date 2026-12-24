@@ -63,32 +63,36 @@ export function build(dir, target = 'web', { out = null, env = process.env, log 
 /** What the browser saw: { ok, ran, results, stats, pictures, problems }. */
 function look(o, { env = process.env } = {}) {
   if (!browserBin(env)) return { ok: false, ran: false, results: [], problems: [NO_BROWSER] };
-  const r = spawnSync(process.execPath, ['--no-warnings', RUN, JSON.stringify({ budgets: BUDGETS, ...o })], {
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: LIMIT_MIN * 60000,
-    maxBuffer: 64 * 1024 * 1024,
-    env,
-  });
-  const line = String(r.stdout || '')
-    .split('\n')
-    .findLast((l) => l.startsWith('{"results"'));
-  if (!line)
-    return {
-      ok: false,
-      ran: false,
-      results: [],
-      problems: [
-        `the browser run ended with ${r.error?.code || `exit ${r.status}`}: ${
-          String(r.stderr || '')
-            .split('\n')
-            .filter((l) => /Error/.test(l))
-            .slice(0, 2)
-            .join(' | ') || 'no output'
-        }`,
-      ],
-    };
-  const got = JSON.parse(line);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-look-'));
+  const [out, said] = ['out.json', 'err.txt'].map((f) => path.join(dir, f));
+  const err = fs.openSync(said, 'w');
+  let got = null;
+  try {
+    const r = spawnSync(process.execPath, ['--no-warnings', RUN, JSON.stringify({ budgets: BUDGETS, ...o, out })], {
+      stdio: ['ignore', 'ignore', err],
+      windowsHide: true,
+      timeout: LIMIT_MIN * 60000,
+      env,
+    });
+    got = readJson(out, null);
+    if (!got) {
+      const why =
+        readText(dir, 'err.txt')
+          .split('\n')
+          .filter((l) => /Error/.test(l))
+          .slice(0, 2)
+          .join(' | ') || 'no output';
+      return {
+        ok: false,
+        ran: false,
+        results: [],
+        problems: [`the browser run ended with ${r.error?.code || `exit ${r.status}`}: ${why}`],
+      };
+    }
+  } finally {
+    fs.closeSync(err);
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 2, retryDelay: 100 });
+  }
   const bad = got.results.filter((x) => !x.ok);
   return { ...got, ran: true, ok: !bad.length, problems: bad.map((x) => `${x.name}: ${x.why}`) };
 }
