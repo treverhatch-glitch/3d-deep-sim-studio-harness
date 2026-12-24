@@ -108,8 +108,9 @@ const TASKS = [
 
 const ids = new Map();
 function lane(name, files, drop = [], more = () => {}) {
-  const dir = path.join(T, 'lanes', name);
-  git('worktree', 'add', '-q', '-b', name, dir, 'main');
+  // A task's folder and branch were made by its start; other work gets its own.
+  const dir = ids.has(name) ? path.join(S, '.lanes', 'engine', ids.get(name)) : path.join(T, 'lanes', name);
+  if (!ids.has(name)) git('worktree', 'add', '-q', '-b', name, dir, 'main');
   for (const [f, body] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
     fs.writeFileSync(path.join(dir, f), body);
@@ -123,7 +124,6 @@ function lane(name, files, drop = [], more = () => {}) {
     const r = sh(dir, 'git', a);
     if (r.code) throw new Error(r.text);
   }
-  git('worktree', 'remove', '--force', dir);
 }
 /** A changed rule, recorded as it should be: the games are played again and the commit says why. */
 const retune =
