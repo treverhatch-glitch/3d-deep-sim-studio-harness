@@ -1,12 +1,12 @@
 # 3D Deep-Sim Studio Harness
 
-A file-based workflow harness for building Unity games with any mix of AI agents and people. It is not a game engine: you
-bring the game, and the harness keeps many agents from breaking it. The game's rules are plain C# (no `UnityEngine`, no
-clock, seeded dice) that .NET replays from a seed in seconds and checks against recorded SHA-256 hashes. Tasks, locks, gates and a merge train decide what lands; only the owner can change the checks that judge the work.
+A file-based workflow harness for building games in Unity or Three.js with any mix of AI agents and people. It is not a game engine: you
+bring the game, and the harness keeps many agents from breaking it. The game's rules are plain C# or TypeScript (no engine, no
+clock, seeded dice) that are replayed from a seed in seconds and checks against recorded SHA-256 hashes. Tasks, locks, gates and a merge train decide what lands; only the owner can change the checks that judge the work.
 
 **Who it is for.** A game owner who runs a crew of AI agents (Claude, Codex, Cursor, Grok) and wants the
-crew's work checked, repeatable and safe to leave running. No game ships here, only the starter
-project `engine/_unity`; each game is a repository of its own.
+crew's work checked, repeatable and safe to leave running. No game ships here, only the starters
+`engine/_unity` and `engine/_threejs`; each game is a repository of its own.
 
 ## Quick start
 
@@ -17,7 +17,8 @@ npm run preflight -- --fix     # is everything ready
 npm run studio -- start        # agents work, their work is checked and lands (docs/RUNNING.md)
 ```
 
-By hand: `npm run new-game my-game -- --kit platformer` (or `arena`, `collector`). `npm run help` lists all 24 commands. A project you have already: `npm run engine -- link unity ../my-game`.
+By hand: `npm run new-game my-game -- --kit platformer` (Unity: also `arena`, `collector`; Three.js: `blank`, `neighbourhood`). **One AI chat that makes a browser game
+by itself**: [docs/THREEJS.md](docs/THREEJS.md). `npm run help` lists all 24 commands. A project you have already: `npm run engine -- link unity ../my-game`.
 
 Keys go in `.env` only (gitignored). `node scripts/secret-scan.mjs` checks exactly what git would publish.
 
@@ -42,8 +43,8 @@ What of this ran in a real Unity editor, and what has only met a stand-in, is in
 | Path | What is in it |
 | --- | --- |
 | `studio/` | The board, the Game Bible, roles, skills, decisions, budgets, the list of gates |
-| `harness/` | The programs, in four layers: kernel, engine (Unity behind a small contract), work, studio |
-| `engine/` | The Unity template and its three genre kits ([engine/_unity/README.md](engine/_unity/README.md)); your game beside it, a repository of its own |
+| `harness/` | The programs, in four layers: kernel, engine (Unity and Three.js behind one contract), work, studio |
+| `engine/` | The templates and their kits: Unity ([engine/_unity/README.md](engine/_unity/README.md)), Three.js ([docs/THREEJS.md](docs/THREEJS.md)); your game beside it, a repository of its own |
 | `qa/` | The harness's own tests, the regressions of your game, the benchmark's tasks |
 | `scripts/` | Gates, setup, releases, hooks |
 | `docs/` | One page an area |
@@ -52,7 +53,7 @@ What of this ran in a real Unity editor, and what has only met a stand-in, is in
 
 - `AGENTS.md` (or `AGENTS.lite.md`): the rules every agent follows.
 - [docs/WORK.md](docs/WORK.md): tasks, copies, the merge train. [docs/RUNNING.md](docs/RUNNING.md): leaving it alone, money, limits.
-- [docs/ENGINE.md](docs/ENGINE.md): the game in Unity, how it lands, how another engine would be added.
+- [docs/ENGINE.md](docs/ENGINE.md): the game in its engine, how it lands, how another engine is added. [docs/THREEJS.md](docs/THREEJS.md): Three.js.
 - [docs/SECURITY.md](docs/SECURITY.md): what an agent may never do. [docs/AGENT-TOOLS.md](docs/AGENT-TOOLS.md): Claude Code, Codex, Cursor, Grok or your own.
 - [docs/RESEARCH.md](docs/RESEARCH.md): the papers behind the design. [docs/RELEASE.md](docs/RELEASE.md): upgrades and releases.
 
