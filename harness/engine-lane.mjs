@@ -8,14 +8,30 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { emitEvent } from './event.mjs';
 import { projectOf } from './engines/project.mjs';
+import { listLocks } from './lock.mjs';
 import { diskRefusal } from './machine.mjs';
-import { engineRepo, engineTarget, engineTask, setEngineTask } from './engine-tracks.mjs';
+import { engineRepo, engineTarget, engineTask, projectDirOf, setEngineTask } from './engine-tracks.mjs';
 import { git, slash, stdoutOf as out } from './helpers.mjs';
 import { mainRoot } from './main-root.mjs';
 import { laneCopies, removeLaneCopy } from './worktree.mjs';
 
 const plain = (b) => /^[A-Za-z0-9][\w./-]*$/.test(b) && !b.includes('..') && !b.endsWith('.lock');
 export const engineLaneDir = (id, root = mainRoot()) => path.join(root, '.lanes', 'engine', String(id));
+/**
+ * The project a command typed by hand means: the folder it names, else the one it was typed in, else the work copy of the only game
+ * task this agent holds, else the main checkout's. A check of the wrong copy is a false green, so the caller prints the folder.
+ */
+export function workProject(named, { root = mainRoot(), env = process.env } = {}) {
+  if (named) return path.resolve(root, named);
+  const isProject = (d) => fs.existsSync(path.join(d, 'ProjectSettings'));
+  const top = path.resolve(root);
+  for (let d = path.resolve(env.INIT_CWD || process.cwd()); d.startsWith(top + path.sep); d = path.dirname(d)) if (isProject(d)) return d;
+  const own = listLocks()
+    .filter((l) => l.owner === env.STUDIO_LOCK_OWNER && /^task:/.test(l.key))
+    .map((l) => engineLaneDir(l.key.slice(5), root))
+    .filter(isProject);
+  return own.length === 1 ? own[0] : projectDirOf();
+}
 const inUse = (repo, branch) => {
   let dir = '';
   for (const l of out(git(repo, 'worktree', 'list', '--porcelain')).split('\n')) {

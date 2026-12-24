@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { mergeTarget } from './engine-lane.mjs';
+import { mergeTarget, workProject } from './engine-lane.mjs';
 import { ENGINES } from './engine-table.mjs';
 import { engineNames, engineTarget, projectDirOf } from './engine-tracks.mjs';
 import { actor, emitEvent, REPO_ROOT } from './event.mjs';
@@ -148,12 +148,13 @@ if (isMain(import.meta.url)) {
     (r.ok ? console.log : console.error)(r.message);
     return r.ok ? 0 : 1;
   };
+  const named = [a, b].find((x) => x && !x.startsWith('--'));
   const folder = () => (a && !a.startsWith('--') ? a : projectDirOf() || '.');
   const more = process.argv.slice(3);
   process.exitCode = !cmd
     ? (console.log(show()), 0)
     : cmd === 'sim'
-      ? pass('harness/engines/unity/unity.mjs', 'sim', folder())
+      ? pass('harness/engines/unity/unity.mjs', 'sim', workProject(named) || '.')
       : cmd === 'build'
         ? pass('harness/engines/unity/unity.mjs', 'build', folder(), ...more.filter((x) => x !== a || a.startsWith('--')))
         : cmd === 'gate'

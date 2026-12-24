@@ -251,7 +251,10 @@ async function train(flags) {
         runs: r.runs,
       }),
     );
-    return r.ok ? r.message : no(r.message, r.drained || r.busy ? 3 : 1);
+    // Nothing here, but maybe on another track: say so, or the lane looks lost.
+    const others = r.runs || flags.track || flags.engine ? [] : trainTracks(root).filter((t) => t !== track);
+    const more = others.length ? `\n${statusText(root, { tracks: others })}` : '';
+    return r.ok ? r.message + more : no(r.message, r.drained || r.busy ? 3 : 1);
   }
   if (sub === 'start')
     return `Started a ${track} train (pid ${startTrain(root, track, { by: by || 'human' })}); its log: .studio/train/${track}.log`;

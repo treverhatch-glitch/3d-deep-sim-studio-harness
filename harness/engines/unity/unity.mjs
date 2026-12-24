@@ -142,9 +142,9 @@ export function runSim(dir, { log = console.log } = {}) {
     problems.push(
       `${failed} of ${total} sim test(s) failed: ${out
         .split('\n')
-        .filter((l) => /^\s*Failed\s/.test(l))
+        .filter((l) => /^\s*(Failed\s|Expected: |But was: )/.test(l))
         .map((l) => l.trim())
-        .slice(0, 5)
+        .slice(0, 12)
         .join('; ')}`,
     );
   if (!total && !problems.length) problems.push('no sim test ran: an empty run is not a check (add tests in Assets/Tests/EditMode)');
@@ -1092,7 +1092,7 @@ if (isMain(import.meta.url)) {
   } else if (cmd === 'sim') {
     const r = runSim(dir);
     if (!r.ok) fail(r.problems);
-    console.log(`[unity] PASS sim: ${r.total} test(s) passed with .NET (no editor needed)`);
+    console.log(`[unity] PASS sim: ${r.total} test(s) passed with .NET in ${rel(dir)} (no editor needed)`);
   } else if (cmd === 'gate') {
     const pf = flag('platform');
     const t0 = Date.now();

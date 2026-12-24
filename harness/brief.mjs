@@ -50,6 +50,8 @@ export function buildBrief(task, { agent = '<you>', root = mainRoot() } = {}) {
   const lane = laneOf(task.id, events);
   const engine = engineTask(task.id);
   const folder = engine && engineFolder(engine.engine);
+  const own = engineLaneDir(task.id, root);
+  const copy = fs.existsSync(own) ? relPosix(root, own) : '';
   const check = checkDone(task);
   const notesFile = path.join(root, 'studio', 'handoffs', `${task.id}.md`);
   const notes = fs.existsSync(notesFile) ? fs.readFileSync(notesFile, 'utf8').slice(-NOTES_MAX) : '';
@@ -73,7 +75,7 @@ export function buildBrief(task, { agent = '<you>', root = mainRoot() } = {}) {
       [
         lane && `Edit only under: ${lane}`,
         engine &&
-          `The game's project: ${folder ? relPosix(root, folder) : engine.engine}${engine.branch ? `, branch ${engine.branch}` : ''}${fs.existsSync(engineLaneDir(task.id, root)) ? `; work and commit in ${relPosix(root, engineLaneDir(task.id, root))}` : ''}`,
+          `The game's project: ${folder ? relPosix(root, folder) : engine.engine}${engine.branch ? `, branch ${engine.branch}` : ''}${copy ? `; work and commit in ${copy}.\nIts rules: npm run engine -- sim ${copy}\nIts recorded games: node harness/sim-gates.mjs golden ${copy}` : ''}`,
         files.length && `Look first at:\n${files.map((f) => `- ${f}`).join('\n')}`,
       ]
         .filter(Boolean)
