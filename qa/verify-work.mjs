@@ -74,6 +74,9 @@ try {
   const later = add('later', 'docs/later', '--after', b);
   const early = s.task('start', later, '--agent', 'cat-1');
   ok('a task waits for the one it needs', !early.ok && early.text.includes(b), early.text);
+  const ring = s.task('after', b, later);
+  ok('two tasks cannot wait for each other', !ring.ok && /neither could ever start/.test(ring.text), ring.text);
+  ok('the folders a task may edit are kept with it, not only in the log of events', s.hold(later).lane === 'docs/later', s.hold(later));
   ok(
     'a person holds a task and lets it go',
     s.task('hold', b, '--by', 'Robin', '--why', 'the design may change').ok &&

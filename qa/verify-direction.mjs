@@ -52,6 +52,14 @@ function shaping() {
       pearl.genre === 'collector',
     [fox, dead, pearl],
   );
+  const farm = of('A cozy farming game where you befriend your neighbours');
+  ok(
+    'what the sentence asks for and no kit has is said, and a word in another form is heard',
+    ['befriend', 'neighbours'].every((w) => farm.unheard.includes(w)) &&
+      !farm.unheard.includes('farming') &&
+      farm.direction.setting === 'forest',
+    farm,
+  );
   ok(
     'a chip a person chose wins over the sentence',
     of('A fox runs and jumps through a forest', { genre: 'arena', setting: 'ice' }).direction.genre === 'arena',

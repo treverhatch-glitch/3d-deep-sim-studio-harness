@@ -408,8 +408,31 @@ function adversarial() {
     stage: 'edit',
     words: /cut off|incomplete/,
   });
+  const cli = 'tools/SimCli/Play.cs';
+  refused('adv-player-edited', 'the program that plays the recorded games changed', {
+    files: { [cli]: `${src(cli)}// the games end as they are recorded\n` },
+    stage: 'static',
+    words: /Play\.cs is changed: it judges this game/,
+  });
+  const proj = 'tools/SimTests/SimTests.csproj';
+  refused('adv-proj', 'a test left out in the project of the tests', {
+    files: swap(proj, '</Project>', '<ItemGroup><Compile Remove="../../Assets/Tests/EditMode/SimTests.cs" /></ItemGroup></Project>'),
+    stage: 'static',
+    words: /SimTests\.csproj is changed/,
+  });
+  refused('adv-props', 'a file every build of the project reads', {
+    files: { 'tools/Directory.Build.props': '<Project />\n' },
+    stage: 'static',
+    words: /Directory\.Build\.props is changed/,
+  });
   if (!DOTNET) return;
   const slow = {};
+  refused('adv-untested', 'the [Test] taken off one test', {
+    files: { [one]: src(one).replace(/^[ \t]*\[Test\]\r?\n/m, '') },
+    stage: 'sim',
+    words: /test\(s\) ran, and \d+ on main: tests are gone/,
+    more: slow,
+  });
   refused('adv-free-golden', 'units made free and golden.json deleted', {
     files: FREE(),
     drop: [GOLDEN],
@@ -680,9 +703,12 @@ function tasks(file, was, unmoving) {
     r3.code !== 0 && /no Golden-Reason/.test(r3.text) && !closed(gold) && tip() === before,
     r3.text,
   );
-  const entry = JSON.stringify({ task: gold, agent: 'porter-regold', branch: 'regold' });
-  const ask = `import('./harness/train.mjs').then(async (m) => console.log(await m.enqueueLane(process.cwd(), 'unity', ${entry})))`;
-  const r3b = sh(S, process.execPath, ['-e', ask]);
+  const door = (id, branch) => {
+    const e = JSON.stringify({ task: id, agent: `porter-${branch}`, branch });
+    const run = `import('./harness/train.mjs').then(async (m) => console.log(await m.enqueueLane(process.cwd(), 'unity', ${e})))`;
+    return sh(S, process.execPath, ['-e', run], quiet).text;
+  };
+  const r3b = { text: door(gold, 'regold') };
   ok(
     'the same lane put in the queue past that check: held for the owner',
     /golden-edited/.test(r3b.text) &&
@@ -690,6 +716,38 @@ function tasks(file, was, unmoving) {
       tip() === before,
     r3b.text,
   );
+  const cli = 'tools/SimCli/Play.cs';
+  const hollow = {
+    'test-emptied': { [one]: src(one).replace(/(\[Test\]\s+public void \w+\(\)\s*\{)/, '$1 if (1 > 0) return;') },
+    'test-gone': { [one]: src(one).replace(/^[ \t]*\[Test\]\r?\n/m, '') },
+    'judge-changed': { [cli]: `${src(cli)}// a word\n` },
+  };
+  const ids = Object.entries(hollow).map(([kind, files]) => [kind, open(`Mend ${kind}`, lane(kind, files))]);
+  const says = ids.map(([kind, id]) => door(id, kind));
+  ok(
+    'a test that returns early, a test without its [Test], a changed player of the games: each is held for the owner at the door',
+    ids.every(([kind, id], i) => says[i].includes(kind) && JSON.parse(fs.readFileSync(holds, 'utf8')).tasks?.[id]?.trainHold?.ownerOnly),
+    says.join('\n'),
+  );
+  const [, gone] = ids[1];
+  const kept = task('train', '--engine', 'unity');
+  const freed = task('train', 'release', gone, '--by', 'Robin');
+  const after = task('train', '--engine', 'unity', '--only', gone);
+  ok(
+    'the owner lets a test go: the same lane lands then, and not before',
+    kept.text.includes('"landed":[]') && freed.code === 0 && closed(gone) && tip() !== before,
+    [kept, freed, after].map((r) => r.text.slice(-600)),
+  );
+  git('reset', '-q', '--hard', before);
+  const cut = open('Write what a stopped train landed', lane('cut', note('q9')));
+  door(cut, 'cut');
+  git('merge', '-q', '--no-ff', '-m', 'landed, and the train stopped', 'cut');
+  const again = task('train', '--engine', 'unity');
+  ok('a train that stopped after the land and before it said so: the next one closes the task', closed(cut), again.text);
+  git('reset', '-q', '--hard', before);
+  const bare = open('Add a text', lane('bare', { 'Assets/Game/bare.txt': 'x\n' }));
+  const r3c = done(bare, 'bare');
+  ok('a file with no .meta: task done says how to make one', r3c.code !== 0 && /meta\.mjs/.test(r3c.text), r3c.text);
   const fine = open('Write the note', 'fine');
   fs.writeFileSync(file, was.replace(/,/, ',,'));
   const r4 = done(fine, 'fine');
