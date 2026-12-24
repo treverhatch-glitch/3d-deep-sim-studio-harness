@@ -4,6 +4,19 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [5.3.0] — 2026-12-25
+"A second engine." Games in Three.js, judged as strictly as the ones in Unity. Unity stays as it was. [docs/THREEJS.md](docs/THREEJS.md).
+- **`npm run new-game my-game -- --kit blank`** (or `neighbourhood`, from the studio's own The Blue Building) makes a Three.js game: rules in plain TypeScript,
+  the picture apart from them, recorded games, tests, a land that opens the built game in a real browser and plays it to the end.
+- **The cartridge** has what most games need, ready and tested: saves that survive damage, settings, picture levels, languages, touch, gamepad, sound,
+  Rapier, Recast, three-mesh-bvh, a world that loads in chunks. `npm run engine -- modules physics off --why "…" --by producer` leaves one out, of the build too.
+- **The programs that judge a Three.js game are the harness's**, so no branch can change them; rules run in a process that can read nothing but themselves.
+- **One AI chat with this repository can use all of it** without a crew: "One chat, one game" in docs/THREEJS.md, and the skill `threejs-game`.
+- **No hidden Unity**: a door asked with no engine gives the one of the studio's game; the land, the judges, the rules gates and new games ask the engine.
+  docs/ENGINE.md says what each engine has, what Three.js does not have yet, and how to add a third.
+- `STUDIO_TRIM` is one setting now (a number of lines, or off); `STUDIO_TRIM_LINES` is gone. `STUDIO_BROWSER` is new and found by itself.
+- **To do after an upgrade**: nothing for a Unity game. For Three.js: Node 22.18 or newer, and Chrome, Edge or Chromium.
+
 ## [5.2.0] — 2026-12-24
 "Nobody answers." The overseer that 5.0 took out is back, small, and starts no session while nothing is stuck. [docs/RUNNING.md](docs/RUNNING.md).
 - **After 5 minutes without an answer an overseer decides** (`STUDIO_OVERSEER_WAIT_MIN`): questions, parked tasks, agents' ideas, held branches, a branch that is
