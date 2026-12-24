@@ -16,6 +16,7 @@ const FILES = [
   '.claude',
   'studio',
   'engine/_unity',
+  'engine/_threejs',
   'docs',
   'tools',
   'package.json',

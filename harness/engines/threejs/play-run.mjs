@@ -15,6 +15,8 @@ import { openBrowser, serve } from './browser.mjs';
 const o = JSON.parse(process.argv[2]);
 const PHONE = { width: 844, height: 390, phone: true };
 const PLAYED_AT_ONCE = 2000;
+/** Ticks after which no game is over yet. */
+const SOON = 30;
 const MOST_ROUNDS = 100;
 const GROWTH = 1.15;
 
@@ -73,8 +75,8 @@ async function open(browser, url, size = {}) {
 }
 /** What went wrong in the page while a check looked at something else. */
 function clean(page) {
-  assert.deepEqual(page.faults, [], 'the page had faults');
   assert.deepEqual([...new Set(page.outside)], [], 'the game asks another address');
+  assert.deepEqual(page.faults, [], 'the page had faults');
 }
 
 const BEST = 'studio: the game starts, draws and stays inside its limits';
@@ -96,10 +98,10 @@ const own = {
   async 'studio: a saved game opens as it was'({ game }) {
     if (!(await game.modules()).save) return;
     await game.choose('new');
-    await game.autoplay(200);
+    await game.autoplay(SOON);
     const was = await game.state();
     assert.ok((await game.save()) && (await game.save()), 'the save was not written');
-    await game.autoplay(200);
+    await game.autoplay(SOON);
     assert.ok(await game.load(), 'the save was not read');
     assert.deepEqual(await game.state(), was);
     await game.page.run('localStorage.setItem(Object.keys(localStorage).find((k) => k.endsWith("/save/auto")), "broken")');
