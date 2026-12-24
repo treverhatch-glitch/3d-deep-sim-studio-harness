@@ -81,7 +81,12 @@ export function buildBrief(task, { agent = '<you>', root = mainRoot() } = {}) {
     ),
     part(
       'Done means',
-      [doneMeans(task), ...(check.checks || []).map((c) => `- ${c.label}`), `Then: npm run task -- done ${task.id} --agent ${agent}`]
+      [
+        // The game's own checks run on the train; the studio's verify says nothing about its branch.
+        engine ? 'the work is committed on its branch; the train that lands it runs every check of the game' : doneMeans(task),
+        ...(check.checks || []).filter((c) => !c.ok || !engine).map((c) => `- ${c.label}`),
+        `Then: npm run task -- done ${task.id} --agent ${agent}`,
+      ]
         .filter(Boolean)
         .join('\n'),
     ),
