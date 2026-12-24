@@ -386,7 +386,7 @@ function adversarial() {
   refused('adv-one-ignore', 'one more [Ignore] than main has', {
     files: { [one]: src(one).replace(/^([ \t]*)\[Test\]/m, '$1[Test, Ignore("later")]') },
     stage: 'static',
-    words: /ignored|Ignore/,
+    words: /left out than on/,
   });
   const all = ['Game.Tests.Pays', 'Game.Tests.Works'];
   const none = Object.fromEntries(all.map((n) => [n, true]));
