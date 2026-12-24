@@ -220,4 +220,5 @@ try {
   await browser.close();
   site.close();
 }
-console.log(JSON.stringify(out));
+// The answer is out, so the process ends: nothing the browser left open may keep it.
+process.stdout.write(`${JSON.stringify(out)}\n`, () => process.exit(0));

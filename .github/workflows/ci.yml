@@ -69,7 +69,7 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - run: npm ci --no-audit --no-fund
-      - run: node scripts/verify-all.mjs --jobs 3 --shard ${{ matrix.shard }}/4
+      - run: node scripts/verify-all.mjs --jobs 3 --except threejs --shard ${{ matrix.shard }}/4
 
   # Windows: every required gate, and the suites that name a file of this change.
   windows:
@@ -96,9 +96,26 @@ jobs:
         run: node scripts/run-gates.mjs --required-only --deep --except suites
       - name: The suites this change names
         shell: bash
-        run: node scripts/verify-all.mjs --jobs 3 --shard ${{ matrix.shard }}/4 --changed "$SINCE"
+        run: node scripts/verify-all.mjs --jobs 3 --except threejs --shard ${{ matrix.shard }}/4 --changed "$SINCE"
         env:
           SINCE: ${{ github.event.pull_request.base.sha || github.event.before }}
+
+  # A Three.js game from nothing to landed, with the browser the machine has; every planted fault refused.
+  engine-threejs:
+    if: vars.HARNESS_RUNNER != 'self-hosted'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+      - run: node qa/verify-threejs.mjs
 
   # The Unity template's rules with plain .NET: purity, tests, recorded games.
   engine-unity-sim:
@@ -311,7 +328,7 @@ jobs:
   # One result for a branch rule to ask for.
   release-gate-summary:
     if: always() && vars.HARNESS_RUNNER != 'self-hosted'
-    needs: [checks, suites, windows, engine-unity-sim]
+    needs: [checks, suites, windows, engine-unity-sim, engine-threejs]
     runs-on: ubuntu-latest
     steps:
       - env:
