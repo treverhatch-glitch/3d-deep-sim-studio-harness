@@ -6,7 +6,7 @@
  * and is totalled at the end. The required gate `verify-suites` in studio/gates.json runs this. Each suite starts with
  * a clean environment (suiteEnv): it says the same thing in a shell, in an agent's session and in the self-test. A
  * suite that a gate of studio/gates.json names is left to that gate (one line says which); --only runs it all the same.
- *   node scripts/verify-all.mjs [--only <text in the file name>] [--changed <ref>] [--shard 1/3] [--jobs N] [--json]
+ *   node scripts/verify-all.mjs [--only|--except <text in the file name>] [--changed <ref>] [--shard 1/3] [--jobs N] [--json]
  * --changed: only the suites that changed since the ref, or that name a file that did; none is a pass. --shard: every third suite, with the
  * slow ones spread out.
  */
@@ -138,6 +138,8 @@ async function main() {
     console.error(r.seen.replace(/^/gm, '      | '));
   };
   const only = arg('--only') || '';
+  const except = arg('--except');
+  const all = suitesOf(ROOT, only).filter((n) => !except || !n.includes(except));
   const gated = only ? [] : gatedSuites(ROOT, suitesOf());
   const since = arg('--changed');
   const names = since
@@ -148,9 +150,9 @@ async function main() {
     : [];
   const textOf = (n) => fs.readFileSync(path.join(ROOT, 'qa', n), 'utf8');
   const touched = (n) => names.includes(n) || names.some((x) => textOf(n).includes(x));
-  const same = suitesOf(ROOT, only).filter((n) => since && !touched(n));
+  const same = all.filter((n) => since && !touched(n));
   const mine = shardOf(
-    suitesOf(ROOT, only).filter((n) => !same.includes(n)),
+    all.filter((n) => !same.includes(n)),
     arg('--shard'),
   );
   same.push(...suitesOf(ROOT, only).filter((n) => !same.includes(n) && !mine.includes(n)));

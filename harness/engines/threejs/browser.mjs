@@ -55,7 +55,13 @@ export async function serve(dir) {
     return fs.createReadStream(file).pipe(a);
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
-  return { url: `http://127.0.0.1:${server.address().port}/`, close: () => server.close() };
+  return {
+    url: `http://127.0.0.1:${server.address().port}/`,
+    close() {
+      server.close();
+      server.closeAllConnections();
+    },
+  };
 }
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
