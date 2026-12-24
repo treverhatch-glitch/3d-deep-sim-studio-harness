@@ -101,9 +101,10 @@ export async function openBrowser({ env = process.env } = {}) {
       '--disable-component-update',
       '--mute-audio',
       '--hide-scrollbars',
-      // No graphics card (a build server): the processor draws.
+      // The processor draws, on every machine: the same picture everywhere, a graphics card stays free for whoever works there, and Windows
+      // without one is not left to its basic driver, which takes four times as long.
+      '--use-angle=swiftshader',
       '--enable-unsafe-swiftshader',
-      '--ignore-gpu-blocklist',
       ...(root ? ['--no-sandbox'] : []),
       'about:blank',
     ],
