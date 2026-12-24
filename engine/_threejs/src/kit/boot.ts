@@ -71,6 +71,20 @@ function fault(ui: HTMLElement, why: unknown): never {
   throw why;
 }
 
+/**
+ * A library a page may not be allowed to start (a host that blocks WebAssembly): players get the game without it, as when the module is
+ * off. The studio's own build stops instead, so no check passes on a game that lacks something.
+ */
+async function allowed<T>(name: string, make: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await make();
+  } catch (e) {
+    if (STUDIO_BRIDGE) throw e;
+    console.warn(`${name} cannot run here: the game goes on without it (${String(e)})`);
+    return undefined;
+  }
+}
+
 async function parts<State, I>(game: Game<State, I>, stage: Stage, root: HTMLElement) {
   const settings = MODULES.settings ? (await import('./settings.ts')).createSettings(game.id) : undefined;
   const values = settings?.values ?? clean(null);
@@ -97,6 +111,8 @@ async function parts<State, I>(game: Game<State, I>, stage: Stage, root: HTMLEle
     document.documentElement.style.setProperty('--size', String(s.textSize));
     document.documentElement.lang = text?.language ?? 'en';
   });
+  const physics = MODULES.physics ? await allowed('physics', async () => (await import('./physics.ts')).createPhysics()) : undefined;
+  const nav = MODULES.nav ? await allowed('nav', async () => (await import('./nav.ts')).openNav()) : undefined;
   let level = values.quality;
   settings?.watch((s) => {
     if (s.quality !== level) quality?.apply();
@@ -109,8 +125,8 @@ async function parts<State, I>(game: Game<State, I>, stage: Stage, root: HTMLEle
     ...(audio && { audio }),
     ...(MODULES.save && { save: (await import('./save.ts')).createSaves<State>({ game: game.id, version: game.version, migrate: game.migrate ?? {} }) }),
     ...(MODULES.bvh && { bvh: (await import('./bvh.ts')).createBvh() }),
-    ...(MODULES.physics && { physics: await (await import('./physics.ts')).createPhysics() }),
-    ...(MODULES.nav && { nav: (await import('./nav.ts')).createNav }),
+    ...(physics && { physics }),
+    ...(nav && { nav }),
     ...(MODULES.stream && { stream: (await import('./stream.ts')).createStream }),
   };
   return { kit, text, quality };

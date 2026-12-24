@@ -29,8 +29,13 @@ function triangles(meshes: Mesh[]): { points: number[]; index: number[] } {
   return { points, index };
 }
 
-export async function createNav(meshes: Mesh[], walker: Walker = PERSON) {
+/** Starts the library; the answer makes a walking map of some meshes. */
+export async function openNav() {
   await init();
+  return createNav;
+}
+
+async function createNav(meshes: Mesh[], walker: Walker = PERSON) {
   const world = triangles(meshes);
   const made = generateSoloNavMesh(world.points, world.index, {
     cs: CELL, ch: 0.1,
