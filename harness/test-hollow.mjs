@@ -1,56 +1,13 @@
 /**
- * harness/test-hollow.mjs — a C# test that is still there and no longer tests: its [Test] taken off, the test gone from the
- * project, or a way out put before its last Assert. Read from the text of two commits, by the name of the test, so a test
- * that moved to another file is the same test. Only tests the target has are asked for: a new one cannot be weakened.
+ * harness/test-hollow.mjs — a test that is still there and no longer tests: its mark taken off, the test gone from the project, or a way
+ * out put before its last claim. Read from the text of two commits, by the name of the test, so a test that moved to another file is the
+ * same test. How a test is read is the engine's (judges.testsIn). Only tests the target has are asked for: a new one cannot be weakened.
  */
-import { stripCs } from './cs-strip.mjs';
-
-const TEST = /\[\s*(?:[\w.]+\.)?(?:Test|UnityTest|TestCase|TestCaseSource|Theory)(?:Attribute)?\b/;
-const METHOD = new RegExp(
-  String.raw`((?:\[[^\]]*\]\s*)+)(?:(?:public|internal|private|protected|static|async|virtual|override)\s+)*` +
-    String.raw`[\w.<>[\]]+\s+(\w+)\s*\(([^)]*)\)\s*(\{|=>)`,
-  'g',
-);
-const CLAIM = /\b(?:Assert|CollectionAssert|StringAssert|FileAssert|LogAssert|Assume)\s*\.|\bShould\w*\s*\(/g;
-
-/** The text of a method's body and nothing after it. */
-function bodyFrom(text, at) {
-  let depth = 0;
-  for (let i = at; i < text.length; i += 1) {
-    if (text[i] === '{') depth += 1;
-    if (text[i] === '}' && (depth -= 1) === 0) return text.slice(at + 1, i);
-  }
-  return text.slice(at + 1);
-}
-
-/** Is there a way out of the body itself, not of a loop or a lambda in it, before its last claim? `if (x) return;` is one. */
-function leavesEarly(body) {
-  const last = [...body.matchAll(CLAIM)].at(-1)?.index ?? -1;
-  let depth = 0;
-  for (let i = 0; i < last; i += 1) {
-    if (body[i] === '{') depth += 1;
-    if (body[i] === '}') depth -= 1;
-    const out = /^(?:return\s*;|yield\s+break\b)/.test(body.slice(i, i + 16)) && !/\w/.test(body[i - 1] || ' ');
-    if (out && (depth === 0 || /\bif\s*\([^{}]*\)\s*\{\s*$/.test(body.slice(0, i)))) return true;
-  }
-  return false;
-}
-
-/** Map of a file's tests: name -> { claims, early }. */
-export function testsIn(source) {
-  const text = stripCs(source);
-  const found = [...text.matchAll(METHOD)].filter((m) => TEST.test(m[1]));
-  return new Map(
-    found.map((m) => {
-      const at = m.index + m[0].length - 1;
-      const body = m[4] === '{' ? bodyFrom(text, at) : text.slice(at + 1, text.indexOf(';', at));
-      return [m[2], { claims: (body.match(CLAIM) || []).length, early: leavesEarly(body) }];
-    }),
-  );
-}
+import { projectOf } from './engines/project.mjs';
 
 /** was, now: [{ file, text }] of the same changed test files at the two commits. One finding a test. */
-export function hollowTests(was, now) {
+export function hollowTests(was, now, engine = undefined) {
+  const { testsIn } = projectOf(engine).judges;
   const all = (list) => list.flatMap(({ file, text }) => [...testsIn(text)].map(([name, t]) => ({ name, file, ...t })));
   const [before, after] = [all(was), all(now)];
   const found = (t, kind, detail) => ({ kind, file: t.file, line: 1, text: t.name, detail: `${t.name}: ${detail}` });
@@ -63,8 +20,8 @@ export function hollowTests(was, now) {
     ...before.flatMap((t) => {
       const x = left.get(t.name);
       if (!x) return [];
-      if (x.early && !t.early) return [found(x, 'test-emptied', 'it now returns before its last Assert')];
-      return t.claims && !x.claims ? [found(x, 'test-emptied', 'it has no Assert any more')] : [];
+      if (x.early && !t.early) return [found(x, 'test-emptied', 'it now returns before its last claim')];
+      return t.claims && !x.claims ? [found(x, 'test-emptied', 'it claims nothing any more')] : [];
     }),
   ];
 }

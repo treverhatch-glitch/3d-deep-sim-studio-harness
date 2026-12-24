@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * harness/land.mjs — the land script every Unity game gets: it merges the lanes in a worktree of its own, proves the merged
- * commit, and only then moves the target branch. A game writes none of its own; engines.unity.land names this file.
- *   node harness/land.mjs unity <branch> [<branch> ...]     cwd: the studio
- * Stages, in order, each on the merged commit: merge, static (text checks), sim (.NET), validators (the scripts compile
- * and the C# validators run), edit, play, build (engines.unity.landBuild: "windows" or "web"; unset: none), land.
+ * harness/land.mjs — the land script every game gets: it merges the lanes in a worktree of its own, proves the merged
+ * commit, and only then moves the target branch. A game writes none of its own; engines.<engine>.land names this file.
+ *   node harness/land.mjs <engine> <branch> [<branch> ...]     cwd: the studio
+ * Stages, in order, each on the merged commit: merge, static (text checks), sim (the rules), validators (the code compiles),
+ * edit (quick tests), play (tests in the running game), build (engines.<engine>.landBuild; unset: none), land.
  * A lane may not take a judge away (harness/land-kept.mjs), and a changed golden.json is listed under "review" for a person.
  * Exit: 0 landed (or a probe is green), 1 red, 2 a merge conflict, 3 the machine is busy, 4 it could not run.
- * The worktree, .studio/land/<engine>, is kept: its Library makes the next land start warm.
+ * The worktree, .studio/land/<engine>, is kept with the engine's caches: the next land starts warm.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,7 +19,9 @@ import { recordCounts } from './land-kept.mjs';
 import { STAGES } from './land-stages.mjs';
 import { plan, settle } from './land-warm.mjs';
 import { mainRoot } from './main-root.mjs';
+import { gameEngine } from './engines/contract.mjs';
 import { editorOf } from './engines/editor.mjs';
+import { projectEngines, projectOf } from './engines/project.mjs';
 
 const WHO = ['-c', 'user.name=launcher', '-c', 'user.email=launcher@studio.local', '-c', 'merge.ff=true', '-c', 'core.longpaths=true'];
 const EXIT = Object.freeze({ landed: 0, red: 1, conflict: 2, refused: 3, error: 4 });
@@ -51,15 +53,18 @@ export function projectAt(root, engine, cfg) {
   const folder = [cfg.folder, cfg.cwd, game && `engine/${game}`]
     .filter((d) => typeof d === 'string' && d.trim())
     .map((d) => path.resolve(root, d))
-    .find((d) => fs.existsSync(path.join(d, 'ProjectSettings', 'ProjectVersion.txt')));
+    .find((d) => projectOf(engine).is(d));
   if (!folder)
-    throw new Stop('error', `no Unity project: set engines.${engine}.folder in studio/game.json (looked in engine/${game || '<game>'})`);
+    throw new Stop(
+      'error',
+      `no ${projectOf(engine).label} project: set engines.${engine}.folder in studio/game.json (looked in engine/${game || '<game>'})`,
+    );
   const repo = must(folder, 'rev-parse', '--show-toplevel');
   // git's own answer: on Windows git spells a folder out that the caller may have by its short name (RUNNER~1).
   return { repo, project: must(folder, 'rev-parse', '--show-prefix').replace(/\/$/, '') };
 }
 
-/** The land's own worktree, at `commit`, with nothing left of an earlier run but the folders Unity keeps for speed. */
+/** The land's own worktree, at `commit`, with nothing left of an earlier run but the folders the engine keeps for speed. */
 function gateTree(root, engine, repo, commit) {
   const dir = path.join(root, '.studio', 'land', engine);
   if (!fs.existsSync(path.join(dir, '.git'))) {
@@ -70,7 +75,7 @@ function gateTree(root, engine, repo, commit) {
   git(dir, 'merge', '--abort');
   must(dir, 'checkout', '-q', '-f', '--detach', commit);
   must(dir, 'reset', '-q', '--hard', commit);
-  must(dir, 'clean', '-fdq', '-e', 'Library', '-e', 'UserSettings', '-e', 'Build');
+  must(dir, 'clean', '-fdq', ...projectOf(engine).kept.flatMap((d) => ['-e', d]));
   return dir;
 }
 
@@ -226,11 +231,11 @@ function run({ root, engine, branches, env, log, stages }) {
 }
 
 /**
- * What the C# validators say of `commits` merged onto the target, in the land's worktree; nothing lands. For the lane checks
+ * What the validators say of `commits` merged onto the target, in the land's worktree; nothing lands. For the lane checks
  * of a game with a land script of its own (unity-validation's "editor" stage), whose script nobody can ask to run them.
  * { ran, results, why, kind }: kind is "conflict", "refused" or "error" when they did not run.
  */
-export function validateMerged({ root = mainRoot(), engine = 'unity', commits, env = process.env, batch = editorOf().validators }) {
+export function validateMerged({ root = mainRoot(), engine, commits, env = process.env, batch = editorOf(engine).validators }) {
   try {
     return locked(root, engine, () => {
       const cfg = settingsOf(root, engine);
@@ -246,7 +251,14 @@ export function validateMerged({ root = mainRoot(), engine = 'unity', commits, e
   }
 }
 
-export function land({ root = mainRoot(), engine = 'unity', branches = [], env = process.env, log = console.log, stages = STAGES } = {}) {
+export function land({
+  root = mainRoot(),
+  engine = gameEngine(root),
+  branches = [],
+  env = process.env,
+  log = console.log,
+  stages = STAGES,
+} = {}) {
   let report = { stages: {}, failures: [] };
   let result;
   try {
@@ -270,8 +282,8 @@ export function land({ root = mainRoot(), engine = 'unity', branches = [], env =
 
 if (isMain(import.meta.url)) {
   const [engine, ...branches] = process.argv.slice(2);
-  if (engine !== 'unity') {
-    console.error('Usage: node harness/land.mjs unity <branch> [<branch> ...]');
+  if (!Object.hasOwn(projectEngines(), engine || '')) {
+    console.error(`Usage: node harness/land.mjs ${Object.keys(projectEngines()).join('|')} <branch> [<branch> ...]`);
     process.exitCode = 4;
   } else process.exitCode = land({ engine, branches }).code;
 }

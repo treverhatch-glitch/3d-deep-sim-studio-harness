@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 
-const MAX_LINES = Number(process.env.STUDIO_TRIM_LINES) || 120;
+const MAX_LINES = Number(process.env.STUDIO_TRIM) || 120;
 const MAX_CHARS = 12000;
 const CONTEXT_LINES = 1;
 const KEEP_FIRST = 20;

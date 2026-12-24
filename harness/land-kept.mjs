@@ -8,57 +8,44 @@
  *   skipsMore(at, …)   did more tests skip, or fewer run, than on the target? By the counts the target's own land wrote down
  */
 import path from 'node:path';
-import { stripCs } from './cs-strip.mjs';
+import { projectOf } from './engines/project.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { git, gitOut } from './helpers.mjs';
 
 export const GOLDEN = 'golden.json';
-/** The files the rules stage judges with. A game made before one of them existed never had it, and is not asked for it. */
-const JUDGE_FILES = [GOLDEN, 'tools/SimCli/Play.cs', 'tools/SimCli/Program.cs', 'tools/SimCli/SimCli.csproj', 'tools/Sim/Sim.csproj',
-  'tools/SimTests/SimTests.csproj'];
-/** A test that is left out, or one that ends without an answer. Read after comments and strings are taken out. */
-const LEFT_OUT = new RegExp([
-  String.raw`\[[^\][]*\b(?:Ignore|Explicit|Platform|UnityPlatform)(?:Attribute)?\b`, String.raw`\b(?:Ignore|Explicit)Attribute\b`,
-  String.raw`\bAssert\s*\.\s*(?:Ignore|Inconclusive|Pass)\s*\(`,
-].join('|'), 'g');
-const MAYBE = 'Ignore|Explicit|Inconclusive|Platform|Assert[[:space:]]*[.][[:space:]]*Pass';
 const KEEP = 40;
 
 const inRepo = (at, rel) => (at.project ? `${at.project}/${rel}` : rel);
 const has = (at, commit, rel) => git(at.dir, 'cat-file', '-e', `${commit}:${inRepo(at, rel)}`).status === 0;
 const textAt = (at, commit, file) => { const r = git(at.dir, 'show', `${commit}:${file}`); return r.status === 0 ? r.stdout : ''; };
 
-/** How many tests of the commit are left out, by the text of its C#. */
+const judgesOf = (at) => projectOf(at.engine).judges;
+
+/** How many tests of the commit are left out, by the text of its tests. */
 function leftOut(at, commit) {
-  const r = git(at.dir, 'grep', '-l', '-I', '-E', MAYBE, commit, '--', ':(top,glob)**/*.cs');
+  const { maybe, sources, isTest, leftOut: count } = judgesOf(at);
+  const r = git(at.dir, 'grep', '-l', '-I', '-E', maybe, commit, '--', sources);
   const files = r.status === 0 ? r.stdout.split('\n').filter(Boolean).map((l) => l.slice(commit.length + 1)) : [];
-  const mine = files.filter((f) => /(^|\/)[^/]*Tests?[^/]*(\/|\.cs$)/i.test(f));
-  return mine.map((f) => ({ file: f, n: (stripCs(textAt(at, commit, f)).match(LEFT_OUT) || []).length })).filter((x) => x.n);
+  return files.filter(isTest).map((f) => ({ file: f, n: count(textAt(at, commit, f)) })).filter((x) => x.n);
 }
 
 export function takenAway(at) {
   if (!at.base || at.base === at.head) return [];
-  const gone = JUDGE_FILES.filter((f) => has(at, at.base, f) && !has(at, at.head, f))
+  const gone = judgesOf(at).files.filter((f) => has(at, at.base, f) && !has(at, at.head, f))
     .map((f) => `${f} is gone: ${at.target} is judged with it, and a lane cannot take it away`);
   const before = leftOut(at, at.base); const now = leftOut(at, at.head);
   const sum = (l) => l.reduce((n, x) => n + x.n, 0);
   if (sum(now) > sum(before)) {
     const was = new Map(before.map((x) => [x.file, x.n]));
     const more = now.filter((x) => x.n > (was.get(x.file) || 0)).map((x) => x.file);
-    gone.push(`${sum(now) - sum(before)} more ignored or explicit test(s) than on ${at.target} (${more.slice(0, 3).join(', ')}): `
+    gone.push(`${sum(now) - sum(before)} more test(s) left out than on ${at.target} (${more.slice(0, 3).join(', ')}): `
       + 'a lane cannot leave tests out; make them pass, or let the owner change them on the target');
   }
   return gone;
 }
 
-const BUILD_WIDE = /(^|\/)(?:Directory\.(?:Build|Packages)\.(?:props|targets|rsp)|nuget\.config|global\.json|[^/]+\.runsettings)$/i;
 /** Does a change of this file change what the checks of a game are, or how they are built? `had`: the target has it already. */
-export function rebuildsJudge(file, had) {
-  if (BUILD_WIDE.test(file)) return true;
-  const tool = /(^|\/)tools\/(Sim|SimCli|SimTests|EditorTests)\/(.+)$/.exec(file);
-  // A new test beside the ones that are there is welcome; everything else there decides what a check says.
-  return Boolean(tool) && !/(^|\/)(bin|obj|TestResults)\//.test(tool[3]) && (had || !/Tests$/.test(tool[2]) || !tool[3].endsWith('.cs'));
-}
+export const rebuildsJudge = (file, had, engine = undefined) => projectOf(engine).judges.changes(file, had);
 
 const changedIn = (at, ...how) =>
   gitOut(at.dir, '-c', 'core.quotePath=false', 'diff', '--name-only', ...how, at.base, at.head).split('\n').filter(Boolean);
@@ -67,8 +54,14 @@ const released = (at) => at.env?.STUDIO_LAND_RELEASED === '1';
 export function rebuilt(at) {
   if (!at.base || at.base === at.head || released(at)) return [];
   const names = changedIn(at, '--no-renames');
-  return names.filter((f) => rebuildsJudge(f, git(at.dir, 'cat-file', '-e', `${at.base}:${f}`).status === 0))
+  return names.filter((f) => rebuildsJudge(f, git(at.dir, 'cat-file', '-e', `${at.base}:${f}`).status === 0, at.engine))
     .map((f) => `${f} is changed: it judges this game, so the lane waits for the owner (npm run task -- train release <ID> --by <name>)`);
+}
+
+/** Changed files a person should see, though nothing is wrong with them. */
+export function seenEdits(at) {
+  if (!at.base || at.base === at.head) return [];
+  return changedIn(at).map((f) => [f, judgesOf(at).seen(f)]).filter(([, why]) => why).map(([f, why]) => `${f} is changed: ${why}`);
 }
 
 export function goldenEdits(at) {
@@ -82,7 +75,7 @@ export function goldenEdits(at) {
     .map(([seed, a, b]) => `${GOLDEN} seed ${seed}: ${a} -> ${b}`);
 }
 
-const touchesTests = (at) => changedIn(at).some((f) => /Tests?/.test(f));
+const touchesTests = (at) => changedIn(at).some((f) => /(^|\/)[^/]*Tests?(\/|$)/i.test(f) || judgesOf(at).isTest(f));
 
 const countsFile = (at) => path.join(at.root, '.studio', 'land', `${at.engine}-tests.json`);
 

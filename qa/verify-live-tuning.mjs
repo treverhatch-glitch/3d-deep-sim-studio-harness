@@ -12,7 +12,10 @@ import { fileURLToPath } from 'node:url';
 import { cleanEnv, onPath } from '../harness/helpers.mjs';
 import { keep, openGame, parseValues, tune, tuningText } from '../harness/live-tuning.mjs';
 import { refusal } from '../harness/playthrough-wire.mjs';
-import { simGate, TUNING } from '../harness/sim-gates.mjs';
+import { editorOf } from '../harness/engines/editor.mjs';
+import { simGate } from '../harness/sim-gates.mjs';
+
+const TUNING = editorOf('unity').rules.tuning;
 import { ledgerProject } from './fixtures/kits/ledger.mjs';
 
 const HERE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

@@ -1,5 +1,5 @@
 /**
- * harness/holdout-land.mjs — the held-out cases of a Unity game (docs/HOLDOUT.md), run by the land on the merged commit.
+ * harness/holdout-land.mjs — the held-out cases of a game (docs/HOLDOUT.md), run by the land on the merged commit.
  * A builder can tune a change to every check it can read; these are checks nobody who builds has seen, so a failure names the rule
  * and nothing more.
  *   holdoutStage(at)      the land's stage
@@ -12,7 +12,6 @@ import { holdoutDir } from './holdout-dir.mjs';
 import { loadCases, runCase } from './holdout.mjs';
 import { play } from './sim-gates.mjs';
 import { readJson } from './fsafe.mjs';
-import { onPath } from './helpers.mjs';
 import { editorOf } from './engines/editor.mjs';
 
 const TICKS = 2000;
@@ -39,9 +38,8 @@ export function holdoutStage(at, { player = play } = {}) {
   const others = all.length ? ` (${all.length} for others)` : '';
   if (!cases.length) return { skipped: true, why: `no held-out case for this game${others}: docs/HOLDOUT.md` };
   const sims = cases.filter((c) => c.sim);
-  if (sims.length && player === play && !onPath(editorOf().dotnet())) {
-    return { ok: false, kind: 'error', why: 'the held-out cases need the .NET SDK, which is not here' };
-  }
+  const lacks = sims.length && player === play ? editorOf(at.engine).rules.ready(at.env) : '';
+  if (lacks) return { ok: false, kind: 'error', why: `the held-out cases cannot be played: ${lacks}` };
   const failed = cases.filter((c) => !(c.sim ? simCase(c, at, player) : runCase(c, at.tree, at.env).ok));
   return { ok: !failed.length, total: cases.length, why: failed.map((c) => `held out: ${c.note || c.id}`).join('; ') };
 }

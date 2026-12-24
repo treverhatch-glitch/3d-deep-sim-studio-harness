@@ -35,12 +35,14 @@
     "harness/sim-gates.mjs",
     "harness/nunit.mjs",
     "harness/engines/unity/run.mjs",
-    "harness/engines/unity/warm-tests.mjs",
+    "harness/engines/unity/warm-tests.mjs", "harness/engines/*/judges.mjs", "harness/engines/*/rules.mjs", "harness/engines/unity/test-text.mjs",
+    "harness/engines/threejs/rules-play.mjs", "harness/engines/threejs/play-run.mjs", "harness/engines/threejs/statics.mjs",
+    "harness/engines/threejs/source.mjs", "harness/test-hollow.mjs", "engine/_threejs/vite.config.ts", "engine/_threejs/src/kit/bridge.ts",
     "harness/holdout*.mjs",
     "harness/shell-reads.mjs",
     ".claude/**",
     "engine/*/golden.json",
-    "engine/_unity/Kits/*/golden.json",
+    "engine/_*/Kits/*/golden.json",
     "scripts/check-sim-*.mjs",
     "qa/check-*.mjs",
     "harness/fails-before.mjs",
@@ -50,6 +52,6 @@
   "addOnly": [
     "qa/regressions/**",
     "engine/*/golden.json",
-    "engine/_unity/Kits/*/golden.json"
+    "engine/_*/Kits/*/golden.json"
   ]
 }

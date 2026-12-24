@@ -21,7 +21,7 @@ const { allSets, DIRECTIONS, dropTakes, landPicked, pickTake, readSet, setText, 
 const { promptFor, runTakes } = await import('../harness/takes-run.mjs');
 const { playerKey } = await import('../harness/engines/unity/dev-player.mjs');
 const { runUnityCapture } = await import('../harness/engines/unity/capture.mjs');
-const { TUNING } = await import('../harness/sim-gates.mjs');
+const TUNING = (await import('../harness/engines/editor.mjs')).editorOf('unity').rules.tuning;
 const { pidAlive, spawnedIdentity } = await import('../harness/proc-identity.mjs');
 const { writeJson } = await import('../harness/fsafe.mjs');
 
