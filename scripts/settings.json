@@ -54,6 +54,7 @@
     },
     "Unity and tools": {
       "STUDIO_UNITY": ["found by itself", "the full path of the Unity editor"],
+      "STUDIO_BROWSER": ["found by itself", "the full path of Chrome, Edge or Chromium for Three.js games"],
       "STUDIO_UNITY_PIN": ["the project's", "the only Unity version that may run, or its beginning"],
       "STUDIO_DOTNET": ["dotnet", "the full path of the .NET SDK's program"],
       "STUDIO_UNITY_MIN_FREE_GB": ["by kind", "memory an editor start needs free"],
@@ -64,8 +65,7 @@
       "STUDIO_BLENDER_THREADS": ["a third of the cores", "threads one Blender job may use"]
     },
     "Claude Code hooks": {
-      "STUDIO_TRIM": ["on", "off: long command output is not shortened"],
-      "STUDIO_TRIM_LINES": ["120", "lines of output that are kept"],
+      "STUDIO_TRIM": ["120", "how many lines of long command output are kept; off: all of them"],
       "STUDIO_GUARD_PATHS": ["on", "off: reading generated and huge files is not refused"],
       "STUDIO_STOP_GATE": ["on", "off: a session may stop with quick checks failing"]
     }

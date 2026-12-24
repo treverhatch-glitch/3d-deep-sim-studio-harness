@@ -1,0 +1,5 @@
+{ "name": "studio-threejs-game", "private": true, "version": "0.1.0", "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": { "dev": "vite", "build": "vite build", "page": "vite build --mode page", "types": "tsc --noEmit", "test": "node --test \"tests/sim/*.test.ts\" \"tests/unit/*.test.ts\"" },
+  "dependencies": { "@dimforge/rapier3d-compat": "0.21.0", "recast-navigation": "0.44.0", "three": "0.188.0", "three-mesh-bvh": "0.10.1" },
+  "devDependencies": { "@types/node": "24.13.3", "@types/three": "0.188.0", "typescript": "7.1.2", "vite": "8.4.6" } }

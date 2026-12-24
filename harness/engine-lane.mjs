@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { emitEvent } from './event.mjs';
-import { projectOf } from './engines/project.mjs';
+import { engineAt, projectOf } from './engines/project.mjs';
 import { listLocks } from './lock.mjs';
 import { diskRefusal } from './machine.mjs';
 import { engineRepo, engineTarget, engineTask, projectDirOf, setEngineTask } from './engine-tracks.mjs';
@@ -23,13 +23,12 @@ export const engineLaneDir = (id, root = mainRoot()) => path.join(root, '.lanes'
  */
 export function workProject(named, { root = mainRoot(), env = process.env } = {}) {
   if (named) return path.resolve(root, named);
-  const isProject = (d) => fs.existsSync(path.join(d, 'ProjectSettings'));
   const top = path.resolve(root);
-  for (let d = path.resolve(env.INIT_CWD || process.cwd()); d.startsWith(top + path.sep); d = path.dirname(d)) if (isProject(d)) return d;
+  for (let d = path.resolve(env.INIT_CWD || process.cwd()); d.startsWith(top + path.sep); d = path.dirname(d)) if (engineAt(d)) return d;
   const own = listLocks()
     .filter((l) => l.owner === env.STUDIO_LOCK_OWNER && /^task:/.test(l.key))
     .map((l) => engineLaneDir(l.key.slice(5), root))
-    .filter(isProject);
+    .filter(engineAt);
   return own.length === 1 ? own[0] : projectDirOf();
 }
 const inUse = (repo, branch) => {
@@ -90,6 +89,7 @@ export function engineLane(id, { agent = 'launcher', root = mainRoot(), dryRun =
   const { label, cfg } = engineTarget(rec.engine, { root });
   const branch = rec.branch || `${rec.engine}/${String(id).toLowerCase()}`;
   const dir = engineLaneDir(id, root);
+  let ready = '';
   if (!plain(branch)) return { error: `"${branch}" is not a plain branch name` };
   if (!cfg.target) return { error: `engines.${rec.engine}.target is not set in studio/game.json` };
   const has = git(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`).status === 0;
@@ -103,7 +103,7 @@ export function engineLane(id, { agent = 'launcher', root = mainRoot(), dryRun =
     fs.mkdirSync(path.dirname(dir), { recursive: true });
     const add = git(repo, '-c', 'core.longpaths=true', 'worktree', 'add', ...(has ? [dir, branch] : ['-b', branch, dir, cfg.target]));
     if (add.status !== 0) return { error: `git worktree add failed: ${String(add.stderr).trim().split('\n').pop()}` };
-    projectOf(rec.engine).laneReady?.({ dir, root, cfg });
+    ready = projectOf(rec.engine).laneReady?.({ dir, root, cfg }) || '';
   } else {
     const at = out(git(dir, 'symbolic-ref', '--short', 'HEAD'));
     if (at !== branch) return { error: `${slash(dir)} is on ${at || 'no branch'}, not ${branch}` };
@@ -121,7 +121,8 @@ export function engineLane(id, { agent = 'launcher', root = mainRoot(), dryRun =
     branch,
     repo,
     note: [
-      `Your ${label} work is in a repository of its own: work and commit in ${slash(dir)} (branch ${branch}). The studio's commands (npm run …) are in another folder: cd ${slash(root)} first. Don't push and don't switch branches. The land runs the editor.`,
+      `Your ${label} work is in a repository of its own: work and commit in ${slash(dir)} (branch ${branch}). The studio's commands (npm run …) are in another folder: cd ${slash(root)} first. Don't push and don't switch branches. The land runs the engine's own checks.`,
+      ready,
       m.note || m.error,
     ]
       .filter(Boolean)

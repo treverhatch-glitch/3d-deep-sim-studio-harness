@@ -2,11 +2,12 @@
 /**
  * harness/engine.mjs — `npm run engine`: the game's own project in its engine.
  *   npm run engine                       the game, its engine, its folder, what lands it
- *   npm run engine -- sim [folder]       the game's rules, played by .NET: no editor, seconds
- *   npm run engine -- gate               the project's checks and every test in the editor
- *   npm run engine -- build [--target windows|linux|web] [--out <folder>] [--release]
+ *   npm run engine -- sim [folder]       the game's rules, with no editor and no browser: seconds
+ *   npm run engine -- gate               the project's checks and every test, in the editor or a browser
+ *   npm run engine -- modules [<name> on|off --why "…" --by <you>]   ready-made parts of a Three.js game (engine-modules.mjs)
+ *   npm run engine -- build [--target windows|linux|web|page] [--out <folder>] [--release]
  *   npm run engine -- capture [--frames 120]      pictures of the running game
- *   npm run engine -- link unity <folder> [--build windows|web]   a project you already have, in a repository of its own
+ *   npm run engine -- link <engine> <folder> [--build windows|web]   a project you already have, in a repository of its own
  *   npm run engine -- merge <ID> [--continue|--abort]   take what landed meanwhile into a task's branch
  *   npm run engine -- quarantine …       tests whose red judges no work for a while (engine-quarantine.mjs)
  */
@@ -15,6 +16,8 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { mergeTarget, workProject } from './engine-lane.mjs';
 import { ENGINES } from './engine-table.mjs';
+import { gameEngine } from './engines/contract.mjs';
+import { engineAt, projectOf } from './engines/project.mjs';
 import { engineNames, engineTarget, projectDirOf } from './engine-tracks.mjs';
 import { actor, emitEvent, REPO_ROOT } from './event.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
@@ -27,7 +30,7 @@ export const trackFile = (game) => path.join(REPO_ROOT, 'engine', game, 'engine.
 /** The game's engine record (engine/<game>/engine.json), or null. */
 export const readTrack = (game = activeGame().name) => (game ? readJson(trackFile(game), null) : null);
 /** The engine's program: STUDIO_UNITY, else its name on the PATH. */
-export const engineBin = (engine) => process.env[ENGINES[engine]?.env || ''] || ENGINES[engine]?.bin || engine;
+export const engineBin = (engine) => (engine === 'unity' && process.env.STUDIO_UNITY) || ENGINES[engine]?.bin || engine;
 
 /** A command of the record, ready to run: {bin} and {frames} filled in, so the same file works on every machine. */
 export function engineCommand(track, which, { frames = 120 } = {}) {
@@ -63,7 +66,7 @@ export function trackOf(engine, game, { gameId = null, by = actor(), folder = `e
     track: `engine:${engine}`,
     gate: fill(e.gate),
     capture: fill(e.capture),
-    webExport: build === 'web' ? `${folder}/Build/WebGL` : fill(e.webExport),
+    webExport: engine === 'unity' && build === 'web' ? `${folder}/Build/WebGL` : fill(e.webExport),
     buildTarget: build || e.buildTarget,
     started: new Date().toISOString(),
     by,
@@ -76,8 +79,8 @@ export function linkEngine(engine, repo, { by = actor(), build = null } = {}) {
   const no = (message) => ({ ok: false, message });
   if (!ENGINES[engine] || !repo) return no(`npm run engine -- link <${Object.keys(ENGINES).join('|')}> <the project's folder>`);
   if (isTemplateGame(game)) return no('There is no game yet: npm run new-game');
-  if (!fs.existsSync(path.join(dir, 'ProjectSettings', 'ProjectVersion.txt')))
-    return no(`${repo} is not a Unity project (it has no ProjectSettings/ProjectVersion.txt).`);
+  if (!projectOf(engine).is(dir))
+    return no(`${repo} is not a ${ENGINES[engine].label} project this harness can check: docs/ENGINE.md says what one has.`);
   const track = {
     ...readTrack(game),
     ...trackOf(engine, game, { by, folder: relPosix(REPO_ROOT, dir), build }),
@@ -125,7 +128,7 @@ function capture(frames) {
 
 function show() {
   const t = readTrack();
-  if (!t) return 'No game with an engine yet: npm run new-game <name>, or npm run engine -- link unity <folder>.';
+  if (!t) return 'No game with an engine yet: npm run new-game <name>, or npm run engine -- link <engine> <folder>.';
   const lands = engineNames().map((n) => {
     const { cfg } = engineTarget(n);
     return `${n} lands on ${cfg.target || '(no target)'} with: ${cfg.land}`;
@@ -151,28 +154,34 @@ if (isMain(import.meta.url)) {
   const named = [a, b].find((x) => x && !x.startsWith('--'));
   const folder = () => (a && !a.startsWith('--') ? a : projectDirOf() || '.');
   const more = process.argv.slice(3);
+  const runOf = (dir) => ENGINES[engineAt(path.resolve(dir)) || gameEngine()].run;
+  const mine = workProject(named) || '.';
   process.exitCode = !cmd
     ? (console.log(show()), 0)
     : cmd === 'sim'
-      ? pass('harness/engines/unity/unity.mjs', 'sim', workProject(named) || '.')
+      ? pass(runOf(mine), 'sim', mine)
       : cmd === 'build'
-        ? pass('harness/engines/unity/unity.mjs', 'build', folder(), ...more.filter((x) => x !== a || a.startsWith('--')))
+        ? pass(runOf(folder()), 'build', folder(), ...more.filter((x) => x !== a || a.startsWith('--')))
         : cmd === 'gate'
           ? pass('scripts/check-engine.mjs')
-          : cmd === 'quarantine'
-            ? pass('harness/engine-quarantine.mjs', ...more)
-            : cmd === 'capture'
-              ? say(capture(Number(flag('frames')) || 120))
-              : cmd === 'link'
-                ? say(linkEngine(a, b, { by: flag('by') || actor(), build: flag('build') }))
-                : cmd === 'merge' && a
-                  ? say(
-                      ((r) => ({ ok: !r.error && !r.conflicts, message: r.error || r.note || 'Nothing to merge.' }))(
-                        mergeTarget(a, {
-                          step: [b, ...rest].includes('--continue') ? 'continue' : [b, ...rest].includes('--abort') ? 'abort' : 'merge',
-                        }),
+          : cmd === 'modules'
+            ? pass('harness/engine-modules.mjs', ...more)
+            : cmd === 'quarantine'
+              ? pass('harness/engine-quarantine.mjs', ...more)
+              : cmd === 'capture'
+                ? say(capture(Number(flag('frames')) || 120))
+                : cmd === 'link'
+                  ? say(linkEngine(a, b, { by: flag('by') || actor(), build: flag('build') }))
+                  : cmd === 'merge' && a
+                    ? say(
+                        ((r) => ({ ok: !r.error && !r.conflicts, message: r.error || r.note || 'Nothing to merge.' }))(
+                          mergeTarget(a, {
+                            step: [b, ...rest].includes('--continue') ? 'continue' : [b, ...rest].includes('--abort') ? 'abort' : 'merge',
+                          }),
+                        ),
+                      )
+                    : (console.error(
+                        'npm run engine -- sim | gate | modules | build | capture | link | merge | quarantine (no word: what is there)',
                       ),
-                    )
-                  : (console.error('npm run engine -- sim | gate | build | capture | link | merge | quarantine (no word: what is there)'),
-                    2);
+                      2);
 }

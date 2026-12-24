@@ -1,0 +1,18 @@
+{
+  "title.text": "Walk the street. Hold Space (or the button) at a stall to help there. Neighbours give when they think well of you, and the blue building grows.",
+  "title.notkept": "This page cannot keep a saved game: it lasts until you close it.",
+  "menu.open": "Menu", "menu.paused": "Paused", "menu.resume": "Go on", "menu.new": "New game", "menu.continue": "Continue", "menu.again": "Play again",
+  "end.won": "The building is open", "end.won.text": "Five floors, and everybody on the street had a hand in it.",
+  "end.lost": "The street has gone quiet", "end.lost.text": "One need was left alone for too long. Start again and look at the lowest number first.",
+  "settings.volume": "Sound", "settings.music": "Music", "settings.effects": "Effects", "settings.quality": "Picture", "settings.language": "Language", "settings.calm": "Calm motion",
+  "quality.auto": "Automatic", "quality.low": "Simple", "quality.medium": "Good", "quality.high": "Best",
+  "act.act": "Help",
+  "hud.day": "Day {day} of {last}", "hud.energy": "Energy {n}", "hud.fund": "Fund {n} / {of}",
+  "need.food": "Food {n}", "need.home": "Homes {n}", "need.care": "Care {n}", "need.clean": "Clean {n}", "need.kids": "Kids {n}",
+  "hint.food": "Hold to cook for the street", "hint.home": "Hold to mend a home", "hint.care": "Hold to visit the sick", "hint.clean": "Hold to sweep and wash",
+  "hint.kids": "Hold to play with the children", "hint.site": "Hold to end the day", "hint.busy": "Keep holding …",
+  "news.gift": "Neighbours gave {n}", "news.floor": "The building grows: {n} of 5", "news.found": "+{n}", "news.tired": "Too tired. End the day at the building.",
+  "news.help.food": "Everybody ate. Food {n}", "news.help.home": "A roof holds again. Homes {n}", "news.help.care": "Somebody was not alone. Care {n}",
+  "news.help.clean": "The street shines. Clean {n}", "news.help.kids": "They won. Again. Kids {n}",
+  "weather.heat": "A hot day: care falls faster tonight", "weather.rain": "Rain: homes and streets suffer tonight", "weather.market": "Market day: more gifts tonight"
+}

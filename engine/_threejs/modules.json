@@ -1,0 +1,14 @@
+{
+  "save": { "on": true },
+  "settings": { "on": true },
+  "quality": { "on": true },
+  "text": { "on": true },
+  "touch": { "on": true },
+  "gamepad": { "on": true },
+  "audio": { "on": true },
+  "post": { "on": true },
+  "bvh": { "on": true },
+  "physics": { "on": true },
+  "nav": { "on": true },
+  "stream": { "on": true }
+}

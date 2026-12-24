@@ -11,6 +11,7 @@
  * commit, with its own direction. They run at the same time and cost as many sessions as there are takes. State:
  * .studio/takes/<id>/. A dropped branch's last commit stays named in take.json, and git keeps it for some weeks.
  */
+import { onlyFor } from './engines/contract.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -230,6 +231,11 @@ async function main(argv) {
 }
 
 if (isMain(import.meta.url)) {
+  const notHere = onlyFor('unity', 'showing two takes side by side');
+  if (notHere) {
+    console.error(notHere);
+    process.exit(1);
+  }
   const why = await main(process.argv.slice(2));
   if (why) { console.error(`[takes] ${why}`); process.exitCode = 1; }
 }

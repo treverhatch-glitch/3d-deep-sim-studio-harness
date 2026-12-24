@@ -1,0 +1,1 @@
+{ "controls": [ { "id": "walk", "does": "walk", "keys": "W A S D or the arrows", "touch": "a finger on the left half", "pad": "left stick" }, { "id": "menu", "does": "menu and settings", "keys": "Esc or P", "touch": "the button at the top right", "pad": "" } ] }

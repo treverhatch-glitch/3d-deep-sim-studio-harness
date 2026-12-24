@@ -1,0 +1,6 @@
+{
+  "_comment": "What a new Three.js game's studio/game.json starts with; npm run new-game fills in the rest.",
+  "gates": { "strictStopGate": false },
+  "kickoff": { "requireSignedV2": true },
+  "engines": { "threejs": { "landBuild": "web" } }
+}

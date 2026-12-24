@@ -9,8 +9,9 @@ import { isBuilderSession } from './holdout-dir.mjs';
 import { gitText, slash } from './helpers.mjs';
 
 const RECORDED = /(^|\/)engine\/[^/]+\/golden\.json$|(^|\/)golden\.json$/;
-const PLAYER = /(^|\/)tools\/(SimCli\/|Sim(Tests)?\/[^/]+\.csproj$)/;
-const TESTS = /(^|\/)(Assets\/Tests|tools\/(SimTests|EditorTests))\/.+\.(cs|asmdef)$/;
+const PLAYER = /(^|\/)tools\/(SimCli\/|Sim(Tests)?\/[^/]+\.csproj$)|(^|\/)src\/kit\/bridge\.ts$/;
+const BUILD = /(^|\/)engine\/[^_][^/]*\/(?:.*\/)?(?:tsconfig\.json|vite\.config\.ts|package(?:-lock)?\.json)$/;
+const TESTS = /(^|\/)(Assets\/Tests|tools\/(SimTests|EditorTests))\/.+\.(cs|asmdef)$|(^|\/)tests\/(sim|unit|play)\/.+\.test\.ts$/;
 
 /** Does the branch lands go to have this file? */
 const onTarget = (file, git) => ['main', 'port/main']
@@ -24,6 +25,7 @@ export function judgeEdit(tool, input = {}, { env = process.env, dir, git = gitT
   const why = RECORDED.test(rel) ? 'the recorded games change only by playing them: node harness/sim-gates.mjs golden <project> --update,'
     + ' with a Golden-Reason: line in the commit'
     : PLAYER.test(rel) ? 'it plays the game for the rules checks'
+      : BUILD.test(rel) && onTarget(file, git) ? 'it says how the game and its checks are built, and which packages it has'
       : TESTS.test(rel) && onTarget(file, git) ? 'the target branch has this test already: add a new test file beside it' : '';
   if (!why) return null;
   return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason:

@@ -10,6 +10,7 @@
  */
 import path from 'node:path';
 import { parseNextQueue } from './board.mjs';
+import { gameEngine } from './engines/contract.mjs';
 import { projectOf } from './engines/project.mjs';
 import { emitEvent } from './event.mjs';
 import { readJson, withFileLock, writeJson } from './fsafe.mjs';
@@ -120,7 +121,7 @@ if (isMain(import.meta.url)) {
   const a = process.argv.slice(2);
   const f = flagOf(a);
   const root = mainRoot();
-  const engine = f('engine') || 'unity';
+  const engine = f('engine') || gameEngine();
   const o = Object.fromEntries(['test', 'why', 'until', 'task', 'by'].map((k) => [k, f(k) || '']));
   const r =
     a[0] === 'add'

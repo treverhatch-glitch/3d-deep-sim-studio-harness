@@ -70,7 +70,7 @@ export function engineUnityKeys(registry = null) {
   return [...new Set([...ENGINE_UNITY_KEYS, ...owned.filter(Boolean)])].sort();
 }
 
-const ENGINE_NAMES = ['unity'];
+const ENGINE_NAMES = ['unity', 'threejs'];
 
 /** One error per unknown key of engines.unity, and per engine whose name is nearly one; a warning for a name only test fixtures write. */
 function engineKeyProblems(json, registry) {

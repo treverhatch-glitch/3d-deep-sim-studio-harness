@@ -29,12 +29,13 @@ export function lanePrecheck(id, engine, { root = mainRoot() } = {}) {
   const bare = projectOf(engine).writeIds(dir, { check: true });
   if (bare.length)
     return `${bare.length} file(s) have no .meta (${bare[0]}): node harness/engines/unity/meta.mjs ${where}, and commit them`;
-  if (!fs.existsSync(path.join(dir, 'tools', 'SimTests'))) return '';
-  const sim = editorOf(engine).sim(dir, { log: () => {} });
-  // No .NET here is the machine's want, not the work's: the train says it.
-  if (!sim.ok && !/\.NET isn't installed/.test(sim.problems[0]))
+  const { rules, sim: run } = editorOf(engine);
+  // Nothing to play them with here is the machine's want, not the work's: the train says it.
+  if (rules.ready() || rules.plays(dir)) return '';
+  const sim = run(dir, { log: () => {} });
+  if (!sim.ok)
     return `the rules tests are red on this commit: ${cut(sim.problems.join('; '), 400)}`;
-  if (!sim.ok || !fs.existsSync(path.join(dir, 'golden.json'))) return '';
+  if (!fs.existsSync(path.join(dir, 'golden.json'))) return '';
   const golden = simGate('golden', dir);
   return golden.ok ? '' : cut(golden.problems[0], 400);
 }

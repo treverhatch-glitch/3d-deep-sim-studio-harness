@@ -41,20 +41,34 @@ function projectsOf(files) {
 }
 
 async function unityChecks(dir, files) {
-  const lintUnityFiles = (await import('./engines/project.mjs')).projectOf().lint;
+  const lintUnityFiles = (await import('./engines/project.mjs')).projectOf('unity').lint;
   const problems = [...lintUnityFiles(dir, files).problems];
   for (const [project, own] of projectsOf(files)) {
     const at = path.join(dir, project);
     const say = (x) => problems.push(`${project ? `${project}/` : ''}${x}`);
     const cs = own.filter((f) => f.endsWith('.cs') && fs.existsSync(path.join(at, f)));
     if (cs.length) {
-      const csharpSyntax = (await import('./engines/project.mjs')).projectOf().syntax;
+      const csharpSyntax = (await import('./engines/project.mjs')).projectOf('unity').syntax;
       csharpSyntax(at, { files: cs, only: true }).problems.forEach((p) => say(`${p.file}:${p.line}: ${p.what}`));
     }
     if (own.some((f) => CS_SIM.test(f))) {
-      const simPurity = (await import('./engines/editor.mjs')).editorOf().statics.purity;
+      const simPurity = (await import('./engines/editor.mjs')).editorOf('unity').statics.purity;
       simPurity(at, 'Assets/Sim', { relFn: (f) => slash(path.relative(at, f)) }).problems.forEach(say);
     }
+  }
+  return problems;
+}
+
+/** The changed TypeScript of Three.js games: it parses, and rules stay rules. */
+async function threeChecks(dir, files) {
+  const { projectOf } = await import('./engines/project.mjs');
+  const three = projectOf('threejs');
+  const problems = [];
+  const tops = files.filter((f) => f.endsWith('.ts')).map((f) => /^(.*?)(?:src|tests)\//.exec(f)?.[1]);
+  for (const top of new Set(tops.filter((p) => p !== undefined))) {
+    if (!three.is(path.join(dir, top))) continue;
+    const own = files.filter((f) => f.startsWith(top)).map((f) => f.slice(top.length));
+    problems.push(...three.lint(path.join(dir, top), own).problems.map((p) => `${top}${p}`));
   }
   return problems;
 }
@@ -86,6 +100,7 @@ export async function stopChecks({ root, lane = '' }) {
     const files = changedFiles(dir);
     checked += files.length;
     if (files.some((f) => UNITY.test(f))) problems.push(...await unityChecks(dir, files));
+    if (files.some((f) => f.endsWith('.ts'))) problems.push(...await threeChecks(dir, files));
     problems.push(...scriptChecks(dir, files, t0 + CHILDREN_MS));
   }
   return { problems, checked, ms: Date.now() - t0 };

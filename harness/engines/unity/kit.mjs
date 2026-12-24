@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from '../../is-main.mjs';
-import { readJson } from '../../fsafe.mjs';
+import { readJson, writeJson } from '../../fsafe.mjs';
 import { DIMENSIONS, FLAT_PACKAGES, checkDimension } from './dimension.mjs';
 import { DIMENSION_FILE, writeDimension } from './checks/2d.mjs';
 
@@ -29,6 +29,7 @@ export function kits(root = ROOT) {
     .map((id) => ({
       ...readJson(path.join(dir, id, 'kit.json'), {}),
       id,
+      engine: 'unity',
       dir: path.join(dir, id),
       picture: path.join(dir, id, 'preview.jpg'),
     }))
@@ -99,6 +100,15 @@ export function applyDimension(unityDir, dimension, game = {}) {
   });
   setKeys(settings('EditorSettings.asset'), { m_SpritePackerMode: ATLAS_V2, m_DefaultBehaviorMode: flat ? 1 : 0 });
   return checkDimension(unityDir, dimension);
+}
+
+const RES = 'Assets/Game/Resources';
+/** What a direction says, in the files the game reads: its look, its title and seed, its numbers. */
+export function identity(dir, { title, seed, tuning, style }) {
+  const at = (f) => path.join(dir, RES, f);
+  if (style) writeJson(at('StudioStyle.json'), style(readJson(at('StudioStyle.json'), {})));
+  if (title) writeJson(at('StudioDirection.json'), { title, seed });
+  if (tuning) writeJson(at('StudioTuning.json'), tuning);
 }
 
 /** The shared project and one kit over it, in `dir`, in the kit's dimension. The kit it was made with is kit.json in the project. */

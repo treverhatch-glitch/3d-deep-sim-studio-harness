@@ -11,6 +11,7 @@
  * dist/storefront/<version>/: game/ (what players get, with THIRD-PARTY-NOTICES.txt and .itch.toml), screenshots/, steam/
  * (with release.steam), manifest.json and SHA256SUMS. A package that fails leaves nothing there.
  */
+import { onlyFor } from './engines/contract.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isMain } from './is-main.mjs';
@@ -226,5 +227,10 @@ async function main(argv) {
 }
 
 if (isMain(import.meta.url)) {
+  const notHere = onlyFor('unity', 'packaging a release for a shop');
+  if (notHere) {
+    console.error(notHere);
+    process.exit(1);
+  }
   main(process.argv.slice(2)).then((code) => { process.exitCode = code; });
 }

@@ -12,6 +12,7 @@ export const ENGINES = {
     watch: 'Scenes and prefabs are YAML with GUIDs that agents break easily (the template builds its scene in code); the '
       + 'editor gate needs an install and an active licence on each machine that runs it; check the licence and seat '
       + 'terms.',
+    run: 'harness/engines/unity/unity.mjs',
     // The editor's run: purity, version pin, Edit Mode and Play Mode tests with their NUnit results read (harness/engines/unity/unity.mjs).
     gate: 'node harness/engines/unity/unity.mjs gate {folder}',
     capture: 'node harness/engines/unity/capture.mjs --folder {folder} --out {folder}/captures',
@@ -21,5 +22,21 @@ export const ENGINES = {
     bin: 'unity',
     env: 'STUDIO_UNITY',
     template: 'engine/_unity', scaffold: 'scripts/scaffold-unity-systems.mjs',
+  },
+  threejs: {
+    label: 'Three.js',
+    state: 'for games in a browser: one link to play, on a computer and a phone',
+    cost: 'nothing to install but Node and a browser; every check of a small game takes a minute or two',
+    why: 'TypeScript all the way: the rules play whole games in milliseconds, and the built game is opened in a real browser by the land.',
+    watch: 'No consoles, one thread for most of the work, and a phone waits for every megabyte. A shop (Steam) needs a wrapper this '
+      + 'harness does not make yet.',
+    run: 'harness/engines/threejs/run.mjs',
+    gate: 'node harness/engines/threejs/run.mjs gate {folder}',
+    capture: 'node harness/engines/threejs/run.mjs capture {folder} --out {folder}/captures',
+    webExport: '{folder}/dist',
+    buildTarget: 'web',
+    bin: 'node',
+    env: 'STUDIO_BROWSER',
+    template: 'engine/_threejs', scaffold: 'scripts/new-threejs-game.mjs',
   },
 };

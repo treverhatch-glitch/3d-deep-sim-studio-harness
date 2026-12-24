@@ -15,6 +15,7 @@ import { readTrack, ENGINES, engineBin, engineCommand, logEngine } from '../harn
 import { readJson } from '../harness/fsafe.mjs';
 import { onPath } from '../harness/helpers.mjs';
 import { editorOf } from '../harness/engines/editor.mjs';
+import { projectOf } from '../harness/engines/project.mjs';
 import { runLimitedSync } from '../harness/run-limited.mjs';
 
 const t = readTrack();
@@ -33,14 +34,15 @@ if (!t) {
   console.log('[engine] no engine track (npm run engine); nothing to check');
   process.exit(0);
 }
-// A Unity project's own files first, as text: this needs neither the editor nor .NET, and a failure stops here.
-const unityDir = t.engine === 'unity' && t.folder ? path.resolve(REPO_ROOT, t.folder) : null;
-if (unityDir && fs.existsSync(path.join(unityDir, 'ProjectSettings'))) {
-  const st = editorOf().statics.stage(unityDir, { root: REPO_ROOT });
+// The project's own files first, as text: this starts nothing, and a failure stops here.
+const projectDir = t.folder ? path.resolve(REPO_ROOT, t.folder) : null;
+if (projectDir && projectOf(t.engine).is(projectDir)) {
+  const { statics, version } = editorOf(t.engine);
+  const st = statics.stage(projectDir, { root: REPO_ROOT });
   for (const n of st.notes) console.log(`[engine] static: ${n}`);
   for (const w of st.warnings) console.error(`[engine] static WARN ${w}`);
-  const live = (engineBin('unity').match(/\d+\.\d+\.\d+[abfp]\d+/) || [])[0];
-  const drift = live ? editorOf().statics.drift({ pinned: editorOf().version(unityDir), live }) : null;
+  const live = (engineBin(t.engine).match(/\d+\.\d+\.\d+[abfp]\d+/) || [])[0];
+  const drift = live ? statics.drift({ pinned: version(projectDir), live }) : null;
   if (drift?.level === 'warn') console.error(`[engine] static WARN ${drift.why}`);
   for (const p of st.problems) console.error(`[engine] static FAIL ${p}`);
   if (!st.ok) {
@@ -63,7 +65,7 @@ if (!found) {
 const start = Date.now();
 // Longer than every limit inside the gate, and the whole tree ends with it: a limit that fires first here would call a
 // slow first import a failure and leave its editor holding the project.
-const minutes = t.engine === 'unity' ? editorOf().limitMin : 20;
+const minutes = editorOf(t.engine).limitMin;
 const r = runLimitedSync(cmd, { timeoutMs: minutes * 60000, cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 const out = `${r.stdout || ''}${r.stderr || ''}`;
 fs.mkdirSync(path.join(REPO_ROOT, 'qa', 'reports'), { recursive: true });

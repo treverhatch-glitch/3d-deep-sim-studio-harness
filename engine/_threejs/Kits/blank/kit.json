@@ -1,0 +1,14 @@
+{
+  "title": "Blank page",
+  "genre": "blank",
+  "dimension": "3d",
+  "about": "the smallest whole game: a field, a hero, five lights and a clock; everything else is ready to use",
+  "game": { "dimension": "3d" },
+  "keys": ["blank", "empty", "prototype", "scratch", "anything"],
+  "controls": ["walk"],
+  "win": "find every light before the time is up",
+  "camera": { "knob": "camera.distance", "at": 11 },
+  "feels": { "balanced": {}, "snappy": { "WalkSpeed": 26 }, "floaty": { "WalkSpeed": 17 }, "heavy": { "WalkSpeed": 15, "Time": 2400 }, "frantic": { "WalkSpeed": 28, "Lights": 8 } },
+  "settings": {},
+  "easier": { "Time": { "from": 1800, "step": 300, "range": [300, 9000] } }
+}

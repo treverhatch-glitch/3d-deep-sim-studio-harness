@@ -10,6 +10,7 @@
  * keep works in a worktree of its own, so the checkout the editor has open is not touched. When a rule's number changed it
  * records the known games again (.NET) and says whether the start-to-win player still wins.
  */
+import { onlyFor } from './engines/contract.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -20,7 +21,11 @@ import { cut, git, isObj, walkFiles } from './helpers.mjs';
 import { projectAt } from './land.mjs';
 import { closeSession, openSession } from './playthrough-run.mjs';
 import { playthroughConfig, send, sendAsync } from './playthrough-wire.mjs';
-import { simGate, TUNING } from './sim-gates.mjs';
+import { editorOf } from './engines/editor.mjs';
+import { simGate } from './sim-gates.mjs';
+
+/** Live tuning is the Unity bridge's: a Three.js game has its numbers in src/sim/tuning.json and shows a change at once (npm run dev). */
+const { tuning: TUNING } = editorOf('unity').rules;
 import { mainRoot } from './main-root.mjs';
 
 const ID = /^[a-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)+$/;
@@ -233,6 +238,11 @@ const VERBS = {
 };
 
 if (isMain(import.meta.url)) {
+  const notHere = onlyFor('unity', 'live tuning');
+  if (notHere) {
+    console.error(notHere);
+    process.exit(1);
+  }
   const { values: o, positionals: [verb, ...pairs] } = parseArgs({ allowPositionals: true, strict: false,
     options: { box: { type: 'string' }, by: { type: 'string' }, start: { type: 'string' }, seed: { type: 'string' },
       json: { type: 'boolean' } } });

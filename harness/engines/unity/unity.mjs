@@ -27,9 +27,10 @@ import { runNonce, freshFile, logSignatures, exitAgrees, proofLine, kindsOf, inf
 import { readJson } from '../../fsafe.mjs';
 import { acceleratorEndpoint } from './accelerator.mjs';
 import { stripCs } from '../../cs-strip.mjs';
+import { isUnityProject } from './version-file.mjs';
 import { notWhole, parseNUnit, trxCounts } from '../../nunit.mjs';
 import { LIMIT_MIN, editorMatch, firstErrors, runEditor } from './run.mjs';
-export { simPurity, stripCs, parseNUnit };
+export { isUnityProject, parseNUnit, simPurity, stripCs };
 import { GRAPHICS_CATEGORIES, graphicsCategoriesOf, graphicsCategory, headlessCategory, mergeSplitHalves } from './graphics.mjs';
 export {
   GRAPHICS_CATEGORIES,
@@ -56,7 +57,6 @@ import {
 const rel = (f) => slash(path.relative(REPO_ROOT, f));
 const fwd = (f) => slash(path.resolve(f));
 
-export const isUnityProject = (dir) => fs.existsSync(path.join(dir, 'ProjectSettings', 'ProjectVersion.txt'));
 
 export function projectVersion(dir) {
   const m = (read(path.join(dir, 'ProjectSettings', 'ProjectVersion.txt')) || '').match(/m_EditorVersion:\s*(\S+)/);

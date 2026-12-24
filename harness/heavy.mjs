@@ -22,6 +22,7 @@ export const KINDS = Object.freeze({
   heavy: { gb: 2, max: 1 },
   unity: { gb: 6, max: 1 },
   verify: { gb: 2, max: 1 },
+  browser: { gb: 1.5, max: 1 }, // a page drawn by the processor when there is no graphics card
   player: { gb: 2, max: 2 }, // a playtest, and beside it the replay or control run of what it found
   quiet: { gb: 2, max: 1 },
   'blender-preview': { gb: 2, max: 1 },

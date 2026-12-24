@@ -1,0 +1,18 @@
+{
+  "WalkSpeed": 18,
+  "DayTicks": 1800,
+  "Energy": 10,
+  "HelpEnergy": 2,
+  "HelpTicks": 45,
+  "HelpUp": 24,
+  "HelpName": 14,
+  "Reach": 260,
+  "Fall": 19,
+  "Gifts": 7,
+  "GiftWorth": 60,
+  "StartFund": 500,
+  "FloorPrice": 700,
+  "NightGift": 350,
+  "NameGift": 22,
+  "LastDay": 18
+}

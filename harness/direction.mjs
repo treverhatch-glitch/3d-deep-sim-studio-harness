@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isMain } from './is-main.mjs';
 import { MEANS, rolesOf, styleOf } from './direction-look.mjs';
-import { projectOf } from './engines/project.mjs';
+import { projectEngines, projectOf } from './engines/project.mjs';
 import { emitEvent } from './event.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
 import { flagOf, isObj, sha256Hex } from './helpers.mjs';
@@ -34,7 +34,8 @@ const SMALL = new Set(
     'must can has have through while against very some small big'
   ).split(' '),
 );
-export const kitsHere = () => projectOf('unity').kits.list();
+/** The kits of every engine: choosing a kind of game chooses the engine it is made in. */
+export const kitsHere = () => Object.values(projectEngines()).flatMap((p) => p.kits.list());
 export const kitFor = (d) => kitsHere().find((k) => k.id === d.genre);
 
 /** The chips a person can choose from: { genre: [{ id, label, about }], camera, feel, art, setting }. */
@@ -163,7 +164,6 @@ export function saidTo(root = mainRoot()) {
 // ---------- the game ----------
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const RES = 'Assets/Game/Resources';
 const PLAYED = '1,2,3,4,5,6,7,8';
 const EASINGS = 6;
 
@@ -174,13 +174,10 @@ const EASINGS = 6;
  */
 export function applyDirection(dir, d, { play = null } = {}) {
   const kit = kitFor(d);
-  const at = (f) => path.join(dir, RES, f);
-  writeJson(at('StudioStyle.json'), styleOf(d, kit, readJson(at('StudioStyle.json'), {})));
-  writeJson(at('StudioDirection.json'), { title: d.title, seed: d.seed });
+  const { identity } = projectOf(kit.engine).kits;
   const tuning = tuningOf(d, kit);
-  const keep = () => writeJson(at('StudioTuning.json'), tuning);
-  keep();
-  const notes = [];
+  const keep = () => identity(dir, { tuning });
+  const notes = identity(dir, { title: d.title, seed: d.seed, tuning, style: (now) => styleOf(d, kit, now) }) || [];
   let eased = 0;
   for (; play; eased += 1) {
     const r = play(dir, { seeds: `${PLAYED},${d.seed}` });

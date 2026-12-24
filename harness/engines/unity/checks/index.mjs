@@ -179,7 +179,7 @@ function editorApplies(c, project) {
 function editorValidators(c, project) {
   const head = commitOf(c, c.head);
   const r = commitOf(c, 'HEAD') === head ? runValidatorBatchSync({ dir: folderOf(c, project), root: c.root })
-    : validateMerged({ root: c.root, commits: [head] });
+    : validateMerged({ root: c.root, engine: 'unity', commits: [head] });
   // A lane that conflicts with the target is the merge's to refuse, by name, right after these checks.
   if (!r.ran && r.kind === 'conflict') return { problems: [], warnings: [`editor validators NOT RUN: ${r.why}`] };
   if (!r.ran) throw new Error(`editor validators: ${r.why}`);

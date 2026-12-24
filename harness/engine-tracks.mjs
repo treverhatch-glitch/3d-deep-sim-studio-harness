@@ -10,7 +10,7 @@ import { git } from './helpers.mjs';
 import { mainRoot } from './main-root.mjs';
 
 const NAME = /^[a-z][a-z0-9-]{1,30}$/;
-const LABELS = { unity: 'Unity' };
+const LABELS = { unity: 'Unity', threejs: 'Three.js' };
 export const engineOfTrack = (track) => /^engine:([a-z][a-z0-9-]{1,30})$/.exec(String(track || ''))?.[1] || null;
 /** studio/game.json's engines, by name; names are plain words. */
 export function enginesConfig(root = mainRoot()) {
@@ -41,6 +41,8 @@ export function engineFolder(name, { root = mainRoot() } = {}) {
       .find((d) => fs.existsSync(d)) || null
   );
 }
+/** What the top of a game's project has: a Unity one, a Three.js one. */
+const PROJECT = ['Assets', 'modules.json'];
 /** The game's project folder, in this checkout (a lane copy has its own): the engine's own setting, else a project under engine/. */
 export function projectDirOf(root = REPO_ROOT, engine = null) {
   const set = Object.entries(enginesConfig(root))
@@ -55,7 +57,7 @@ export function projectDirOf(root = REPO_ROOT, engine = null) {
         .sort()
         .map((n) => path.join('engine', n))
     : [];
-  return [...set, ...own].map((d) => path.resolve(root, d)).find((d) => fs.existsSync(path.join(d, 'Assets'))) || null;
+  return [...set, ...own].map((d) => path.resolve(root, d)).find((d) => PROJECT.some((f) => fs.existsSync(path.join(d, f)))) || null;
 }
 /** The project's git repository when it is one of its own, by a folder in it; null when its files are the studio's. */
 export function engineRepo(name, { root = mainRoot() } = {}) {

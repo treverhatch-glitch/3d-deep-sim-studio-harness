@@ -1,0 +1,25 @@
+{
+  "title": "Neighbourhood builder",
+  "genre": "neighbourhood",
+  "dimension": "3d",
+  "about": "a street that needs help and a building that grows: cook, mend, visit, sweep and play, and choose what cannot wait",
+  "from": "the studio's own game The Blue Building: its rules and its light, with a street, people and words of its own",
+  "game": { "dimension": "3d" },
+  "keys": ["neighbourhood", "neighborhood", "neighbour", "neighbor", "community", "street", "town", "village", "building", "build", "help", "care", "shop", "tycoon", "manage", "volunteer", "people", "raise"],
+  "controls": ["walk", "hold to help at a stall", "end the day at the building"],
+  "win": "open the building before the last day, with nobody left out",
+  "camera": { "knob": "camera.distance", "at": 13 },
+  "feels": {
+    "balanced": {},
+    "snappy": { "WalkSpeed": 22, "HelpTicks": 30 },
+    "floaty": { "WalkSpeed": 16, "HelpTicks": 60, "DayTicks": 2100 },
+    "heavy": { "WalkSpeed": 15, "HelpTicks": 60, "HelpUp": 30, "DayTicks": 2200 },
+    "frantic": { "WalkSpeed": 23, "HelpTicks": 24, "DayTicks": 1300 }
+  },
+  "settings": {},
+  "easier": {
+    "Fall": { "from": 19, "step": -2, "range": [5, 40] },
+    "HelpUp": { "from": 24, "step": 3, "range": [10, 60] },
+    "LastDay": { "from": 18, "step": 3, "range": [6, 60] }
+  }
+}
