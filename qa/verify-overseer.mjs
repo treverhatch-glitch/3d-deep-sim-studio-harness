@@ -51,6 +51,7 @@ try {
   // ---- when it comes ----
   const ask = s.add('How many lives has the hero?', '--role', 'human');
   const wipe = s.add('May the old backups be deleted?', '--role', 'human');
+  const intake = s.add('Answer the game intake', '--role', 'human');
   const buy = s.add('Shall we buy the forest pack for 40 dollars?', '--role', 'human');
   const own = s.add('Which of the two endings is it?', '--role', 'human');
   const next = s.add('Give the hero its lives', '--role', 'builder', '--lane', 'docs/lives', '--after', ask);
@@ -68,8 +69,9 @@ try {
   ok('switched off, everything waits', !look(6, { env: { STUDIO_OVERSEER_WAIT_MIN: 'off' } }).started.length);
   const came = look(6);
   ok(
-    'after five minutes one session comes, and gets only what it may decide: not deleting, not buying, not what somebody kept',
-    came.started.join() === 'overseer-6' && [ask, wipe, buy, own].map((id) => items()[id].given || '-').join() === 'overseer-6,-,-,-',
+    'after five minutes one session comes, and gets only what it may decide: not deleting, not buying, not what the game is, not what somebody kept',
+    came.started.join() === 'overseer-6' &&
+      [ask, wipe, buy, intake, own].map((id) => items()[id].given || '-').join() === 'overseer-6,-,-,-,-',
     items(),
   );
   const list = as('overseer-6')('harness/loop.mjs', 'overseer').text;
