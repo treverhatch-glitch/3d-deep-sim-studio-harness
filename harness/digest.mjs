@@ -24,8 +24,10 @@ import { scrub } from './secrets.mjs';
 import { sessions } from './session.mjs';
 import { readHolds } from './task-hold.mjs';
 import { readQueue } from './train-queue.mjs';
+import { redTargets } from './train-red.mjs';
 import { runningTrain, trainTracks } from './train.mjs';
 import { mainRoot } from './main-root.mjs';
+import { decisions, dueAt, readItems } from './overseer.mjs';
 
 const DAY = 86400000;
 /** What only a person moves on: [{ kind, line, task? }], each line with its command. */
@@ -44,6 +46,17 @@ export function needsPerson({ root = mainRoot() } = {}) {
           task: e.task,
           line: `${e.task} (${cut(e.held.why, 100)}) lands when you release it: npm run task -- train release ${e.task} --by <name>`,
         });
+  const halted = runningLoop(root)?.halted;
+  if (halted)
+    out.push({ kind: 'halted', line: `No agent starts: ${cut(halted, 200)} (mend it, then npm run studio -- resume --by <name>)` });
+  for (const r of redTargets(root, trainTracks(root)))
+    out.push({ kind: 'red', track: r.track, line: `${r.target} (${r.track}) is red by itself, so nothing lands: ${cut(r.why, 160)}` });
+  for (const t of q.backlog.filter((x) => x.role === 'human' && !readHolds()[x.id]?.parked))
+    out.push({
+      kind: 'question',
+      task: t.id,
+      line: `${t.id} asks you: ${cut(t.title, 200)} (npm run task -- answer ${t.id} "…" --by <name>)`,
+    });
   const p = checkProtected();
   if (p.enforced && !p.ok)
     out.push({
@@ -55,6 +68,12 @@ export function needsPerson({ root = mainRoot() } = {}) {
     });
   for (const [id, h] of Object.entries(readHolds())) {
     if (!open.has(id)) continue;
+    if (h.trainHold?.weakening)
+      out.push({
+        kind: 'hold',
+        task: id,
+        line: `${id} changes a test or a check (${cut(h.trainHold.first, 90)}): npm run task -- train release|dequeue ${id} --by <name>`,
+      });
     if (h.needsYes)
       out.push({
         kind: 'idea',
@@ -104,8 +123,14 @@ export function status({ root = mainRoot(), now = Date.now() } = {}) {
     board: { inProgress: q.inProgress.length, waiting: q.backlog.length, done: q.done.length },
     today: { done: done.map((e) => e.task), ...spent({ events }), limit: dayLimits() },
     needs: needsPerson({ root }),
+    waits: readItems(root),
+    decided: decisions(events, now),
   };
 }
+const untilOf = (s, n) => {
+  const at = dueAt(Object.values(s.waits).find((x) => x.line === n.line));
+  return at && s.loop ? `; the overseer decides after ${hhmm(at)}` : '';
+};
 export function statusText(s) {
   const usd = (x) => `$${x.toFixed(2)}`;
   return [
@@ -124,7 +149,10 @@ export function statusText(s) {
         (t) => `${t.track} train: ${t.running ? 'landing now' : 'waiting'}${t.waiting.length ? `; in line: ${t.waiting.join(', ')}` : ''}`,
       ),
     `Spent today: ${usd(s.today.usd)}${s.today.limit.usd ? ` of ${usd(s.today.limit.usd)}` : ''}, ${(s.today.tokens / 1e6).toFixed(1)} million tokens`,
-    s.needs.length ? `\nWaits for you:\n${s.needs.map((n) => `  - ${n.line}`).join('\n')}` : '\nNothing waits for you.',
+    s.needs.length ? `\nWaits for you:\n${s.needs.map((n) => `  - ${n.line}${untilOf(s, n)}`).join('\n')}` : '\nNothing waits for you.',
+    s.decided.length
+      ? `\nDecided without you in the last day (npm run studio -- overseer):\n${s.decided.map((l) => `  - ${l}`).join('\n')}`
+      : '',
   ]
     .filter(Boolean)
     .join('\n');

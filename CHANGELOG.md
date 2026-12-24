@@ -4,6 +4,16 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [5.2.0] — 2026-12-24
+"Nobody answers." The overseer that 5.0 took out is back, small, and starts no session while nothing is stuck. [docs/RUNNING.md](docs/RUNNING.md).
+- **After 5 minutes without an answer an overseer decides** (`STUDIO_OVERSEER_WAIT_MIN`): questions, parked tasks, agents' ideas, held branches, a branch that is
+  red by itself, a loop that halted. You are told at once what waits and until when; `npm run studio -- mine <ID> --by <name>` keeps one for you.
+- **What it may not decide is refused by the commands**: money, keys, publishing, deleting, signatures, the files that judge the work, tests that ask for less.
+- `npm run task -- answer <ID> "…" --by <name>` closes a question, and the brief of what waited for it shows the answer.
+- **"Waits for the owner" is meant now**: before this a Producer session could release a lane held for a weakened test.
+- `npm run status` also shows open questions, a halted loop, a red branch and held game lanes. A mend handed in after a branch went red starts its train at once.
+- **To do after an upgrade**: nothing. To keep every decision to yourself: `STUDIO_OVERSEER_WAIT_MIN=off` in `.env`. `STUDIO_HEAVY_WAIT_MIN` still works and is no longer listed.
+
 ## [5.1.1] — 2026-12-24
 "What a real session found." A benchmark, one real task from the board to the landing, and five reviewers. [docs/RESEARCH.md](docs/RESEARCH.md).
 - **The checks play the agent's own copy.** `npm run engine -- sim` tested the main checkout for an agent whose work was in another folder: a false green.

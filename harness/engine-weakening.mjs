@@ -255,7 +255,7 @@ export function engineWeakening(s, lane, { root, engine }) {
           engine,
           ownerOnly: true,
           first: v.why ? `not checked: ${v.why}` : `${at[0].file}:${at[0].line} ${at[0].kind}`,
-          weakening: lane.head,
+          ...{ weakening: lane.head, kinds: [...new Set((v.findings || []).map((f) => f.kind))] },
         },
       });
     } catch (e) {

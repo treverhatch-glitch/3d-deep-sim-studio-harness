@@ -5,16 +5,17 @@
  *   land    a queue with a lane that may land and no train at work gets a train (harness/train.mjs startDue)
  *   start   the most urgent ready task that has room gets a session (harness/agent.mjs startAgent decides, with its own words)
  *   plan    with no ready work and no planner at work, the Producer is woken, at most every half hour and only after a change
+ *   overseer  what waits for the game dev longer than some minutes gets an overseer session (harness/overseer.mjs)
  *   daily   the clean-up and the digest
  * It never judges work and never lands: a task it cannot start waits with a reason, shown by `npm run studio -- status`.
  *   npm run studio -- start [--hours 8 | --until 07:00] [--foreground] | stop | status | pause --by <name> | resume --by <name>
  *                     clean [--apply] | install | uninstall     start it at login (launchd, Task Scheduler or systemd)
  */
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { isMain } from './is-main.mjs';
+import { install } from './loop-install.mjs';
 import { emitEvent, readRecentEvents, STUDIO_STATE_DIR } from './event.mjs';
 import { liveAs, selfIdentity } from './proc-identity.mjs';
 import { readJson, writeJson, sleepMs } from './fsafe.mjs';
@@ -138,6 +139,9 @@ export async function pass(state, { now = Date.now(), until = null, deps = {} } 
       why.push(x.pid ? `started the ${x.track} train` : `${x.track} train: ${x.why}`);
   if (until && now >= until) return { stop: true, started: [], why: [...why, `the time is up (${hhmm(until)})`] };
   if (drain.on) return { started: [], why: [...why, `the drain is on (by ${drain.by}): running work ends, nothing new starts`] };
+  const { needsPerson } = deps.digest || (await import('./digest.mjs'));
+  const { look } = deps.overseer || (await import('./overseer.mjs'));
+  why.push(...look({ needs: needsPerson(), agent, now }));
   if (state.halted) return { started: [], why: [...why, `halted: ${state.halted}`] };
   const bad = crashStreak(readRecentEvents(2000), state.lookFrom || state.startedAt || 0);
   if (bad) {
@@ -237,54 +241,6 @@ async function run({ until }) {
   return 0;
 }
 
-/** Start at login: the system's own way of keeping a program there. */
-function install(remove) {
-  const root = mainRoot();
-  const slug = path
-    .basename(root)
-    .replace(/[^a-z0-9-]/gi, '-')
-    .toLowerCase();
-  const args = [process.execPath, path.join(root, 'harness', 'loop.mjs'), 'start', '--foreground'];
-  const xml = (a) => String(a).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const os1 = (c, ...a) => spawnSync(c, a, { windowsHide: true, encoding: 'utf8' });
-  if (process.platform === 'win32') {
-    const r = remove
-      ? os1('schtasks', '/Delete', '/F', '/TN', `Studio ${slug}`)
-      : os1('schtasks', '/Create', '/F', '/SC', 'ONLOGON', '/TN', `Studio ${slug}`, '/TR', args.map((a) => `"${a}"`).join(' '));
-    return r.status === 0
-      ? `Scheduled task "Studio ${slug}" ${remove ? 'removed' : 'made: the loop starts when you log in'}.`
-      : `Task Scheduler said: ${(r.stderr || r.stdout).trim()}`;
-  }
-  const mac = process.platform === 'darwin';
-  const file = mac
-    ? path.join(os.homedir(), 'Library', 'LaunchAgents', `com.studio.${slug}.plist`)
-    : path.join(os.homedir(), '.config', 'systemd', 'user', `studio-${slug}.service`);
-  if (mac) os1('launchctl', 'unload', '-w', file);
-  else if (remove) os1('systemctl', '--user', 'disable', '--now', path.basename(file));
-  if (remove) {
-    fs.rmSync(file, { force: true });
-    return `Removed ${file}.`;
-  }
-  const env = { PATH: process.env.PATH || '', HOME: os.homedir() };
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(
-    file,
-    mac
-      ? `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>Label</key><string>com.studio.${slug}</string><key>ProgramArguments</key><array>${args.map((a) => `<string>${xml(a)}</string>`).join('')}</array><key>WorkingDirectory</key><string>${xml(root)}</string><key>EnvironmentVariables</key><dict>${Object.entries(
-          env,
-        )
-          .map(([k, v]) => `<key>${k}</key><string>${xml(v)}</string>`)
-          .join('')}</dict><key>RunAtLoad</key><true/><key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict></dict></plist>\n`
-      : `[Unit]\nDescription=Game studio (${slug})\n\n[Service]\nWorkingDirectory=${root}\nEnvironment="PATH=${env.PATH}" "HOME=${env.HOME}"\nExecStart=${args.map((a) => `"${a}"`).join(' ')}\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n`,
-  );
-  if (mac) os1('launchctl', 'load', '-w', file);
-  else {
-    os1('systemctl', '--user', 'daemon-reload');
-    os1('systemctl', '--user', 'enable', '--now', path.basename(file));
-  }
-  return `Installed ${file}: the loop starts at login. npm run studio -- uninstall removes it.`;
-}
-
 async function main([cmd = 'status', ...rest]) {
   const root = mainRoot();
   const flag = flagOf(rest);
@@ -336,9 +292,7 @@ async function main([cmd = 'status', ...rest]) {
   }
   const live = runningLoop(root);
   if (cmd === 'stop' || cmd === 'resume') {
-    if (cmd === 'resume') {
-      (await import('./task.mjs')).clearStop(by || 'a person');
-    }
+    if (cmd === 'resume' && !(await (await import('./overseer.mjs')).resume({ by, why: flag('why') || '' }))) return 1;
     if (live) writeJson(askFile(root), { ask: cmd, by: by || 'a person' });
     console.log(
       cmd === 'stop'
@@ -361,9 +315,10 @@ async function main([cmd = 'status', ...rest]) {
     );
     return 0;
   }
+  if (cmd === 'overseer' || cmd === 'mine') return (await import('./overseer.mjs')).command(cmd, rest[0], by);
   if (cmd !== 'status') {
     console.error(
-      'Usage: npm run studio -- start [--hours <n> | --until <time>] | stop | status | pause --by <name> | resume --by <name> | install | uninstall',
+      'Usage: npm run studio -- start [--hours <n> | --until <time>] | stop | status | pause --by <name> | resume --by <name> | overseer | mine <ID> --by <name> | install | uninstall',
     );
     return 2;
   }

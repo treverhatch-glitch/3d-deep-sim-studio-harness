@@ -16,7 +16,7 @@ import { inLaneCopy, mainBranch, mainRoot } from './main-root.mjs';
 export { eolNote, inLaneCopy, mainBranch, mainRoot, phantomNote };
 export const LANES_DIR = '.lanes';
 /** Planning works on the board in the main checkout; everyone who writes code gets a copy. */
-export const MAIN_CHECKOUT_ROLES = new Set(['producer', 'director', 'planner', 'human']);
+export const MAIN_CHECKOUT_ROLES = new Set(['producer', 'director', 'planner', 'overseer', 'human']);
 const ME = ['-c', 'user.name=launcher', '-c', 'user.email=launcher@studio.local'];
 const norm = (p) => foldCase(realOrResolved(path.resolve(p)));
 const lastLine = (r) =>

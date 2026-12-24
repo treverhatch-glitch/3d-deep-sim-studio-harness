@@ -24,7 +24,7 @@ import { writeJson } from './fsafe.mjs';
 import { stageRefusal } from './direction.mjs';
 
 export { AGENTS_DIR, sessions } from './session.mjs';
-const PLANNERS = ['producer', 'director'];
+const PLANNERS = ['producer', 'director', 'overseer'];
 const ownCommand = (role) => process.env[`STUDIO_${roleKey(role)}_CMD`] || '';
 export const toolFor = (role) => process.env[`STUDIO_${roleKey(role)}_TOOL`] || process.env.STUDIO_AGENT_TOOL || 'claude';
 /** The roles of these that a program is there for. */
@@ -51,7 +51,9 @@ function noRoom(role) {
   const live = sessions().filter((s) => s.running);
   const same = live.filter((s) => s.role === role).length;
   const most = PLANNERS.includes(role) ? 1 : (mode.perRole?.[role] ?? Math.max(1, Math.floor(mode.maxAgents / 2)));
-  if (live.length >= mode.maxAgents) return `${live.length} agents already running; the ${mode.label} mode allows ${mode.maxAgents}`;
+  // The overseer comes when something is stuck: it does not wait for a place.
+  if (live.length >= mode.maxAgents && role !== 'overseer')
+    return `${live.length} agents already running; the ${mode.label} mode allows ${mode.maxAgents}`;
   if (same >= most) return `${same} ${role} agent(s) already running; the mode allows ${most}`;
   if (sessionsThatFit() < 1) return 'no memory is left for another session';
   return diskRefusal();

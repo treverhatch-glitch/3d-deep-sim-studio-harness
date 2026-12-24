@@ -10,7 +10,7 @@ import { roleKey } from './helpers.mjs';
 export const STRONG = 'claude-opus-5-6';
 export const FAST = 'claude-sonnet-5-6';
 export const SMALL = 'claude-haiku-5-5';
-const STRONG_ROLES = ['producer', 'director', 'planner', 'reviewer', 'engine-porter', 'architect'];
+const STRONG_ROLES = ['producer', 'director', 'planner', 'overseer', 'reviewer', 'engine-porter', 'architect'];
 
 export const modelFor = (role, { model = '', effort = '' } = {}, env = process.env) => ({
   model: model || env[`STUDIO_${roleKey(role)}_MODEL`] || (STRONG_ROLES.includes(role) ? STRONG : FAST),

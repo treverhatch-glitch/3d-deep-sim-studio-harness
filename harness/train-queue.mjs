@@ -108,12 +108,19 @@ export async function holdLane(root, { task, why = '', until = null, by = '', en
     message: `${task} is held: every train leaves it out and it keeps its place. npm run task -- train release ${task} --by <name> lifts it.`,
   };
 }
-export async function liftHold(root, { task, by = '', env = process.env }) {
+export async function liftHold(root, { task, by = '', why = '', env = process.env }) {
   const th = await import('./task-hold.mjs');
-  const refused = th.holdRefusal(by, env);
+  const o = await import('./overseer.mjs');
+  const hold = holdsAt(root)[task]?.trainHold;
+  // "It needs the owner" is meant: no session lifts it but an overseer that was given it, and that one only for some kinds.
+  const session =
+    hold?.ownerOnly && env.STUDIO_ROLE && !o.isOverseer(env) ? `Refused: ${task} waits for the owner, not for a session.` : '';
+  const refused =
+    th.holdRefusal(by, env) || session || o.refusal(task, { why, kinds: hold?.ownerOnly ? hold.kinds || [] : null, root, env });
   if (refused) return { ok: false, message: refused };
   // What the owner let go at this commit, the land may take: a judge that changed, a test that is gone.
-  const head = holdsAt(root)[task]?.trainHold?.weakening || null;
+  const head = hold?.weakening || null;
   th.setHold(task, { trainHold: null, released: head }, { by, msg: `${by} let ${task} back into trains` });
+  o.decided('train-release', task, { why, undo: 'revert its commits in the game', root, env });
   return { ok: true, message: `${task} may land again: the next train takes it.` };
 }

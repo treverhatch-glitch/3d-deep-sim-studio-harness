@@ -61,6 +61,10 @@
       "words": 237,
       "bytes": 1266
     },
+    "prompt:overseer": {
+      "words": 372,
+      "bytes": 2000
+    },
     "prompt:planner": {
       "words": 253,
       "bytes": 1359
@@ -136,6 +140,10 @@
     "studio/roles/narrator.md": {
       "words": 106,
       "bytes": 553
+    },
+    "studio/roles/overseer.md": {
+      "words": 241,
+      "bytes": 1287
     },
     "studio/roles/planner.md": {
       "words": 122,

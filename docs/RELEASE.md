@@ -12,7 +12,7 @@ It waits until no agent and no train works. Your game, board, Bible, settings an
 it stops and changes nothing. If a check is red on the newer harness, everything goes back.
 
 **From 3.x or an early 4.0.** The rework of December 2026 took out what the loop, the train and the sessions replaced: the browser cartridges, Godot and Unreal, onboarding of
-JavaScript games, the overseer, the line producer, the dispatcher, autonomy levels, delegation, asks, agent pools and the model router, two-phase landing, screenshots after
+JavaScript games, the old overseer (5.2 has a small one: [RUNNING.md](RUNNING.md)), the line producer, the dispatcher, autonomy levels, delegation, asks, agent pools and the model router, two-phase landing, screenshots after
 a landing. Settings that nothing reads any more are named by `npm run settings` and `npm run preflight`; they do no harm. 19 old command names still work for one release, and
 `npm run help -- <old name>` says where any of them went. Try the upgrade on a copy of a studio whose game matters to you.
 

@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import { emitEvent } from './event.mjs';
 import { standInMay, recordStandInUse } from './beta-mode.mjs';
 import { laneProposal, proposalNever } from './config-proposal.mjs';
+import { ROLE, decided, isOverseer, refusal } from './overseer.mjs';
 import { standInNeverPath, standInNeverWhy } from './owner-acts.mjs';
 import { agentOnPermission, permissionText, WORKER_NAME, AGENT_SHELL } from './permission.mjs';
 import { agentLikeName, launchedSession } from './agent-env.mjs';
@@ -172,14 +173,27 @@ function standIn(root, by, env) {
   return null;
 }
 
+/** The overseer, for a lane it was given: never one that changes what judges, its own leash or a setting of the owner's. */
+function overseerRelease(root, task, why, env) {
+  const e = readQueue(root, STUDIO).find((x) => x.task === task);
+  const tip = mainTip(root);
+  if (!e?.head || !tip) return { refused: `${task} waits for no train.` };
+  const cp = laneProposal(root, { task, head: e.head, tip });
+  const files = laneFiles(root, out(git(root, 'merge-base', tip, e.head)) || tip, e.head).map((f) => f.path);
+  const refused = refusal(task, { why, files: [...files, ...(cp?.changes || []).map((c) => c.file).filter(Boolean)], root, env });
+  const agent = env.STUDIO_LOCK_OWNER;
+  return refused ? { refused } : { as: ROLE, owner: agent, agent, words: `nobody answered in time; ${why}`.slice(0, 500) };
+}
+
 /**
  * Release a held lane for the content it has now. A person in their own terminal, or an agent that records a person's permission
  * (not in a studio with an owner key), or a stand-in the owner named; never a stand-in for a file on the owner's never-list.
  */
-export function releaseLane(root, task, { by, permission = '', env = process.env } = {}) {
+export function releaseLane(root, task, { by, permission = '', why = '', env = process.env } = {}) {
   const no = (message) => ({ ok: false, message: `${message} Nothing was released.` });
   const ownerKey = /BEGIN PUBLIC KEY/.test(out(git(root, 'show', `refs/heads/${mainBranch(root)}:studio/keys/owner-ed25519.pub.pem`)));
-  const dep = standIn(root, by, env);
+  const dep = isOverseer(env) ? overseerRelease(root, task, why, env) : standIn(root, by, env);
+  if (dep?.refused) return no(dep.refused);
   if (!dep) {
     const refusal = releaseRefusal({ by, permission, env, ownerKey, stateDir: path.join(root, '.studio') });
     if (refusal) return no(refusal);
@@ -188,7 +202,7 @@ export function releaseLane(root, task, { by, permission = '', env = process.env
   const agent = dep?.agent || (words ? agentOnPermission({ permission: words, env }) : null);
   const recordedBy = dep ? dep.agent : agent && agent.via !== 'person' ? agent.recordedBy : '';
   if (recordedBy) {
-    const hit = laneNever(root, task);
+    const hit = dep?.as === ROLE ? '' : laneNever(root, task);
     if (hit) return no(`Refused: ${standInNeverWhy(hit)}.`);
   }
   const r = editQueue(root, STUDIO, (q) => {
@@ -239,6 +253,7 @@ export function releaseLane(root, task, { by, permission = '', env = process.env
     act,
     root,
   });
+  decided('train-release', task, { why, undo: 'revert its merge on main', root, env });
   return {
     ok: true,
     entry: r.entry,

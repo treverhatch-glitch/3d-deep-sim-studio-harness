@@ -8,7 +8,7 @@ npm run studio -- pause --by <name>   stops every agent now; their work is kept.
 ```
 
 One loop runs the studio (`harness/loop.mjs`). It is a plain program: it uses no model and no tokens. Once a minute it ends sessions that died, starts a
-merge train if work is queued, and gives the most urgent ready task to a new session. With no task left it wakes the Producer, at most every half hour and
+merge train if work is queued, and gives the most urgent ready task to a new session. What waits for you too long goes to the overseer (below). With no task left it wakes the Producer, at most every half hour and
 only after something changed. `npm run studio -- install` starts the loop at login.
 
 ## Sessions
@@ -21,6 +21,29 @@ A session is one agent, one role, one task. `harness/session.mjs` starts it, wat
 - three sessions in a row that end at once stop the loop: something is broken, and more sessions would only cost money.
 
 `npm run agent -- start builder --task T-12` starts one by hand, `npm run agent -- logs <name>` shows it, `npm run agent -- stop <name>` ends it.
+
+## When you do not answer: the overseer
+
+What needs you is told at once, with the time it will be decided. After 5 minutes without an answer (`STUDIO_OVERSEER_WAIT_MIN`) the loop starts one overseer
+session. It looks at the facts, decides, and ends. Nothing stuck, no session, no tokens. It needs the loop to run.
+
+| It decides | It never decides |
+| --- | --- |
+| questions to you, agents' ideas, parked tasks | the Bible's signature, how a design looks, whether the game is fun |
+| a branch that went red by itself, a loop that halted: it finds the cause and queues the mend | money: a budget, a purchase, an account |
+| held branches, also of the harness itself, when they touch nothing that judges | tests that ask for less, the checks, the approvals, its own rules |
+| a test that went away together with what it tested | deleting data, keys, publishing, what you held or paused yourself |
+
+The commands draw that line, not its instructions. It writes no code itself: a worker does, and every check still runs. After two looks at the same thing it leaves it to you.
+
+```
+npm run studio -- overseer                 what waits, who decides it and when, and what was decided without you
+npm run studio -- mine T-12 --by <name>    leave this one to me
+npm run task -- answer T-12 "three lives" --by <name>
+```
+
+Each decision has its reason and the way back in `npm run status` and `studio/decisions.jsonl`. An agent has the same rights on the computer as you do, so the line
+stops mistakes and shortcuts, not an attacker.
 
 ## How much at once
 

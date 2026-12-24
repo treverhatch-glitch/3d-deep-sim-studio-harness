@@ -5,35 +5,25 @@
  */
 import { isMain } from './is-main.mjs';
 import { REPO_ROOT, emitEvent, actor } from './event.mjs';
-import {
-  addNote,
-  addTask,
-  addedMeta,
-  dropTask,
-  nextFor,
-  parseNextQueue,
-  pauseTask,
-  readTaskHandoff,
-  reopenTask,
-  reorderTask,
-  whoAmI,
-} from './board.mjs';
+import { addNote, addTask, addedMeta, nextFor, parseNextQueue, pauseTask, readTaskHandoff, reopenTask, whoAmI } from './board.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { drainLine, landingNow, readDrain, runningLoop, setDrain, wakeLoop } from './busy.mjs';
 import { checkDone } from './done-check.mjs';
 import { engineNames, engineRepo, engineTarget, engineTask, setEngineTask } from './engine-tracks.mjs';
+import { decide } from './task-decide.mjs';
+import { decided, refusal } from './overseer.mjs';
 import { lanePrecheck } from './lane-precheck.mjs';
 import { releaseLane } from './lane-release.mjs';
 import { status as lockStatus } from './lock.mjs';
 import { closePending, listPending } from './pending-review.mjs';
 import { closeHere, readyToLand, trainDeps } from './task-done.mjs';
 import { startHere } from './task-start.mjs';
-import { holdReason, holdRefusal, laneOf, laneRefusal, readHolds, setHold, unparkRefusal, waitsFor } from './task-hold.mjs';
+import { holdReason, holdRefusal, laneOf, readHolds, setHold } from './task-hold.mjs';
 import { autoOffWhy, cancelTrain, enqueueLane, runTrain, setAuto, startDue, startTrain, statusText, trainTracks } from './train.mjs';
 import { STUDIO, dequeue, hasHold, holdLane, liftHold, trackOf } from './train-queue.mjs';
 import { inLaneCopy, mainRoot } from './main-root.mjs';
-import { gitOut, isOff, parseUntil } from './helpers.mjs';
+import { gitOut, isOff } from './helpers.mjs';
 import { unmerged } from './worktree.mjs';
 
 // The names other modules know this file by.
@@ -72,6 +62,7 @@ const HELP = `npm run task -- <command>
   after <ID> <T-x,…> | after <ID> none    what it waits for            lane <ID> <folders|none> --by <name>
   hold|unhold <ID> --by <name> --why "…"  off trains and out of the claim clock
   park|unpark <ID> --by <name> --why "…"  nobody starts it             yes <ID> --by <name>   agree to an agent's proposal
+  answer <ID> "<decision>" --by <name>    a question to a person: closes it, and what waited reads the answer
   reopen <ID> --reason "…"   drop <ID> --why "…"   top <ID>   before <ID> <T-x>   pending [<ID> --close|--reopen --by <name>]
   drain on|off|status --by <name>         running work ends, nothing new starts or lands`;
 
@@ -274,7 +265,9 @@ async function train(flags) {
   if (sub === 'hold') return say(await holdLane(root, { task: id, why: str(flags.why), until: flags.until || null, by }));
   if (sub === 'release')
     return say(
-      hasHold(root, id) ? await liftHold(root, { task: id, by }) : releaseLane(root, id, { by, permission: str(flags.permission) }),
+      hasHold(root, id)
+        ? await liftHold(root, { task: id, by, why: str(flags.why) })
+        : releaseLane(root, id, { by, permission: str(flags.permission), why: str(flags.why) }),
     );
   if (sub !== 'dequeue')
     no(
@@ -283,9 +276,16 @@ async function train(flags) {
         ?.trim()}`,
       2,
     );
+  const mine = refusal(id, { why: str(flags.why) });
+  if (mine) no(mine);
   const e = trackOf(root, id) && dequeue(root, track, id);
   if (!e) no(`${id} waits for no train.`);
-  pauseTask(id, e.agent, `Taken out of the ${track} queue by ${by}; nothing failed.`, { force: true, fixedCause: 'person' });
+  const what = str(flags.why);
+  decided('send back', id, { why: what });
+  pauseTask(id, e.agent, `Taken out of the ${track} queue by ${by}${what ? `: ${what}` : '; nothing failed'}.`, {
+    force: true,
+    fixedCause: 'person',
+  });
   return `${id} is out of the ${track} queue and back on the board.`;
 }
 
@@ -311,85 +311,6 @@ function add(flags) {
   // The event log keeps the last ones only, and a task may wait for months: its edit limits are kept with its holds.
   if (r.id && (meta.lane || meta.paths)) setHold(r.id, { lane: meta.lane || meta.paths });
   return JSON.stringify(r, null, 2);
-}
-
-/** The board's small moves: what a planner or a person says about a waiting task. */
-function decide(cmd, flags) {
-  const id = flags._[1];
-  const by = str(flags.by) || actor();
-  const why = str(flags.why) || str(flags.reason);
-  const q = parseNextQueue();
-  const t = [...q.inProgress, ...q.backlog, ...q.done].find((x) => x.id === id);
-  if (!t) no(`${id || 'That'} is not on the board.`);
-  const needWhy = () => {
-    if (!why) no(`Say why: npm run task -- ${cmd} ${id} --by <name> --why "…"`, 2);
-  };
-  const allowed = (refusal) => {
-    if (refusal) no(refusal);
-  };
-  if (cmd === 'after') {
-    const list = flags._[2] === 'none' ? [] : ids(flags._.slice(2).join(','));
-    if (!flags._[2]) no(`${id} waits for ${readHolds()[id]?.after?.join(', ') || 'nothing'}.`, 0);
-    const bad = list.filter((x) => x === id || ![...q.inProgress, ...q.backlog, ...q.done].some((y) => y.id === x));
-    if (bad.length) no(`Not on the board: ${bad.join(', ')}`);
-    const round = list.find((x) => waitsFor(x, id));
-    if (round) no(`${round} waits for ${id} already: neither could ever start.`);
-    setHold(
-      id,
-      { after: list.length ? [...new Set([...(readHolds()[id]?.after || []), ...list])] : null },
-      { by, msg: `${id} waits for ${list.join(', ') || 'nothing now'}` },
-    );
-    return `${id} waits for ${readHolds()[id]?.after?.join(', ') || 'nothing'}.`;
-  }
-  if (cmd === 'lane') {
-    allowed(laneRefusal(by, process.env, { task: id }));
-    const lane = flags._[2] === 'none' ? null : flags._[2];
-    if (lane === undefined) no(`${id}'s lane: ${laneOf(id) || 'none'}`, 0);
-    setHold(id, { lane }, { by, msg: `${id}'s lane is ${lane || 'none'}` });
-    return `${id}'s lane is ${lane || 'none'}.`;
-  }
-  if (cmd === 'hold') {
-    needWhy();
-    allowed(holdRefusal(by));
-    setHold(id, { held: { by, why, at: new Date().toISOString() } }, { by, msg: `${by} holds ${id}: ${why}` });
-    return `${id} is held: no train takes it and its claim clock stands still. npm run task -- unhold ${id} --by <name>`;
-  }
-  if (cmd === 'unhold') {
-    allowed(holdRefusal(by));
-    setHold(id, { held: null }, { by, msg: `${by} let ${id} go` });
-    return `${id} is no longer held.`;
-  }
-  if (cmd === 'park') {
-    needWhy();
-    allowed(holdRefusal(by));
-    const until = flags.until ? (/^T-\d+$/.test(flags.until) ? flags.until : new Date(parseUntil(flags.until).ms).toISOString()) : null;
-    setHold(
-      id,
-      { parked: { by, why, at: new Date().toISOString(), ...(until ? { until } : {}) } },
-      { by, msg: `${by} parked ${id}: ${why}` },
-    );
-    return `${id} is parked: nobody starts it${until ? ` until ${until}` : ''}.`;
-  }
-  if (cmd === 'unpark') {
-    allowed(unparkRefusal(id, { by }));
-    setHold(id, { parked: null });
-    emitEvent({ type: 'task.unparked', agent: by, task: id, msg: `${by} unparked ${id}` });
-    return `${id} may be started again.`;
-  }
-  if (cmd === 'yes') {
-    allowed(holdRefusal(by));
-    if (!readHolds()[id]?.needsYes) no(`${id} waits for nobody's yes.`);
-    setHold(id, { needsYes: null }, { by, msg: `${by} agreed to ${id}` });
-    return `${id} may be started.`;
-  }
-  if (cmd === 'drop') {
-    const r = dropTask(id, { by, why });
-    return r.ok ? r.message : no(r.message);
-  }
-  const before = cmd === 'before' ? flags._[2] : null;
-  return reorderTask(id, { before, by, priority: str(flags.priority) || null })
-    ? `${id} is ${before ? `before ${before}` : 'on top'}.`
-    : no(`${id}${before ? ` or ${before}` : ''} is not waiting.`);
 }
 
 async function run(argv) {
@@ -495,7 +416,8 @@ async function run(argv) {
     const r = reopenTask(id, str(flags.reason) || str(flags.why), agent || actor());
     return r ? `${id} is back on top of the queue.` : no(`${id} is not done, so it can't be reopened.`);
   }
-  if (['after', 'lane', 'hold', 'unhold', 'park', 'unpark', 'yes', 'drop', 'top', 'before'].includes(cmd)) return decide(cmd, flags);
+  if (['after', 'lane', 'hold', 'unhold', 'park', 'unpark', 'yes', 'drop', 'top', 'before', 'answer'].includes(cmd))
+    return decide(cmd, flags, no);
   return no(`"${cmd}" is no command.\n${HELP}`, 2);
 }
 

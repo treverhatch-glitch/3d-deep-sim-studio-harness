@@ -22,11 +22,11 @@ Written by `node scripts/settings.mjs --write` from `scripts/settings.json`. Set
 | --- | --- | --- |
 | `STUDIO_DAILY_USD` | 25 | what a day's work may cost; new work stops there |
 | `STUDIO_DAILY_TOKEN_CAP` | 50 million | how many tokens a day's work may use |
+| `STUDIO_OVERSEER_WAIT_MIN` | 5 | minutes you have to answer before the overseer decides (off: everything waits for you) |
 | `STUDIO_SESSION_MAX_MIN` | 180 | minutes one session may run |
 | `STUDIO_SESSION_MAX_TURNS` | none | turns one session may take |
 | `STUDIO_DISK_MIN_FREE_GB` | 10 | free disk under which nothing new starts |
 | `STUDIO_RESERVE_RAM_GB` | by machine | memory kept free for you |
-| `STUDIO_HEAVY_WAIT_MIN` | 60 | minutes a big job (an editor, a build) waits for the machine |
 
 ## Agents and models
 
@@ -93,6 +93,7 @@ The harness sets these for the processes it starts. Setting one by hand breaks w
 
 | Name | What it tells |
 | --- | --- |
+| `STUDIO_HEAVY_WAIT_MIN` | minutes a big job (an editor, a build) waits for the machine (60) |
 | `STUDIO_LOCK_OWNER` | the name of the agent; everyone who works by hand sets it for their own shell |
 | `STUDIO_ROLE` | the role a launched session has |
 | `STUDIO_AGENT` | an older name of STUDIO_LOCK_OWNER |

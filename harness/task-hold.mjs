@@ -69,7 +69,7 @@ export function holdReason(id, q, now = Date.now(), holds = readHolds()) {
 export function holdRefusal(by, env = process.env) {
   const role = String(env.STUDIO_ROLE || '').trim();
   if (!String(by || '').trim()) return 'Say who decides: --by <name>.';
-  if (role && !DECIDER_ROLES.test(role))
+  if (role && !DECIDER_ROLES.test(role) && role !== 'overseer')
     return `Refused: a ${role} session can't decide this; a person or a Producer or Director session can.`;
   const worker = [env.STUDIO_LOCK_OWNER, by].find((n) => n && WORKER_NAME.test(String(n).trim()));
   return worker ? `Refused: ${worker} is a worker agent; a person or a Producer or Director session decides this.` : '';
@@ -78,7 +78,7 @@ export const laneRefusal = holdRefusal;
 /** May this agent put work straight on the board? Anyone else's task waits for a planner's or a person's yes. */
 export const isDecider = (name, env = process.env) =>
   env.STUDIO_ROLE
-    ? /^(director|producer|planner)$/i.test(env.STUDIO_ROLE)
+    ? /^(director|producer|planner|overseer)$/i.test(env.STUDIO_ROLE)
     : !WORKER_NAME.test(String(name || '')) || /^planner/i.test(name);
 /** What a person parked, only a person takes up again. */
 export function unparkRefusal(id, { by = '', env = process.env } = {}) {

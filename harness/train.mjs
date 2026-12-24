@@ -27,6 +27,7 @@ import { killHolderTree } from './heavy.mjs';
 import { liveAs } from './proc-identity.mjs';
 import { STUDIO, TRAIN_DIR, dequeue, editQueue, heldNow, readQueue, waitWhy } from './train-queue.mjs';
 import { BOARD_PATHS, alreadyOn, doorWhy, isAncestor, landerOf, removeScratch, tipOf, mergesOnly } from './train-land.mjs';
+import { noteRed, sameRed } from './train-red.mjs';
 import { mainRoot } from './main-root.mjs';
 import { changedSince, LANES_DIR } from './worktree.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
@@ -40,7 +41,6 @@ const at = (root, name) => path.join(root, TRAIN_DIR, name);
 export const lockFile = (root, track) => path.join(root, '.studio', 'locks', `${track}-train.lock`);
 export const lastFile = (root, track) => at(root, `${track}-last.json`);
 const backsFile = (root) => at(root, 'handbacks.json');
-const redFile = (root, track) => at(root, `${track}-red.json`);
 const autoFile = (root) => at(root, 'auto.json');
 
 /** The train that works on this track now ({ id, by, pid, lanes, step, at }), or null. */
@@ -326,7 +326,7 @@ async function landSet(ctx, all) {
     ctx.res.stop = 'target red';
     ctx.res.ok = false;
     defer(ctx, lanes, `${lander.target} is red without it: ${target}`);
-    writeJson(redFile(ctx.root, track), { tip: tipOf(lander.repo, lander.target), why: cut(target, 200), at: Date.now() });
+    noteRed(ctx.root, track, { tip: tipOf(lander.repo, lander.target), why: cut(target, 200), at: Date.now() });
     say(
       track,
       'red_main',
@@ -518,14 +518,6 @@ export function setAuto(root, on, { by = '', why = '' } = {}) {
   });
 }
 
-/** The target was red by itself and is still the same commit: another train would only say so again (a machine's fault gets another try). */
-function sameRed(root, track) {
-  const r = readJson(redFile(root, track), null);
-  if (!r?.tip || Date.now() - r.at > 30 * 60000) return '';
-  const l = landerOf(root, track);
-  return !l.error && tipOf(l.repo, l.target) === r.tip ? `${l.target} is red by itself (${r.why}); a train starts when it changes` : '';
-}
-
 /**
  * The one look that starts trains (task done and the studio's loop call it): each track with a lane that may land, and no train
  * at work, gets one. [{ track, pid } or { track, why }] for each track with a queue.
@@ -538,7 +530,9 @@ export function startDue(root, { by = 'studio', deps = {}, env = process.env, st
     if (!waiting.length) return [];
     const run = runningTrain(root, track);
     const whys = waiting.map((e) => waitWhy(root, e, { done, riding: new Set(waiting.map((x) => x.task)) }));
-    const why = run ? `train ${run.id} runs and takes what is queued` : off || (whys.every(Boolean) ? whys[0] : sameRed(root, track));
+    const why = run
+      ? `train ${run.id} runs and takes what is queued`
+      : off || (whys.every(Boolean) ? whys[0] : sameRed(root, track, waiting));
     return [why ? { track, why } : { track, pid: start(root, track, { by, env }) }];
   });
 }

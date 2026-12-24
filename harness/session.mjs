@@ -61,7 +61,7 @@ export function promptParts({ role, agent, model, task = null, lane = null, copy
     `You are ${agent} (role ${role}, model ${model}). Where a command says <you>, write ${agent}.`,
     task
       ? `Your one task is ${task}. Start with: npm run task -- start ${task} --agent ${agent}\nIt prints the task, its brief (.studio/briefs/${task}.md) and the notes of whoever worked on it before.`
-      : 'Find your work with: npm run task -- next',
+      : `Find your work with: npm run ${role === 'overseer' ? 'studio -- overseer' : 'task -- next'}`,
     lane ? `Edit only under: ${lane}. Work outside it is another task.` : '',
     copy
       ? `You work in your own copy of the repository (.lanes/${agent}, branch ${copy.branch}); studio/ and .studio/ in it are the main checkout's. Commit here: the train lands your branch.`
@@ -76,7 +76,7 @@ export function promptParts({ role, agent, model, task = null, lane = null, copy
 
 /** Limits of one session, in minutes. Planners think longer without writing. */
 export const limitsFor = (role, env = process.env) => ({
-  silentMin: ['producer', 'director', 'planner'].includes(role) ? 30 : 20,
+  silentMin: ['producer', 'director', 'planner', 'overseer'].includes(role) ? 30 : 20,
   maxMin: num(env.STUDIO_SESSION_MAX_MIN, 180),
 });
 

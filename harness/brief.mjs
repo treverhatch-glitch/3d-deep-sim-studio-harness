@@ -12,7 +12,8 @@ import { recallFixes } from './error-memory.mjs';
 import { emitEvent, readRecentEvents, STUDIO_STATE_DIR } from './event.mjs';
 import { writeAtomic } from './fsafe.mjs';
 import { gitText, relPosix } from './helpers.mjs';
-import { laneOf } from './task-hold.mjs';
+import { parseNextQueue } from './board.mjs';
+import { laneOf, readHolds } from './task-hold.mjs';
 import { untrustedBlock } from './untrusted.mjs';
 import { mainRoot } from './main-root.mjs';
 
@@ -57,6 +58,9 @@ export function buildBrief(task, { agent = '<you>', root = mainRoot() } = {}) {
   const notes = fs.existsSync(notesFile) ? fs.readFileSync(notesFile, 'utf8').slice(-NOTES_MAX) : '';
   const files = filesFor(task, lane, root);
   const fixes = recallFixes(task.id);
+  // What it waited for: a question's answer stands in the title of the finished task.
+  const after = readHolds()[task.id]?.after || [];
+  const before = parseNextQueue().done.filter((t) => after.includes(t.id));
   const part = (h, body) => (body ? `## ${h}\n${body}\n` : '');
   return [
     `# ${task.id}: ${task.title}\n`,
@@ -92,6 +96,7 @@ export function buildBrief(task, { agent = '<you>', root = mainRoot() } = {}) {
         .filter(Boolean)
         .join('\n'),
     ),
+    part('Before this came', before.map((t) => `- ${t.id}: ${t.title}`).join('\n')),
     part('Seen before', fixes.map((f) => `- ${f}`).join('\n')),
     notes && untrustedBlock([{ label: `Notes of whoever worked on it before (studio/handoffs/${task.id}.md), newest last`, text: notes }]),
   ]
