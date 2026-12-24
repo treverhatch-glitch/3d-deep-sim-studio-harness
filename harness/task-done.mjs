@@ -102,7 +102,7 @@ const ownCommits = (id, agent) =>
     ),
   ]);
 
-/** Checks nobody may be talked past, from the main checkout's own copy: protected files, secrets, hooks, weakened tests. */
+/** Checks nobody may be talked past, from the main checkout's own copy: protected files, secrets, hooks, weakened tests. With --check too. */
 function safety(target) {
   const failed = safetyChecks(REPO_ROOT, {
     main: mainRoot(),
@@ -189,7 +189,6 @@ export function readyToLand(id, agent, { checkOnly = false, force = false, reaso
   if (look) return no('visual', look);
   const gates = gatesAtDone(target, { agent, checkOnly, force, reason, asset: assetGate });
   if (gates) return { ...gates, message: gates.message.startsWith(id) ? gates.message : `${id} is not done: ${gates.message}` };
-  // With --check too: "ready" must mean that the real one goes through.
   const unsafe = safety(target);
   if (unsafe) return no('safety', unsafe);
   const verifyNeeded = Boolean(check.checks?.some((c) => !c.ok && c.label === FULL_VERIFY)) && !land;
