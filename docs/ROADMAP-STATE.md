@@ -9,7 +9,8 @@ roadmap at 5209f233". Each number was counted on the commit it names; each check
 | 1B: hardening | merged | `579e8ac8` (PR #125) | `ci` run 51270262614, second attempt: 28 jobs passed, 2 skipped, 0 failed. `unity-versions` run 51270262562. A built Linux player played three games to a win for 61 s, run 51247175189 |
 | 2: the diet | merged | `6ded851b` (PR #128) | `ci` run 51371445904: 12 jobs passed, 2 skipped (they run on `main` or on the owner's PC), 0 failed, 13 minutes, Windows on 4 machines. `unity-versions` run 51371445833: editors 6000.3, 6000.6, 6000.7, and a new game built and played |
 | 3A: from a sentence to a game (rows 1 to 5) | merged | `d0dd338e` (PR #129) | `ci` run 51398693472: 14 jobs passed and the release summary, 2 skipped (they run on `main` or on the owner's PC), 0 failed, 15 minutes. `unity-versions` run 51398693470: three kits in three editors, three sentences made into games, built, played and filmed; 6 passed, 0 failed. **`main`'s own run 51402113648 was red**: the three Windows builds, which only `main` ran, refused a folder that is not committed. Mended in PR #130, and a pull request builds one now. The same PR mends the open-editor land of #129: its setting was refused by the config check, and a red validator of the open editor counted without a cold one |
-| 3B (rows 6 to 13) | waits for the owner's look at the playable demo | | |
+| 5.1.1: what a real session found | merged | PR #131 | `ci` run 51546785671 on `ae08aa6c`: 16 jobs passed, 1 skipped (the owner's PC), 0 failed. `unity-versions` run 51546785633: three kits in three editors, three games made, built and played |
+| 3B | ordered anew below; waits for the owner's look at the playable demo | | |
 
 ## Counts
 
@@ -62,7 +63,28 @@ takes filmed as a set; every paid generator.
 - `main`'s own `ci` run after 1B (51306358933) stays red: the old Windows self-test ran into its limit. Wave 2 took those self-tests out.
 - Two leftover probe branches cannot be deleted from here: `unity-probe/a`, `unity-probe/w1b`.
 
+## What five reviewers gave it, 24 December 2026
+
+Five sessions of Claude Sonnet 5.6, each with one field, the same scale and the order to prove every claim. They read `9e0a3e41`, before the fixes of 5.1.1. One model
+gave all five, so take them as one careful opinion in five parts. "AAA" is the same strict scale for a big, high-budget game.
+
+| Field | Today | For AAA | Worst gap |
+|---|---|---|---|
+| Agentic coding | 5.5 | 3 | nothing carries a feature over many tasks |
+| Harness and security | 5.5 | 2.5 | judges could be hollowed out (mended in 5.1.1); no path for a big repository |
+| Unity engineering | 5 | 1.5 | no streaming, no authored scenes, one flat state |
+| Game design | 4 | 1.5 | one short round; the sentence changes the look, not the game |
+| Art, animation, audio | 3.5 | 1 | an approved asset does not reach the game; no rig, no skeleton animation |
+
 ## Next
 
-The owner plays the three kits (Windows builds: artifacts of the `ci` run on `main`, job `engine-unity-build`). Then wave 3B from row 6: entity sheets,
-image to mesh, audio events.
+The order of wave 3B follows the lowest scores. Every row ends in something the owner can play.
+
+1. **A hero that is really there**: an approved model goes to the slot the game loads, one skeleton with shared clips (idle, run, jump, hit, die), proven in a built player.
+2. **What breaks as a game grows**: a save without the whole action log, a URP asset for each quality level, a neighbour search for crowds.
+3. **A page for a feature**: what it is, when it is done, and what each landed task added; the brief of the next task quotes it. The benchmark gets features of five tasks.
+4. **More than one round**: levels in an order with something new in each, unlocks, then characters, dialogue and quests as data. A check that weak play loses.
+5. **One slice of 10 to 15 minutes** to the best standard this can reach, judged by the owner and by players, before any wider content.
+6. **A big repository**: LFS, partial lane checkouts, a shared Library, then streamed levels.
+
+Before row 1: the owner plays the three kits, makes the owner key (`npm run approve -- keygen`, on a machine where no agent runs), and sets what assets may cost.
