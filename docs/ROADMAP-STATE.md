@@ -10,6 +10,7 @@ roadmap at 5209f233". Each number was counted on the commit it names; each check
 | 2: the diet | merged | `6ded851b` (PR #128) | `ci` run 51371445904: 12 jobs passed, 2 skipped (they run on `main` or on the owner's PC), 0 failed, 13 minutes, Windows on 4 machines. `unity-versions` run 51371445833: editors 6000.3, 6000.6, 6000.7, and a new game built and played |
 | 3A: from a sentence to a game (rows 1 to 5) | merged | `d0dd338e` (PR #129) | `ci` run 51398693472: 14 jobs passed and the release summary, 2 skipped (they run on `main` or on the owner's PC), 0 failed, 15 minutes. `unity-versions` run 51398693470: three kits in three editors, three sentences made into games, built, played and filmed; 6 passed, 0 failed. **`main`'s own run 51402113648 was red**: the three Windows builds, which only `main` ran, refused a folder that is not committed. Mended in PR #130, and a pull request builds one now. The same PR mends the open-editor land of #129: its setting was refused by the config check, and a red validator of the open editor counted without a cold one |
 | 5.1.1: what a real session found | merged | PR #131 | `ci` run 51546785671 on `ae08aa6c`: 16 jobs passed, 1 skipped (the owner's PC), 0 failed. `unity-versions` run 51546785633: three kits in three editors, three games made, built and played |
+| 5.2.0: the overseer | merged with the commit that holds this line | PR #132 | the pull request's own runs |
 | 3B | ordered anew below; waits for the owner's look at the playable demo | | |
 
 ## Counts
@@ -43,6 +44,9 @@ With C# rules on .NET, and no editor:
 - Each of the benchmark's twenty tasks is refused untouched and accepted with the solution kept beside it (`node scripts/bench.mjs check`).
 - Ten recorded tasks behave as they did before wave 2, from added to landed or refused (`qa/verify-replay.mjs`). Two answers name other
   files since 3A, because the demo they play on moved to `qa/fixtures/kits/ledger`.
+
+One real session (Sonnet 5.6, 50,000 tokens, 52 seconds) was the overseer of a studio stuck on purpose: it answered a question from the game's own rules, sent back a
+branch whose agent had emptied a test, and dropped a task that contradicted itself. It was not given the purchase or the signature. It has not run for days unattended.
 
 On stand-ins only: sessions, trains and money (made-up repositories, a stand-in Unity, scripts for models); the land with an open editor;
 takes filmed as a set; every paid generator.

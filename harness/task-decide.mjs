@@ -25,7 +25,7 @@ function answer({ id, by, why, t, text, no }) {
   return `${id} is answered. What waited for it may start and reads the answer.`;
 }
 
-const UNDO = { unpark: 'park', yes: 'drop', answer: 'reopen', drop: '' };
+const UNDO = { unpark: 'park', yes: 'drop', answer: 'reopen', drop: 'add' };
 export function decide(cmd, flags, no) {
   const id = flags._[1];
   const by = str(flags.by) || actor();
@@ -38,7 +38,7 @@ export function decide(cmd, flags, no) {
   if (refused) no(refused);
   const text = str(flags._[2]);
   const said = cmd === 'answer' ? answer({ id, by, why, t, text, no }) : move(cmd, { id, by, why, q, flags }, no);
-  decided(cmd, id, { why: text ? `${text} (${why})` : why, undo: UNDO[cmd] && `npm run task -- ${UNDO[cmd]} ${id}` });
+  decided(cmd, id, { why: text ? `${text} (${why})` : why, undo: `npm run task -- ${UNDO[cmd]} ${cmd === 'drop' ? `"${t.title}"` : id}` });
   return said;
 }
 

@@ -23,7 +23,7 @@ import { listPending } from './pending-review.mjs';
 import { scrub } from './secrets.mjs';
 import { sessions } from './session.mjs';
 import { readHolds } from './task-hold.mjs';
-import { readQueue } from './train-queue.mjs';
+import { readQueue, trackOf } from './train-queue.mjs';
 import { redTargets } from './train-red.mjs';
 import { runningTrain, trainTracks } from './train.mjs';
 import { mainRoot } from './main-root.mjs';
@@ -68,7 +68,7 @@ export function needsPerson({ root = mainRoot() } = {}) {
     });
   for (const [id, h] of Object.entries(readHolds())) {
     if (!open.has(id)) continue;
-    if (h.trainHold?.weakening)
+    if (h.trainHold?.weakening && trackOf(root, id))
       out.push({
         kind: 'hold',
         task: id,

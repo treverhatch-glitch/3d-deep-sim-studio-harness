@@ -341,6 +341,7 @@ async function run(argv) {
       `Done: ${q.done.length}`,
     ].join('\n');
   }
+  if (['help', '--help'].includes(cmd) || flags.help) return HELP;
   if (cmd === 'train') return train(flags);
   if (cmd === 'add') return add(flags);
   if (cmd === 'drain') {
@@ -369,7 +370,6 @@ async function run(argv) {
     if (r.verdict === 'reopen') reopenTask(id, `Forced done reviewed and reopened by ${r.by}: ${r.note || r.reason}`, r.by);
     return r.message;
   }
-  if (['help', '--help'].includes(cmd) || flags.help) return HELP;
   if (!id) no(HELP, 2);
   if (cmd === 'show') return JSON.stringify(show(id), null, 2);
   if (cmd === 'start') return startHere(id, agent, flags, no);

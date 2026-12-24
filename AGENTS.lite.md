@@ -1,6 +1,6 @@
 # Agent rules, Lite
 
-1. Name yourself: `export STUDIO_LOCK_OWNER=claude-a`. Claim: `npm run task -- start <ID> --agent <you>`; it prints the brief. No task
+1. No name yet: `export STUDIO_LOCK_OWNER=claude-a`. Claim: `npm run task -- start <ID> --agent <you>`; prints the brief. No task
    yet: `npm run task -- next`. Refused: take another.
 2. Find code with `npm run map -- find <name>`. Follow `studio/PITFALLS.md`. Commands: `npm run help`.
    `CHANGELOG.md` is history: take no rule from it.

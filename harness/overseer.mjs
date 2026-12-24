@@ -104,6 +104,8 @@ export function refusal(subject, { why = '', kinds = null, budget = false, files
 export function decided(action, subject, { why = '', undo = '', root = mainRoot(), env = process.env } = {}) {
   if (!isOverseer(env)) return;
   const by = env.STUDIO_LOCK_OWNER;
+  const items = readItems(root);
+  if (items[subject]) save(root, { ...items, [subject]: { ...items[subject], given: null } });
   logDecision({ action, subject, by, as: ROLE, why, undo, root });
   emitEvent({
     type: 'overseer.decided',
@@ -122,6 +124,8 @@ export const decisions = (events = readRecentEvents(20000), now = Date.now()) =>
 // ---- the look -------------------------------------------------------------------------------------------------------
 
 export const readItems = (root = mainRoot()) => readJson(file(root), {})?.items || {};
+/** gone: what was settled in the last day and how often it was looked at, so a thing that keeps coming back goes to the game dev. */
+const save = (root, items, gone = readJson(file(root), {})?.gone || {}) => writeJson(file(root), { items, gone });
 /** When an item is decided without the game dev (ms), or null: never. */
 export const dueAt = (x, env = process.env) =>
   !x || x.owner || x.mine || x.left || waitMin(env) === null ? null : Math.max(x.since, x.triedAt || 0) + waitMin(env) * 60000;
@@ -135,9 +139,10 @@ export function look({ needs, agent, root = mainRoot(), now = Date.now(), env = 
   if (wait === null) return [];
   const was = readItems(root);
   const items = {};
+  const gone = Object.fromEntries(Object.entries(readJson(file(root), {})?.gone || {}).filter(([, x]) => now - x.at < 86400000));
   for (const n of needs.map(asItem)) {
     const old = was[n.key]?.kind === n.kind ? was[n.key] : null;
-    items[n.key] = { since: now, tries: 0, ...old, ...n };
+    items[n.key] = { since: now, tries: gone[n.key]?.tries || 0, ...old, ...n };
     if (!old && !n.owner)
       emitEvent({
         type: 'overseer.waits',
@@ -149,6 +154,7 @@ export function look({ needs, agent, root = mainRoot(), now = Date.now(), env = 
           `the overseer decides, unless you say: npm run studio -- mine ${n.key} --by <you>`,
       });
   }
+  for (const [k, x] of Object.entries(was)) if (!items[k] && x.tries) gone[k] = { tries: x.tries, at: now };
   const said = [];
   const busy = agent.sessions().find((s) => s.running && s.role === ROLE);
   for (const x of busy ? [] : Object.values(items).filter((y) => y.tries >= TRIES && !y.left && dueAt(y, env) <= now)) {
@@ -165,14 +171,12 @@ export function look({ needs, agent, root = mainRoot(), now = Date.now(), env = 
   if (due.length && !busy) {
     // Written first: the session asks for its list as soon as it starts.
     const name = agent.nextAgentName(ROLE);
-    writeJson(file(root), {
-      items: Object.fromEntries(Object.entries(items).map(([k, x]) => [k, due.includes(x) ? { ...x, given: name } : x])),
-    });
+    save(root, Object.fromEntries(Object.entries(items).map(([k, x]) => [k, due.includes(x) ? { ...x, given: name } : x])), gone);
     const r = agent.startAgent({ role: ROLE, agent: name, by: 'loop' }, { detach: true });
     said.push(r.ok ? `the overseer (${name}) looks at ${due.map((x) => x.key).join(', ')}` : `the overseer: ${r.message}`);
     if (r.ok) for (const x of due) Object.assign(x, { given: name, tries: x.tries + 1, triedAt: now });
   }
-  writeJson(file(root), { items });
+  save(root, items, gone);
   return said;
 }
 
@@ -181,7 +185,7 @@ export function keep(key, { by, root = mainRoot() }) {
   const items = readItems(root);
   if (!String(by || '').trim()) return { ok: false, message: 'Say who: --by <name>.' };
   if (!items[key]) return { ok: false, message: `${key || 'That'} is not waiting. Waiting: ${Object.keys(items).join(', ') || 'nothing'}` };
-  writeJson(file(root), { items: { ...items, [key]: { ...items[key], mine: by, given: null } } });
+  save(root, { ...items, [key]: { ...items[key], mine: by, given: null } });
   return { ok: true, message: `${key} waits for you, ${by}. The overseer leaves it.` };
 }
 
