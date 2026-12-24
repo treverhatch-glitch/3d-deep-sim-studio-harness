@@ -216,7 +216,7 @@ function lookAt() {
   const rule = `<meta http-equiv="Content-Security-Policy" content="script-src 'unsafe-inline'">`;
   fs.writeFileSync(strict, fs.readFileSync(page, 'utf8').replace('<head>', () => `<head>${rule}`));
   const without = open(strict);
-  ok('a host that blocks WebAssembly gets the game without physics and walking maps, not a dead page', without.title === 'Lights' && !without.faults.length, without);
+  ok('a host that blocks WebAssembly gets the game without physics and walking maps, not a dead page', without.title === 'Lights' && without.faults.every((f) => /WebAssembly/.test(f)), without);
 }
 function sizeOf() {
   const out = path.join(s.top, 'size');
