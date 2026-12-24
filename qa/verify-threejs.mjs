@@ -207,10 +207,16 @@ function lookAt() {
   const one = s.node('harness/engine.mjs', 'build', GAME, '--target', 'page', '--out', `${s.top}/one`);
   const page = path.join(s.top, 'one', 'play.html');
   ok('one file for a double click, with no door of the studio in it', one.ok && fs.existsSync(page) && fs.readdirSync(path.dirname(page)).filter((f) => !/json$/.test(f)).length === 1 && !/window\.studio\s*=/.test(fs.readFileSync(page, 'utf8')), one.text);
-  const opened = js(`const { openBrowser } = await import('./harness/engines/threejs/browser.mjs'); const { pathToFileURL } = await import('node:url');
-    const b = await openBrowser(); const p = await b.page(); await p.open(pathToFileURL(${JSON.stringify(page)}).href);
+  const open = (file) => js(`const { openBrowser } = await import('./harness/engines/threejs/browser.mjs'); const { pathToFileURL } = await import('node:url');
+    const b = await openBrowser(); const p = await b.page(); await p.open(pathToFileURL(${JSON.stringify(file)}).href);
     await p.until('document.querySelector("[data-choice=new]")', 90000).catch(() => {}); const r = { faults: p.faults, title: await p.run('document.querySelector("h1")?.textContent') }; await b.close(); return r;`);
+  const opened = open(page);
   ok('and it opens from the disk', opened.title === 'Lights' && !opened.faults.length, opened);
+  const strict = path.join(s.top, 'one', 'strict.html');
+  const rule = `<meta http-equiv="Content-Security-Policy" content="script-src 'unsafe-inline'">`;
+  fs.writeFileSync(strict, fs.readFileSync(page, 'utf8').replace('<head>', () => `<head>${rule}`));
+  const without = open(strict);
+  ok('a host that blocks WebAssembly gets the game without physics and walking maps, not a dead page', without.title === 'Lights' && !without.faults.length, without);
 }
 function sizeOf() {
   const out = path.join(s.top, 'size');
