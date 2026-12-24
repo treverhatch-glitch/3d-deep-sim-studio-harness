@@ -189,6 +189,9 @@ export function readyToLand(id, agent, { checkOnly = false, force = false, reaso
   if (look) return no('visual', look);
   const gates = gatesAtDone(target, { agent, checkOnly, force, reason, asset: assetGate });
   if (gates) return { ...gates, message: gates.message.startsWith(id) ? gates.message : `${id} is not done: ${gates.message}` };
+  // With --check too: "ready" must mean that the real one goes through.
+  const unsafe = safety(target);
+  if (unsafe) return no('safety', unsafe);
   const verifyNeeded = Boolean(check.checks?.some((c) => !c.ok && c.label === FULL_VERIFY)) && !land;
   if (checkOnly)
     return {
@@ -199,8 +202,6 @@ export function readyToLand(id, agent, { checkOnly = false, force = false, reaso
       type: check.type,
       message: `${id} (a "${check.type}" task) is ready${verifyNeeded ? ', once npm run verify is green' : ''}. Run: npm run task -- done ${id}${agent ? ` --agent ${agent}` : ''}`,
     };
-  const unsafe = safety(target);
-  if (unsafe) return no('safety', unsafe);
   const here = (...a) => out(git(REPO_ROOT, ...a));
   return {
     ok: true,

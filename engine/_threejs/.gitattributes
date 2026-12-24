@@ -1,0 +1,13 @@
+# One line ending on every machine: a file that differs only there would look changed to git, to the train and to the judges.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
+*.ktx2 binary
+*.hdr binary
+*.glb binary
+*.bin binary
+*.mp3 binary
+*.ogg binary
+*.wav binary
+*.woff2 binary

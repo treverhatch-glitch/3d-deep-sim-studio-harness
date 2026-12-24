@@ -22,8 +22,8 @@ An AI chat that has this repository and makes a game by itself needs no board an
 1. `npm ci`, then `npm run new-game my-game -- --kit blank`. The game is `engine/my-game/`, a git repository of its own.
 2. Work there on a branch. Rules in `src/sim`, what is drawn in `src/view`, words in `src/text/en.json`, numbers in `src/sim/tuning.json`.
 3. After each step `npm run engine -- sim`; before you show it `npm run engine -- gate`. A rule that was meant to change:
-   `node harness/sim-gates.mjs golden engine/my-game --update`, with a `Golden-Reason:` line in the commit.
-4. `node harness/land.mjs threejs <branch>` lands it on the game's `main`. `npm run engine -- build --target page` makes the file to publish.
+   `node harness/sim-gates.mjs golden engine/my-game --update`, with `Golden-Reason: <what was asked for> <why it moves the games>` in the commit.
+4. `node harness/land.mjs threejs <branch>` lands it on the game's `main` (with a board the merge train does that: `task -- done`). `npm run engine -- build --target page` makes the file to publish.
 
 Say it was made with the harness only when `npm run engine -- gate` passed.
 

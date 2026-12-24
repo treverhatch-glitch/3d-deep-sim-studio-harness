@@ -67,7 +67,11 @@ let cloned = from === 'origin' && origin ? sh('git', ['clone', '--quiet', origin
 if (cloned.status !== 0) {
   if (from === 'origin') console.log('[new-studio] Cloning from GitHub failed; using this clone instead.');
   cloned = sh('git', ['clone', '--quiet', ROOT, dir]);
-  if (cloned.status === 0 && origin) sh('git', ['remote', 'set-url', 'origin', origin], dir, true);
+  if (cloned.status === 0 && origin) {
+    sh('git', ['remote', 'set-url', 'origin', origin], dir, true);
+    // This clone's own idea of main can be months old. A new studio's work is counted from where the studio began.
+    sh('git', ['update-ref', 'refs/remotes/origin/main', 'HEAD'], dir, true);
+  }
 }
 if (cloned.status !== 0) {
   console.error('[new-studio] git clone failed; nothing else was done.');

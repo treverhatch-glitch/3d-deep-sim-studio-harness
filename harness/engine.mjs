@@ -6,7 +6,7 @@
  *   npm run engine -- gate               the project's checks and every test, in the editor or a browser
  *   npm run engine -- modules [<name> on|off --why "…" --by <you>]   ready-made parts of a Three.js game (engine-modules.mjs)
  *   npm run engine -- build [--target windows|linux|web|page] [--out <folder>] [--release]
- *   npm run engine -- capture [--frames 120]      pictures of the running game
+ *   npm run engine -- capture [folder] [--frames 120]      pictures of the running game
  *   npm run engine -- link <engine> <folder> [--build windows|web]   a project you already have, in a repository of its own
  *   npm run engine -- merge <ID> [--continue|--abort]   take what landed meanwhile into a task's branch
  *   npm run engine -- quarantine …       tests whose red judges no work for a while (engine-quarantine.mjs)
@@ -102,8 +102,11 @@ export function linkEngine(engine, repo, { by = actor(), build = null } = {}) {
   return { ok: true, message: `Linked: the ${track.label} project in ${track.folder}. Its checks: ${track.gate}` };
 }
 
-function capture(frames) {
-  const t = readTrack();
+/** Pictures of the game in `project`: the folder that was named, or the agent's own work copy; else the main checkout's. */
+function capture(frames, project) {
+  const own = readTrack();
+  const folder = project ? relPosix(REPO_ROOT, path.resolve(project)) : own?.folder;
+  const t = own && { ...own, folder, capture: own.capture?.replaceAll(own.folder, folder) };
   const cmd = t && engineCommand(t, 'capture', { frames });
   if (!cmd) return { ok: false, message: 'This game has no capture command (engine/<game>/engine.json).' };
   const dir = path.join(REPO_ROOT, t.folder, 'captures');
@@ -169,7 +172,7 @@ if (isMain(import.meta.url)) {
             : cmd === 'quarantine'
               ? pass('harness/engine-quarantine.mjs', ...more)
               : cmd === 'capture'
-                ? say(capture(Number(flag('frames')) || 120))
+                ? say(capture(Number(flag('frames')) || 120, workProject(a?.startsWith('--') ? '' : a)))
                 : cmd === 'link'
                   ? say(linkEngine(a, b, { by: flag('by') || actor(), build: flag('build') }))
                   : cmd === 'merge' && a
