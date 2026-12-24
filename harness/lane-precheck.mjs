@@ -9,6 +9,7 @@ import { engineLaneDir } from './engine-lane.mjs';
 import { engineRepo, engineTarget } from './engine-tracks.mjs';
 import { goldenProblems } from './engine-weakening.mjs';
 import { editorOf } from './engines/editor.mjs';
+import { projectOf } from './engines/project.mjs';
 import { cut, git, slash, stdoutOf } from './helpers.mjs';
 import { mainRoot } from './main-root.mjs';
 import { simGate } from './sim-gates.mjs';
@@ -25,6 +26,9 @@ export function lanePrecheck(id, engine, { root = mainRoot() } = {}) {
   if (open.length) return `${open.length} file(s) in ${where} are not committed (${cut(open[0].slice(3), 80)}): commit or remove them`;
   const reasons = goldenProblems(repo, cfg.target, 'HEAD', dir);
   if (reasons.length) return `${reasons[0]}. Amend that commit's message`;
+  const bare = projectOf(engine).writeIds(dir, { check: true });
+  if (bare.length)
+    return `${bare.length} file(s) have no .meta (${bare[0]}): node harness/engines/unity/meta.mjs ${where}, and commit them`;
   if (!fs.existsSync(path.join(dir, 'tools', 'SimTests'))) return '';
   const sim = editorOf(engine).sim(dir, { log: () => {} });
   // No .NET here is the machine's want, not the work's: the train says it.

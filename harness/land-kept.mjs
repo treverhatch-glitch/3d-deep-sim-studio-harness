@@ -3,8 +3,9 @@
  * game's own repository (its recorded games, the program that plays them, its tests), so a lane could pass a check by deleting
  * it. Every question here is asked of two commits: the target before the land, and the merged commit.
  *   takenAway(at)      the judges the target has and the merged commit does not, and tests it ignores that the target runs
+ *   rebuilt(at)        judges it has changed; only a lane the owner released may (STUDIO_LAND_RELEASED, set by the train)
  *   goldenEdits(at)    what a lane changed in the recorded games: never red by itself, always shown to a person
- *   skipsMore(at, …)   did more tests skip than on the target? By the counts the target's own land wrote down
+ *   skipsMore(at, …)   did more tests skip, or fewer run, than on the target? By the counts the target's own land wrote down
  */
 import path from 'node:path';
 import { stripCs } from './cs-strip.mjs';
@@ -50,6 +51,26 @@ export function takenAway(at) {
   return gone;
 }
 
+const BUILD_WIDE = /(^|\/)(?:Directory\.(?:Build|Packages)\.(?:props|targets|rsp)|nuget\.config|global\.json|[^/]+\.runsettings)$/i;
+/** Does a change of this file change what the checks of a game are, or how they are built? `had`: the target has it already. */
+export function rebuildsJudge(file, had) {
+  if (BUILD_WIDE.test(file)) return true;
+  const tool = /(^|\/)tools\/(Sim|SimCli|SimTests|EditorTests)\/(.+)$/.exec(file);
+  // A new test beside the ones that are there is welcome; everything else there decides what a check says.
+  return Boolean(tool) && !/(^|\/)(bin|obj|TestResults)\//.test(tool[3]) && (had || !/Tests$/.test(tool[2]) || !tool[3].endsWith('.cs'));
+}
+
+const changedIn = (at, ...how) =>
+  gitOut(at.dir, '-c', 'core.quotePath=false', 'diff', '--name-only', ...how, at.base, at.head).split('\n').filter(Boolean);
+const released = (at) => at.env?.STUDIO_LAND_RELEASED === '1';
+
+export function rebuilt(at) {
+  if (!at.base || at.base === at.head || released(at)) return [];
+  const names = changedIn(at, '--no-renames');
+  return names.filter((f) => rebuildsJudge(f, git(at.dir, 'cat-file', '-e', `${at.base}:${f}`).status === 0))
+    .map((f) => `${f} is changed: it judges this game, so the lane waits for the owner (npm run task -- train release <ID> --by <name>)`);
+}
+
 export function goldenEdits(at) {
   if (!at.base || at.base === at.head) return [];
   const read = (commit) => { try { return JSON.parse(textAt(at, commit, inRepo(at, GOLDEN))).games || []; } catch { return []; } };
@@ -60,6 +81,8 @@ export function goldenEdits(at) {
   return seeds.map((seed) => [seed, of(was, seed), of(now, seed)]).filter(([, a, b]) => a !== b)
     .map(([seed, a, b]) => `${GOLDEN} seed ${seed}: ${a} -> ${b}`);
 }
+
+const touchesTests = (at) => changedIn(at).some((f) => /Tests?/.test(f));
 
 const countsFile = (at) => path.join(at.root, '.studio', 'land', `${at.engine}-tests.json`);
 
@@ -75,8 +98,12 @@ export function recordCounts(at, counts) {
  * down, or null when nobody can tell (then the text of the tests, above, is the only comparison).
  */
 export function skipsMore(at, name, now, baseline = () => null) {
-  if (!now?.skipped || !at.base || at.base === at.head) return '';
-  const was = readJson(countsFile(at), {})?.[at.base]?.[name] || baseline();
-  if (!was || now.skipped <= was.skipped) return '';
+  if (!now || !at.base || at.base === at.head) return '';
+  const known = readJson(countsFile(at), {})?.[at.base]?.[name];
+  const was = known || (now.skipped || touchesTests(at) ? baseline() : null);
+  if (!was) return '';
+  if (now.total < was.total && !released(at))
+    return `${now.total} test(s) ran, and ${was.total} on ${at.target}: tests are gone, so the lane waits for the owner`;
+  if (now.skipped <= was.skipped) return '';
   return `${now.skipped} of ${now.total} test(s) were skipped, and ${was.skipped} on ${at.target}: a lane cannot leave tests out`;
 }

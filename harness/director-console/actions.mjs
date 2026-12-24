@@ -182,10 +182,20 @@ function keptAs(r) {
 
 /** What a direction would be, to look at while it is typed. */
 function draftOf(d, value) {
-  const { direction, problems } = d.shape(isObj(value) ? value : {});
+  const { direction, problems, unheard } = d.shape(isObj(value) ? value : {});
+  const guessed = !direction.heard.includes('genre') && !value?.genre;
   if (problems.some((p) => p.includes('is not one of'))) return { direction, problems, colours: [] };
   const kit = d.kitFor(direction);
-  return { direction, problems, colours: Object.values(d.rolesOf(direction)), win: kit.win, controls: kit.controls };
+  return {
+    direction,
+    problems,
+    unheard,
+    guessed,
+    kind: kit.title,
+    colours: Object.values(d.rolesOf(direction)),
+    win: kit.win,
+    controls: kit.controls,
+  };
 }
 
 /** How long a start is watched for an early end. */

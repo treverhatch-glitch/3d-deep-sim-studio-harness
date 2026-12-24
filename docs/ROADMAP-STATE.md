@@ -48,8 +48,11 @@ takes filmed as a set; every paid generator.
 
 ## What is not proven or not done
 
-- **No model has run the benchmark**, so nothing about AGENTS.md, the lite rules or the other knobs is measured. It spends money: a person starts it
-  with `--max-usd`. No real model session has worked in the smaller harness either.
+- **The benchmark has run once, small**: one model, six tasks, one try each ([RESEARCH.md](RESEARCH.md)). The arms that compare instructions have not.
+- **Nothing carries a feature over many tasks.** A task's brief does not say what the tasks before it built, and there is no page for a feature.
+- **An approved asset does not reach a game by itself**: the refinery writes to `Assets/Art`, the kits load `Resources/Props`. No rig, no skeleton animation.
+- **A long game saves slower and slower**: the save holds every action since the start (a reviewer measured 1.6 s after an hour of play).
+- **No path for a big repository**: every lane is a whole checkout, no LFS, no shared Library.
 - **The sentence is not understood, only searched for words.** "Only my drone can shoot" gives an arena at night, and no drone. Characters and props are the
   kit's own; entity sheets and made assets are rows 6 to 8.
 - No paid Meshy, ElevenLabs or Vertex call was made. `retextureMeshy()` has no command.

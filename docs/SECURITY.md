@@ -36,7 +36,9 @@ on that device. Until the main branch has the public key, the checks warn and do
 - `git commit --no-verify` can't be stopped, so it is found: the hooks stamp every commit with the tree they looked at, and the gate `hooks` lists commits without
   a stamp. `npm run setup -- stamps restamp` commits them again through the hooks.
 - The gate `weakened-tests` finds asserts taken out, skips, raised limits, special cases and deleted tests. In a game's project the train does the same, and the land
-  refuses a branch that takes one of its judges away or skips more tests than before.
+  refuses a branch that takes one of its judges away or skips more tests than before. A test that lost its `[Test]`, its asserts or returns early, fewer
+  tests than the target runs, and any change of what builds or plays the checks (`tools/Sim*`, `Directory.Build.props`) wait for the owner's release.
+  What this cannot see: a test whose asserts were made to ask for less in words the reader does not know.
 - Hidden cases (docs/HOLDOUT.md) are played by the train only and are kept outside every checkout.
 - The program of the verify run writes the record; an agent that can write files as you could forge one. The train never relies on an agent's record: it runs the checks.
 

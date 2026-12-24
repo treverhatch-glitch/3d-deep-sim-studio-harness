@@ -80,6 +80,9 @@ function sheet(ui) {
     swatches(ui.draft.colours),
     h('p', {}, `You ${ui.draft.win}.`),
     h('p', { class: 'soft' }, ui.draft.controls.join(', ')),
+    ui.draft.guessed && h('p', { class: 'stop' }, `No kind of game I can make is named in it. My guess: ${ui.draft.kind}.`),
+    ui.draft.unheard?.length > 0 &&
+      h('p', { class: 'soft' }, `Not in the first version, and a task of its own later: ${ui.draft.unheard.join(', ')}.`),
     ui.draft.problems.map((t) => h('p', { class: 'stop' }, t)),
     h(
       'div',

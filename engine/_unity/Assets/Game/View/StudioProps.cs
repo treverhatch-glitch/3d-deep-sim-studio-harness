@@ -1,5 +1,5 @@
 // Things in the scene, put together from shapes. Thing("walker") takes the prefab Resources/Props/walker when the game has one (the
-// asset refinery puts an approved model there) and calls the code that draws it from shapes when it has not.
+// game's builder puts an approved model there) and calls the code that draws it from shapes when it has not.
 using System;
 using System.Collections.Generic;
 using UnityEngine;

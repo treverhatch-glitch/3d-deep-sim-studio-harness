@@ -26,7 +26,7 @@ import { matchAny } from './globs.mjs';
 import { killHolderTree } from './heavy.mjs';
 import { liveAs } from './proc-identity.mjs';
 import { STUDIO, TRAIN_DIR, dequeue, editQueue, heldNow, readQueue, waitWhy } from './train-queue.mjs';
-import { BOARD_PATHS, doorWhy, isAncestor, landerOf, removeScratch, tipOf } from './train-land.mjs';
+import { BOARD_PATHS, alreadyOn, doorWhy, isAncestor, landerOf, removeScratch, tipOf, mergesOnly } from './train-land.mjs';
 import { mainRoot } from './main-root.mjs';
 import { changedSince, LANES_DIR } from './worktree.mjs';
 import { readJson, writeJson } from './fsafe.mjs';
@@ -264,10 +264,6 @@ function landed(ctx, lanes, r) {
     } else removeCopyOf(root, lane, track === STUDIO);
   }
 }
-/** Only merges of the target that bring nothing new came after the check. */
-const mergesOnly = (repo, checked, now, head) =>
-  !out(git(repo, 'rev-list', '--no-merges', `^${head}`, `^${checked}`, now)) &&
-  out(git(repo, 'merge-tree', '--write-tree', head, now)).split('\n')[0] === out(git(repo, 'rev-parse', `${head}^{tree}`));
 
 /** A single lane is red: is it the lane, or the target without it? Asked once a train, only when nobody knows the target is green. */
 async function targetRed(ctx, r) {
@@ -285,9 +281,13 @@ async function targetRed(ctx, r) {
 }
 
 /** Land these lanes: all, or by halves until the ones that are fine have landed and the others are handed back. */
-async function landSet(ctx, lanes) {
-  if (!lanes.length || ctx.res.stop) return;
+async function landSet(ctx, all) {
+  if (!all.length || ctx.res.stop) return;
   const { log, id, lander, track } = ctx;
+  const there = track === STUDIO ? null : alreadyOn(lander, all);
+  if (there?.lanes.length) landed(ctx, there.lanes, there);
+  const lanes = all.filter((l) => !there?.lanes.includes(l));
+  if (!lanes.length) return;
   ctx.lock.update({
     lanes: lanes.map((l) => l.task),
     step: `landing ${lanes.map((l) => l.task).join(', ')}`,

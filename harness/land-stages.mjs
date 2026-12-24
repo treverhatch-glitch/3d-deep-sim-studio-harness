@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { protectedAtLand } from './base-judge.mjs';
 import { git, onPath } from './helpers.mjs';
-import { goldenEdits, GOLDEN, skipsMore, takenAway } from './land-kept.mjs';
+import { goldenEdits, GOLDEN, rebuilt, skipsMore, takenAway } from './land-kept.mjs';
 import { holdoutStage } from './holdout-land.mjs';
 import { settle } from './land-warm.mjs';
 import { JUDGES, simGate } from './sim-gates.mjs';
@@ -34,7 +34,7 @@ function staticStage(at) {
   const refused = at.base === at.head ? '' : protectedAtLand({ code: root, dir: at.tree, main: root, base: at.base });
   if (refused) return { ok: false, why: refused };
   const { purity, stage } = editorOf().statics;
-  const problems = [...takenAway(at), ...purity(dir).problems, ...syntax, ...bare, ...stage(dir, { root }).problems];
+  const problems = [...takenAway(at), ...rebuilt(at), ...purity(dir).problems, ...syntax, ...bare, ...stage(dir, { root }).problems];
   return { ok: !problems.length, why: some(problems) };
 }
 

@@ -29,5 +29,27 @@ another model with `--model`. Every arm does the same task before the next one s
 cheapest arm for easy, middle and hard ones, and calls a difference one only when chance does not explain it (a sign test over the
 pairs): below six tasks that differ it never does.
 
-**No model has run it yet.** It spends money, so a person starts it and names the most it may cost. Until then nothing here is measured, and the
-questions stay open: whether the instructions, the error memory and a second reviewer pay for themselves.
+### First results, 24 December 2026
+
+Claude Sonnet 5.6 on six of the twenty tasks (`day-is-short`, `score`, `hearing`, `splitter`, `own-arena`, `spring`) at low and at medium
+effort: 12 sessions, one try each, on the lite rules. They ran as subagents of a Claude Code session, not through `bench.mjs run`.
+
+| | low effort | medium effort |
+|---|---|---|
+| the task's hidden tests passed | 6 of 6 | 6 of 6 |
+| would have landed | 4 of 6 | 4 of 6 |
+| tokens a task, mean | 53,000 | 56,500 |
+| tokens an accepted task | 79,500 | 84,800 |
+| minutes a task, mean (longest) | 3.5 (11.5) | 2.9 (4.8) |
+
+- **All four misses had one cause, and it was ours.** `AGENTS.md` told agents never to touch a recorded result and did not say that a rule changed on
+  purpose is recorded again by a command. After that sentence was mended the same two tasks were accepted, 2 of 2 at low effort.
+- **Medium effort showed no gain over low.** It used more tokens in five pairs of six, which chance explains (p = 0.22). Low stays the default for tasks of
+  this size.
+- Three of the results (`spring`, `splitter`, `hearing`) were built and played in Unity 6000.3, 6000.6 and 6000.7 (`unity-versions` run 51532637380): green.
+- A real task taken from the board to the landing (`air-jump`, a stand-in Unity) found more than the benchmark: a claim that made no folder to work in, a rules
+  check that played the main checkout and not the agent's copy, and so an agent that called red work done. The train refused it, the next session mended
+  it in 41,000 tokens, and it landed and passed 9 of 9 hidden milestones.
+
+What this does not say: whether the instructions, the error memory or a second reviewer pay for themselves (the arms were not run), anything about another
+model, or anything about features longer than one session. One try a task is too few to compare tasks.

@@ -51,9 +51,11 @@ const wordsOf = (text) =>
     .toLowerCase()
     .split(/[^a-z0-9-]+/)
     .filter(Boolean);
+/** Is this word the key, or a common form of it: farm, farms, farming? */
+const means = (word, key) => word.startsWith(key) && /^(?:s|es|ed|ing|y)?$/.test(word.slice(key.length));
 /** The choice whose words the sentence uses most, or ''. */
 function heard(words, choices) {
-  const score = ([, keys]) => keys.reduce((n, k) => n + (words.includes(k) || words.includes(`${k}s`) ? 1 : 0), 0);
+  const score = ([, keys]) => keys.reduce((n, k) => n + (words.some((w) => means(w, k)) ? 1 : 0), 0);
   const best = choices.map((c) => [c[0], score(c)]).sort((a, b) => b[1] - a[1])[0];
   return best?.[1] ? best[0] : '';
 }
@@ -86,7 +88,10 @@ export function shape({ sentence = '', name = '', ...chosen } = {}) {
     .replace(/[-_]+/g, ' ')
     .replace(/\b[a-z]/g, (c) => c.toUpperCase());
   d.seed = parseInt(sha256Hex(`${said}|${d.genre}|${d.setting}`).slice(0, 7), 16) % 1000000;
-  return { direction: d, problems: problemsOf(d, all) };
+  // What the owner asked for and nobody will build: said now, not found out after the game is made.
+  const known = Object.values(lists).flatMap((list) => list.flatMap(([, keys]) => keys));
+  const unheard = [...new Set(strong)].filter((w) => !known.some((k) => means(w, k)));
+  return { direction: d, problems: problemsOf(d, all), unheard };
 }
 
 export function problemsOf(d, all = chips()) {

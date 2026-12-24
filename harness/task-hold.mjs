@@ -46,6 +46,10 @@ function over(until, done, now) {
   return Date.parse(until) <= now;
 }
 
+/** Does task a wait for b, by itself or through others? */
+export const waitsFor = (a, b, holds = readHolds(), seen = new Set()) =>
+  (holds[a]?.after || []).some((x) => x === b || (!seen.has(x) && seen.add(x) && waitsFor(x, b, holds, seen)));
+
 /** Why a waiting task may not be started now, in words, or ''. */
 export function holdReason(id, q, now = Date.now(), holds = readHolds()) {
   const h = holds[id];

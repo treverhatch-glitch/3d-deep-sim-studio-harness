@@ -4,6 +4,20 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
 
 ---
 
+## [5.1.1] — 2026-12-24
+"What a real session found." A benchmark, one real task from the board to the landing, and five reviewers. [docs/RESEARCH.md](docs/RESEARCH.md).
+- **The checks play the agent's own copy.** `npm run engine -- sim` tested the main checkout for an agent whose work was in another folder: a false green.
+  It now takes the folder it is typed in, the folder it is given, or the agent's own task, and names it.
+- **A task started by hand** gets its folder and branch and can be finished. `task done` first runs the rules tests, the recorded games and the `.meta`
+  check, seconds here for what cost a whole train before; a red shows what was expected and what came.
+- **Judges cannot be hollowed out.** A lane that changed the program that plays the games, left a test out of its project, took `[Test]` off or returned early
+  landed. Each now waits for the owner, who can release it.
+- **A train that stopped between landing and saying so** no longer blocks the game's track.
+- **The sentence step says what it could not use**, and when the kind of game is a guess.
+- Two tasks cannot wait for each other; a task keeps its edit limits however long it waits.
+- **The rules for agents agree now** on recorded games: a meant change is recorded again and needs no signature. That was the cause of every miss in the benchmark.
+- **To do after an upgrade**: nothing. A lane that changes `tools/Sim*` needs `npm run task -- train release <ID> --by <name>`.
+
 ## [5.1.0] — 2026-12-24
 "From a sentence to a game." Row 1 to 5 of the plan's third wave. [docs/CONSOLE.md](docs/CONSOLE.md), [engine/_unity/README.md](engine/_unity/README.md),
 [docs/TAKES.md](docs/TAKES.md).
@@ -15,9 +29,9 @@ All notable upgrades to the **3D Deep Simulation & AI Game Studio Harness** are 
   the game as it is today.
 - **The land can keep its editor open** (`"landWarm": true` under the engine in `studio/game.json`, off by default): a green from the open editor
   counts, a red is judged by a cold one, a cold land comes at least once a day, and when the two disagree every land is cold for a day.
-- **What it costs, before you press**: every paid button and every set of takes, with a limit, and what a kept take has cost.
+- **What it costs, before you press**: the concept picture and every set of takes, with a limit, and what a kept take has cost.
 - **A benchmark**: twenty Unity tasks with hidden milestones, and arms that change one part of the harness (`node scripts/bench.mjs`,
-  [docs/RESEARCH.md](docs/RESEARCH.md)). No model has run it yet.
+  [docs/RESEARCH.md](docs/RESEARCH.md)).
 - **Found on the way**: key presses never reached a built player whose window had no focus, and the old check counted clicks only; a land
   crashed on Windows when a folder had a short name; the 2D scene for pictures had a light that pointed at nothing; "Keep" held the console while it worked.
 - **To do after an upgrade**: a game made before 5.1 keeps its rules and view. `studio/bible/controls.json` starts empty and is filled by `new-game`.

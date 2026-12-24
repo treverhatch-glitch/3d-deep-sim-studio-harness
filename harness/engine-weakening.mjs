@@ -16,7 +16,9 @@ import { emitEvent } from './event.mjs';
 import { git, stdoutOf as out, realOrResolved as real } from './helpers.mjs';
 import { matchAny } from './globs.mjs';
 import { landsHere } from './land.mjs';
+import { rebuildsJudge } from './land-kept.mjs';
 import { readHolds, setHold } from './task-hold.mjs';
+import { hollowTests } from './test-hollow.mjs';
 import { goldenReasonProblem, isGoldenPath, parseDiff, weakeningsInDiff, isTestPath, isTestConfig } from './test-weakening.mjs';
 
 const MAX_BUFFER = 64 * 1024 * 1024;
@@ -120,6 +122,14 @@ function settings(cfg) {
   return { mode: ['report', 'off'].includes(w.mode) ? w.mode : 'hold', categories: strs(w.categories), ownerPaths: strs(cfg?.ownerPaths) };
 }
 
+/** The changed C# test files as they are at a commit. */
+const sourcesAt = (repo, commit, names) =>
+  names
+    .filter((f) => f.endsWith('.cs') && isTestPath(f))
+    .map((file) => ({ file, r: git(repo, 'show', `${commit}:${file}`) }))
+    .filter((x) => x.r.status === 0)
+    .map(({ file, r }) => ({ file, text: r.stdout }));
+
 /** The findings of a lane's own commits, or { why } when git could not say: { findings } | { why }. */
 function judge(s, lane, root, set) {
   const tip = out(git(s.repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${s.target}^{commit}`));
@@ -140,6 +150,9 @@ function judge(s, lane, root, set) {
       text: `changed ${f}`,
       detail: 'an owner path (the land script or engines.<x>.ownerPaths)',
     }));
+  const had = new Set(out(git(s.repo, 'ls-tree', '-r', '--full-tree', '--name-only', base)).split('\n'));
+  for (const f of names.filter((x) => rebuildsJudge(x, had.has(x))))
+    findings.push({ kind: 'judge-changed', file: f, line: 1, text: `changed ${f}`, detail: 'it builds or plays the checks of this game' });
   const tests = names.filter((f) => isTestPath(f) || isTestConfig(f));
   let text = '';
   for (let i = 0; i < tests.length; i += 100) {
@@ -171,6 +184,7 @@ function judge(s, lane, root, set) {
     findings: [
       ...weakeningsInDiff(files),
       ...switchedOff(files),
+      ...hollowTests(...[base, lane.head].map((commit) => sourcesAt(s.repo, commit, names))),
       ...goldenFindings(s.repo, tip, lane.head, names, landsHere(s.cfg)),
       ...(set.categories.length
         ? categoryFindings(

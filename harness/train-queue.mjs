@@ -48,6 +48,8 @@ export function queuedTracks(root = mainRoot()) {
   const engines = names.map((n) => /^([a-z][a-z0-9-]{1,30})-queue\.json$/.exec(n)?.[1]).filter(Boolean);
   return [...(names.includes('queue.json') ? [STUDIO] : []), ...engines];
 }
+/** Did the owner release every one of these lanes at the commit it is at? */
+export const allReleased = (root, lanes) => lanes.length > 0 && lanes.every((l) => holdsAt(root)[l.task]?.released === l.head);
 /** Every waiting lane of every track: [{ ...entry, track }]. */
 export const allQueued = (root = mainRoot()) => queuedTracks(root).flatMap((track) => readQueue(root, track).map((e) => ({ ...e, track })));
 /** The track a task waits on, or null. */
@@ -110,6 +112,8 @@ export async function liftHold(root, { task, by = '', env = process.env }) {
   const th = await import('./task-hold.mjs');
   const refused = th.holdRefusal(by, env);
   if (refused) return { ok: false, message: refused };
-  th.setHold(task, { trainHold: null }, { by, msg: `${by} let ${task} back into trains` });
+  // What the owner let go at this commit, the land may take: a judge that changed, a test that is gone.
+  const head = holdsAt(root)[task]?.trainHold?.weakening || null;
+  th.setHold(task, { trainHold: null, released: head }, { by, msg: `${by} let ${task} back into trains` });
   return { ok: true, message: `${task} may land again: the next train takes it.` };
 }

@@ -109,6 +109,7 @@ The harness sets these for the processes it starts. Setting one by hand breaks w
 | `STUDIO_GATE_PRIORITY` | a landing goes before other big jobs |
 | `STUDIO_HEAVY_HELD` | the caller has the machine already |
 | `STUDIO_LAND_PROBE` | 1: test the target, land nothing |
+| `STUDIO_LAND_RELEASED` | 1: the owner released every lane of this land; the train sets it |
 | `STUDIO_LAND_RESULT` | where the land writes its result |
 | `STUDIO_UNITY_QUARANTINE_FILTER` | the tests left out for a while |
 | `STUDIO_UPGRADE` | the one harness version an upgrade merges past the freeze |

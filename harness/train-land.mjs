@@ -20,13 +20,26 @@ import { matchAny } from './globs.mjs';
 import { mainBranch } from './main-root.mjs';
 import { withLandLock, changedSince, LANES_DIR, forgetLanded, ignoreLanes, landFastForward, linkDir, nodeModuleDirs } from './worktree.mjs';
 import { laneTrailers } from './lane-tier.mjs';
-import { STUDIO, TRAIN_DIR } from './train-queue.mjs';
+import { STUDIO, TRAIN_DIR, allReleased } from './train-queue.mjs';
 import { readJson } from './fsafe.mjs';
 import { git, isSha40, short8, stdoutOf as out } from './helpers.mjs';
 
 const WHO = ['-c', 'user.name=launcher', '-c', 'user.email=launcher@studio.local'];
 export const tipOf = (repo, target) => out(git(repo, 'rev-parse', '--verify', '--quiet', `refs/heads/${target}^{commit}`));
 export const isAncestor = (repo, a, b) => git(repo, 'merge-base', '--is-ancestor', a, b).status === 0;
+/**
+ * The lanes that are on the target already. Each had something to land when it was queued, so a train landed it and stopped before
+ * it could say so.
+ */
+export function alreadyOn(lander, lanes) {
+  const tip = tipOf(lander.repo, lander.target);
+  return { status: 'pass', from: tip, head: tip, lanes: lanes.filter((l) => isAncestor(lander.repo, l.head, tip)) };
+}
+
+/** Only merges of the target that bring nothing new came after the check. */
+export const mergesOnly = (repo, checked, now, head) =>
+  !out(git(repo, 'rev-list', '--no-merges', `^${head}`, `^${checked}`, now)) &&
+  out(git(repo, 'merge-tree', '--write-tree', head, now)).split('\n')[0] === out(git(repo, 'rev-parse', `${head}^{tree}`));
 
 // ---- the studio's own repository ------------------------------------------------------------------------------------
 
@@ -317,6 +330,8 @@ function engineLander(root, engine, { log }) {
         return { status: 'error', why: `${r.ref} could not be made in ${repo}` };
     try {
       const env = { ...process.env, ...quarantineEnv(root, engine), STUDIO_MAIN_ROOT: root, ...(probe ? { STUDIO_LAND_PROBE: '1' } : {}) };
+      delete env.STUDIO_LAND_RELEASED;
+      if (!probe && allReleased(root, lanes)) env.STUDIO_LAND_RELEASED = '1';
       const r = runLand({
         root,
         engine,

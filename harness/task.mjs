@@ -29,7 +29,7 @@ import { status as lockStatus } from './lock.mjs';
 import { closePending, listPending } from './pending-review.mjs';
 import { closeHere, readyToLand, trainDeps } from './task-done.mjs';
 import { startHere } from './task-start.mjs';
-import { holdReason, holdRefusal, laneOf, laneRefusal, readHolds, setHold, unparkRefusal } from './task-hold.mjs';
+import { holdReason, holdRefusal, laneOf, laneRefusal, readHolds, setHold, unparkRefusal, waitsFor } from './task-hold.mjs';
 import { autoOffWhy, cancelTrain, enqueueLane, runTrain, setAuto, startDue, startTrain, statusText, trainTracks } from './train.mjs';
 import { STUDIO, dequeue, hasHold, holdLane, liftHold, trackOf } from './train-queue.mjs';
 import { inLaneCopy, mainRoot } from './main-root.mjs';
@@ -307,7 +307,10 @@ function add(flags) {
     ),
   };
   const r = addTask({ title, role, priority: str(flags.priority) || 'P1', agent: whoAmI(flags) || actor(), meta });
-  return r.error ? no(r.message) : JSON.stringify(r, null, 2);
+  if (r.error) no(r.message);
+  // The event log keeps the last ones only, and a task may wait for months: its edit limits are kept with its holds.
+  if (r.id && (meta.lane || meta.paths)) setHold(r.id, { lane: meta.lane || meta.paths });
+  return JSON.stringify(r, null, 2);
 }
 
 /** The board's small moves: what a planner or a person says about a waiting task. */
@@ -329,6 +332,8 @@ function decide(cmd, flags) {
     if (!flags._[2]) no(`${id} waits for ${readHolds()[id]?.after?.join(', ') || 'nothing'}.`, 0);
     const bad = list.filter((x) => x === id || ![...q.inProgress, ...q.backlog, ...q.done].some((y) => y.id === x));
     if (bad.length) no(`Not on the board: ${bad.join(', ')}`);
+    const round = list.find((x) => waitsFor(x, id));
+    if (round) no(`${round} waits for ${id} already: neither could ever start.`);
     setHold(
       id,
       { after: list.length ? [...new Set([...(readHolds()[id]?.after || []), ...list])] : null },
