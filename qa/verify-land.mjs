@@ -676,9 +676,19 @@ function tasks(file, was, unmoving) {
   const gold = open('Tidy the recorded games', 'regold');
   const r3 = done(gold, 'regold');
   ok(
-    'recorded games changed with no reason given: held for the owner',
-    r3.code !== 0 && /golden-edited/.test(r3.text) && !closed(gold) && tip() === before,
+    'recorded games changed with no reason given: task done says so at once, and nothing is queued',
+    r3.code !== 0 && /no Golden-Reason/.test(r3.text) && !closed(gold) && tip() === before,
     r3.text,
+  );
+  const entry = JSON.stringify({ task: gold, agent: 'porter-regold', branch: 'regold' });
+  const ask = `import('./harness/train.mjs').then(async (m) => console.log(await m.enqueueLane(process.cwd(), 'unity', ${entry})))`;
+  const r3b = sh(S, process.execPath, ['-e', ask]);
+  ok(
+    'the same lane put in the queue past that check: held for the owner',
+    /golden-edited/.test(r3b.text) &&
+      JSON.parse(fs.readFileSync(holds, 'utf8')).tasks?.[gold]?.trainHold?.ownerOnly === true &&
+      tip() === before,
+    r3b.text,
   );
   const fine = open('Write the note', 'fine');
   fs.writeFileSync(file, was.replace(/,/, ',,'));

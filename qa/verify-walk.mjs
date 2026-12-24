@@ -143,12 +143,32 @@ try {
     git(S, 'commit', '-qm', 'Moonlit: the new game', '-m', 'Golden-Reason: the first recorded games of a new game'),
   );
 
-  step('every file an agent is told to follow is there', { ok: /Pitfalls/.test(read(path.join(S, 'studio', 'PITFALLS.md'))), text: 'no studio/PITFALLS.md' });
+  step('every file an agent is told to follow is there', {
+    ok: /Pitfalls/.test(read(path.join(S, 'studio', 'PITFALLS.md'))),
+    text: 'no studio/PITFALLS.md',
+  });
   // By hand, with no loop and no launcher: what a person's own session does with a task on the game.
   const hand = add('Hand: add a text by hand', '--role', 'engine-porter', '--track', 'engine:unity');
   const told = step('a task started by hand names its folder and branch', npm('task', '--', 'start', hand, '--agent', 'claude-h'));
   const copy = path.join(S, '.lanes', 'engine', hand);
-  if (!told.includes(`.lanes/engine/${hand}`) || !fs.existsSync(path.join(copy, 'Assets'))) throw new Error(`no folder to work in\n${told}`);
+  if (!told.includes(`.lanes/engine/${hand}`) || !fs.existsSync(path.join(copy, 'Assets')))
+    throw new Error(`no folder to work in\n${told}`);
+  // A rule's test that is red in this copy only: the command as the rules name it must play this copy, not the main checkout's.
+  const red = path.join(copy, 'Assets', 'Tests', 'EditMode', 'HandTests.cs');
+  fs.writeFileSync(
+    red,
+    'public class HandTests { [NUnit.Framework.Test] public void Two() { NUnit.Framework.Assert.AreEqual(2, 1 + 2); } }\n',
+  );
+  env.STUDIO_LOCK_OWNER = 'claude-h';
+  const plays = [npm('engine', '--', 'sim'), npm('engine', '--', 'sim', '--', `.lanes/engine/${hand}`)];
+  delete env.STUDIO_LOCK_OWNER;
+  step('the sim an agent runs is its own copy, and a red says what was expected', {
+    ok: plays.every((r) => !r.ok && /Expected: 2; But was: +3/.test(r.text)),
+    text: plays.map((r) => r.text).join('\n'),
+  });
+  const early2 = npm('task', '--', 'done', hand, '--agent', 'claude-h', '--check');
+  step('work that is not committed is not ready', { ok: !early2.ok && /not committed/.test(early2.text), text: early2.text });
+  fs.rmSync(red);
   const guid = Buffer.from('hand'.padEnd(16, '0')).toString('hex');
   fs.writeFileSync(path.join(copy, 'Assets', 'Game', 'hand.txt'), 'hand\n');
   fs.writeFileSync(path.join(copy, 'Assets', 'Game', 'hand.txt.meta'), `fileFormatVersion: 2\nguid: ${guid}\n`);
