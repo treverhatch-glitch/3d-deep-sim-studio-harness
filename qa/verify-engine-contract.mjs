@@ -49,7 +49,7 @@ try {
 }
 ok(
   'CONTRACT-UNKNOWN: an engine with no adapter is an error that names the ones there are',
-  /no engine adapter "unreal" \(there is: unity\)/.test(said),
+  /no engine adapter "unreal" \(there is: unity, threejs\)/.test(said),
   said,
 );
 
@@ -124,7 +124,7 @@ try {
       fs
         .readFileSync(path.join(copy, f), 'utf8')
         .replace(/^(import \{ \w+ as unity \}.*)$/m, `$1\nimport { ${door[part]} as rocket } from './rocket/${door[part]}.mjs';`)
-        .replace('Object.freeze({ unity })', 'Object.freeze({ unity, rocket })'),
+        .replace('Object.freeze({ unity, threejs })', 'Object.freeze({ unity, threejs, rocket })'),
     );
   }
   put(
@@ -150,12 +150,12 @@ console.log(JSON.stringify({ problems: adapterProblems('rocket', { project: proj
     /* shown below */
   }
   ok(
-    'PLUG-IN: a second engine is its folder and one line in each door; Unity stays the default',
-    got?.problems.length === 0 && got.build === 'rocket editor' && got.still && got.kinds.join() === 'unity,rocket',
+    'PLUG-IN: one more engine is its folder and one line in each door; Unity stays the default',
+    got?.problems.length === 0 && got.build === 'rocket editor' && got.still && got.kinds.join() === 'unity,threejs,rocket',
     run.stdout + run.stderr,
   );
   const after = layers();
-  ok('PLUG-IN-LAYERS: the layers still hold with two engines', after.code === 0, after.text);
+  ok('PLUG-IN-LAYERS: the layers still hold with it', after.code === 0, after.text);
 } finally {
   fs.rmSync(T, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
 }

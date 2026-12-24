@@ -2,7 +2,19 @@
  * harness/engines/threejs/source.mjs — reading TypeScript as a tree: what a file imports, the names it uses that are not its own, its
  * tests. A text search would take a comment for code; this reads what the compiler reads.
  */
-import ts from 'typescript';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+let loaded = null;
+/** Loaded when a Three.js game is read: a studio with another engine never needs it. */
+function compiler() {
+  try {
+    return (loaded ??= require('typescript'));
+  } catch {
+    throw new Error('the package "typescript" is not installed here: npm ci, in the studio');
+  }
+}
+const ts = new Proxy({}, { get: (_, name) => compiler()[name] });
 
 const kindOf = (file) => (/\.tsx$/.test(file) ? ts.ScriptKind.TSX : /\.[cm]?js$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS);
 export const parse = (file, text) => ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kindOf(file));

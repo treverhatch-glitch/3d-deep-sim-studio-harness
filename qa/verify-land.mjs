@@ -188,7 +188,7 @@ function newGame() {
     const gates = ['golden', 'playtest', 'soak'].map((id) => sh(S, process.execPath, ['harness/sim-gates.mjs', id, 'engine/moth-run']));
     ok(
       'golden, playtest and soak play its C# sim',
-      gates.every((r) => r.code === 0 && /game\(s\) of the C# sim/.test(r.text)),
+      gates.every((r) => r.code === 0 && /game\(s\) of the rules/.test(r.text)),
       gates.map((r) => r.text),
     );
   } else {
