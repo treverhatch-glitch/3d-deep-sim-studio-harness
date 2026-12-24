@@ -10,7 +10,8 @@ roadmap at 5209f233". Each number was counted on the commit it names; each check
 | 2: the diet | merged | `6ded851b` (PR #128) | `ci` run 51371445904: 12 jobs passed, 2 skipped (they run on `main` or on the owner's PC), 0 failed, 13 minutes, Windows on 4 machines. `unity-versions` run 51371445833: editors 6000.3, 6000.6, 6000.7, and a new game built and played |
 | 3A: from a sentence to a game (rows 1 to 5) | merged | `d0dd338e` (PR #129) | `ci` run 51398693472: 14 jobs passed and the release summary, 2 skipped (they run on `main` or on the owner's PC), 0 failed, 15 minutes. `unity-versions` run 51398693470: three kits in three editors, three sentences made into games, built, played and filmed; 6 passed, 0 failed. **`main`'s own run 51402113648 was red**: the three Windows builds, which only `main` ran, refused a folder that is not committed. Mended in PR #130, and a pull request builds one now. The same PR mends the open-editor land of #129: its setting was refused by the config check, and a red validator of the open editor counted without a cold one |
 | 5.1.1: what a real session found | merged | PR #131 | `ci` run 51546785671 on `ae08aa6c`: 16 jobs passed, 1 skipped (the owner's PC), 0 failed. `unity-versions` run 51546785633: three kits in three editors, three games made, built and played |
-| 5.2.0: the overseer | merged with the commit that holds this line | PR #132 | the pull request's own runs |
+| 5.2.0: the overseer | merged | `ef2f56fa` (PR #132) | `ci` run 51564816769 on `main`, second attempt (the first stopped at a Docker Hub refusal) |
+| 5.3.0: Three.js, the second engine | merged with the commit that holds this line | PR #133 | the pull request's own runs |
 | 3B | ordered anew below; waits for the owner's look at the playable demo | | |
 
 ## Counts
@@ -48,6 +49,14 @@ With C# rules on .NET, and no editor:
 One real session (Sonnet 5.6, 50,000 tokens, 52 seconds) was the overseer of a studio stuck on purpose: it answered a question from the game's own rules, sent back a
 branch whose agent had emptied a test, and dropped a task that contradicted itself. It was not given the purchase or the signature. It has not run for days unattended.
 
+In Three.js, with Node and a real browser without a window (`qa/verify-threejs.mjs`, Linux and Windows):
+
+- Thirty planted faults are refused by name; a lane that skips, empties or drops a test or changes how the game is built waits for the owner.
+- A lane lands through every stage, the built game opened and played to its end three times. With all twelve modules off it still passes, and they are not in the build.
+- One real session (Sonnet 5.6, low effort, 86,000 tokens, 13 minutes) took a task from the board: rain with puddles in the rules, drops, sound, a migration for old
+  saves, tests, recorded games renewed with a reason. It passed every check the first time it handed in; the train landed it. What confused it is mended in 5.3.0.
+- `npm run engine -- modules physics off` landed as a commit of its own on a second game.
+
 On stand-ins only: sessions, trains and money (made-up repositories, a stand-in Unity, scripts for models); the land with an open editor;
 takes filmed as a set; every paid generator.
 
@@ -55,6 +64,8 @@ takes filmed as a set; every paid generator.
 
 - **The benchmark has run once, small**: one model, six tasks, one try each ([RESEARCH.md](RESEARCH.md)). The arms that compare instructions have not.
 - **Nothing carries a feature over many tasks.** A task's brief does not say what the tasks before it built, and there is no page for a feature.
+- **Three.js is new.** Speed was never measured on a real graphics card or phone, sound was not listened to, no shop package, takes, live tuning or asset refinery,
+  no loading of outside models with skeleton animation yet, and a game made elsewhere cannot be taken in by a command.
 - **An approved asset does not reach a game by itself**: the refinery writes to `Assets/Art`, the kits load `Resources/Props`. No rig, no skeleton animation.
 - **A long game saves slower and slower**: the save holds every action since the start (a reviewer measured 1.6 s after an hour of play).
 - **No path for a big repository**: every lane is a whole checkout, no LFS, no shared Library.
@@ -81,6 +92,9 @@ gave all five, so take them as one careful opinion in five parts. "AAA" is the s
 | Art, animation, audio | 3.5 | 1 | an approved asset does not reach the game; no rig, no skeleton animation |
 
 ## Next
+
+For Three.js first: **take in a game made elsewhere** (the owner has six, Hatchfield among them): its rules folder named, its tests run, its judges on, step by step. Then
+models with skeleton animation in the kit, and a second look at speed on the owner's phone.
 
 The order of wave 3B follows the lowest scores. Every row ends in something the owner can play.
 
