@@ -26,6 +26,7 @@ export const project = Object.freeze({
   laneReady: ({ dir }) => cacheLine(seedLibrary(dir, { mainRoot: mainRoot() })),
   lint: lintUnityFiles,
   shipped: { files: shippedFiles, packages: shippedPackages, stripping: strippingRules },
+  parts: null,
   kits: { list: kits, make: makeProject, identity },
   quarantine: { filter: unityQuarantineFilter, env: quarantineFilterEnv },
 });
