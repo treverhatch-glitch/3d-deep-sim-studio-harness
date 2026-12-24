@@ -26,8 +26,8 @@ are the rules for every agent. In Lite scope `CLAUDE.md` names `AGENTS.lite.md`,
 
 - Plain C#: no `UnityEngine`, no clock, a fixed tick, one seeded source of chance, state that can be written down as plain data.
 - `npm run engine -- sim` plays them. A change that was meant to change them moves the recorded games:
-  `node harness/sim-gates.mjs golden engine/<name> --update`, committed with a `Golden-Reason:` line. That
-  command needs no signature, and without it the change can't land.
+  `node harness/sim-gates.mjs golden engine/<name> --update`, committed with a `Golden-Reason: <ID> <why>` line. It
+  needs no signature; without it the change can't land.
 - A fixed bug leaves a seeded test that fails without the fix, named in `qa/regressions/<ID>.json`.
 
 ## Finish

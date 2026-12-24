@@ -12,7 +12,7 @@
    `npm run task -- impossible <ID> --why "…"`.
 
 The game's rules (`engine/<name>/Assets/Sim`) are plain C#: no `UnityEngine`, no clock, a fixed tick, seeded chance, plain state. A meant
-change of them: `node harness/sim-gates.mjs golden engine/<name> --update`, with a `Golden-Reason:` commit line. It needs no
+change of them: `node harness/sim-gates.mjs golden engine/<name> --update`, with a `Golden-Reason: <ID> <why>` line. It needs no
 signature; without it nothing lands. A fixed bug leaves
 a test that fails without the fix (`qa/regressions/<ID>.json`).
 

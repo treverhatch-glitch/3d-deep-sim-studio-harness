@@ -92,6 +92,17 @@ function goldenFindings(repo, tip, head, names, landRefuses) {
   });
 }
 
+/** The same for `task done`: what is wrong with the lane's Golden-Reason lines, commit by commit, before anything is queued. */
+export function goldenProblems(repo, target, head, dir = repo) {
+  const base = out(git(dir, 'merge-base', target, head));
+  const names = base
+    ? out(git(dir, 'diff', '--name-only', '--no-renames', base, head))
+        .split('\n')
+        .filter(Boolean)
+    : [];
+  return goldenFindings(dir, base, head, names, true).map((f) => f.detail);
+}
+
 /** A test that was compiled and now is only under a condition (#if), in a test file the target has. */
 const switchedOff = (files) =>
   files

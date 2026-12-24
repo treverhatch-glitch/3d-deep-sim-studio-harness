@@ -23,6 +23,7 @@ import path from 'node:path';
 import { drainLine, landingNow, readDrain, runningLoop, setDrain, wakeLoop } from './busy.mjs';
 import { checkDone } from './done-check.mjs';
 import { engineNames, engineRepo, engineTarget, engineTask, setEngineTask } from './engine-tracks.mjs';
+import { lanePrecheck } from './lane-precheck.mjs';
 import { releaseLane } from './lane-release.mjs';
 import { status as lockStatus } from './lock.mjs';
 import { closePending, listPending } from './pending-review.mjs';
@@ -176,6 +177,8 @@ async function done(id, flags) {
   const left = noop && !flags.force ? unlanded(id, track, str(flags.branch)) : '';
   if (left) no(`${id} is not closed as "nothing had to change": ${left}. Land them (without --no-op), or drop the branch.`);
   const land = !noop && (track !== STUDIO || inLaneCopy());
+  const early = land && track !== STUDIO && !flags.force ? lanePrecheck(id, track) : '';
+  if (early) no(`${id} is not ready: ${early}.`);
   const pre = readyToLand(id, agent, {
     checkOnly: Boolean(flags.check),
     force: Boolean(flags.force),
